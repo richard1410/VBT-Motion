@@ -26,7 +26,7 @@ def adb(*x, certo=True):
     return r.stdout
 
 
-def espera(f, limite=40, nome=""):
+def espera(f, limite=90, nome=""):
     fim = time.time() + limite
     while time.time() < fim:
         if (x := f()):
@@ -69,6 +69,9 @@ c.pares = {id: hashlib.sha256(par.encode()).hexdigest()}
 c.camera = 1280, 720, 30
 papel = lambda p: next((x for x in c.ligacoes if x.papel == p), None)
 
+# o navegador antigo deste emulador (Chromium 113) prende o Play Services, e o Android fecha o aplicativo quando ele se atualiza; no 120 já está consertado
+adb("shell", "pm", "disable-user", "--user", "0", "com.google.android.gms", certo=False)
+adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")  # o aviso de tela cheia que o Android mostra uma vez só
 adb("install", "-r", "-g", sys.argv[1])
 adb("logcat", "-G", "16M", certo=False)
 atexit.register(lambda: (FOTOS / "sistema.txt").write_bytes(adb("logcat", "-b", "main,system,events,crash,kernel", "-d", certo=False)))

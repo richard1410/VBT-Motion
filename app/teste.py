@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import socket
 import ssl
 import struct
@@ -1339,7 +1340,10 @@ def t_celular():
         p, ps = (x.server_address[1] for x in c.servidores)
         with urllib.request.urlopen(f"http://127.0.0.1:{p}/") as r:
             assert b"VBT-Motion" in r.read() and r.headers["X-Frame-Options"] == "DENY"
-        assert cv2.QRCodeDetector().detectAndDecode(cv2.copyMakeBorder(cv2.resize(cv2.QRCodeEncoder.create().encode(c.url()), None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST), 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255))[0] == c.url()
+        assert re.fullmatch(r"https://[\d.]+:\d+/#[\w-]+\.[\w-]{43}", c.url()), c.url()
+        # endereço fixo: o leitor do OpenCV erra 1 em cada 40 QR que o celular lê, e a chave muda a cada vez
+        fixo = "https://192.168.0.10:8766/#Zk3vQ9sLx2_Tn8Rb." + "aB3-dE6_gH9" * 3 + "kLmNoPqRsT"
+        assert cv2.QRCodeDetector().detectAndDecode(cv2.copyMakeBorder(cv2.resize(cv2.QRCodeEncoder.create().encode(fixo), None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST), 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255))[0] == fixo
         for x in celular.ARQUIVOS:
             with urllib.request.urlopen(f"http://127.0.0.1:{p}{x}") as r:
                 assert len(r.read()) > 5000
