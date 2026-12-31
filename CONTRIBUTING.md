@@ -4,7 +4,7 @@
 
 You don't need to know how to code. Any of these helps:
 
-- **Try it on a real device** and [tell us](https://github.com/richard1410/VBT-Motion/issues) what you used, what you did and what happened. Quest, VR Box, SlimeVR, owoTrack, adaptive switches and unusual webcams are the ones we know least about.
+- **Try it on a real device** and [tell us](https://github.com/richard1410/VBT-Motion/issues) what you used, what you did and what happened. The Android app on your phone, Quest, VR Box, SlimeVR, owoTrack, adaptive switches and unusual webcams are the ones we know least about.
 - **Translate it.** [Here's how](README.md#bring-your-language). Half a translation is fine, and so is fixing one sentence.
 - **Tell us what doesn't fit you.** If the app assumes a body, a room or a budget you don't have, we want to know.
 

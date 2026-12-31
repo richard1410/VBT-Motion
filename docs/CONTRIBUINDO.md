@@ -1,6 +1,6 @@
 # Como ajudar
 
-O que mais falta é **teste em aparelho de verdade**: Quest, VR Box, trackers SlimeVR, owoTrack, joysticks e webcams variadas. Diga o que usou, o que fez e o que aconteceu, com o texto de *Ajuda, Copiar relatório de erro*. Confira o texto antes de publicar: ele mostra pastas do seu PC.
+O que mais falta é **teste em aparelho de verdade**: o aplicativo no seu celular, Quest, VR Box, trackers SlimeVR, owoTrack, joysticks e webcams variadas. Diga o que usou, o que fez e o que aconteceu, com o texto de *Ajuda, Copiar relatório de erro*. Confira o texto antes de publicar: ele mostra pastas do seu PC.
 
 ## Traduzir
 
