@@ -26,6 +26,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -474,6 +475,13 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
 
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (r.isForMainFrame() && !r.getUrl().toString().startsWith("file:")) sumiu();
+        }
+
+        /** O Android encerrou o processo que desenha a página, em geral por falta de memória. Sem isto o aplicativo fecharia sozinho. */
+        @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            larga();
+            recreate();
+            return true;
         }
 
         private void sumiu() {

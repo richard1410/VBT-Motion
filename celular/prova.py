@@ -1,5 +1,6 @@
 """Prova o aplicativo num emulador ou celular ligado pelo adb, falando com o servidor de verdade: python celular/prova.py aplicativo.apk
 Com o APK de teste (assembleDebug) prova tudo; com o final, só o caminho do cabo, porque o resto escreve direto nos dados dele."""
+import atexit
 import hashlib
 import re
 import socket
@@ -69,6 +70,8 @@ c.camera = 1280, 720, 30
 papel = lambda p: next((x for x in c.ligacoes if x.papel == p), None)
 
 adb("install", "-r", "-g", sys.argv[1])
+adb("logcat", "-G", "16M", certo=False)
+atexit.register(lambda: (FOTOS / "sistema.txt").write_bytes(adb("logcat", "-b", "main,system,events,crash,kernel", "-d", certo=False)))
 adb("shell", "wm", "size", "1080x2400")  # do tamanho de um celular de hoje
 adb("shell", "wm", "density", "420")
 
