@@ -210,14 +210,14 @@ class Camera {
             pulando = true;
             return;
         }
-        if (!pulando && canal.fila() > taxa / 8 / 4) {  // um quarto de segundo na fila
+        if (!pulando && canal.atraso() > 150) {
             pulando = true;
             ajusta(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, taxa = Math.max(1500000, taxa * 7 / 10));
             calma = 0;
         }
         if (pulando) {
-            if (!inteiro || canal.fila() > 0) {
-                if (canal.fila() == 0) ajusta(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+            if (!inteiro || canal.atraso() > 0) {
+                if (canal.atraso() == 0) ajusta(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
                 return;
             }
             pulando = false;
@@ -227,7 +227,7 @@ class Camera {
         tudo[0] = 2;
         if (inteiro) System.arraycopy(cabeca, 0, tudo, 1, cabeca.length);
         System.arraycopy(x, 0, tudo, tudo.length - x.length, x.length);
-        canal.manda(ByteString.of(tudo));
+        canal.filma(ByteString.of(tudo));
     }
 
     private void ajusta(String k, int v) {

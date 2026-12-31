@@ -911,6 +911,7 @@ class Janela(QMainWindow):
         self.cheio.setStretch(0, int(so))
         for x in (self.titulo, self.detalhe):
             x.setAlignment(Qt.AlignHCenter if so else Qt.AlignLeft)
+        self.cheio.setAlignment(self.b_celular, Qt.AlignHCenter if so else Qt.AlignLeft)
         if len(achadas) < len(self.minis) or (self.minis and self.minis[0].de is not s):
             for b in self.minis:
                 b.deleteLater()
@@ -1098,6 +1099,8 @@ def confere():
     d = mocap.Detector("full", True)
     d(np.zeros((360, 640, 3), np.uint8), np.array([[500., 0, 320], [0, 500, 180], [0, 0, 1]]), np.zeros(5))
     d.fecha()
+    import av
+    av.CodecContext.create("h264", "r")  # a câmera do celular
     import openvr
     assert openvr.VRApplication_Overlay and LINGUAS["en"]["programa"] and len(cartaz("a", "b", False)) == LARGURA * ALTURA * 4
     p = Painel()

@@ -68,6 +68,8 @@ c.camera = 1280, 720, 30
 papel = lambda p: next((x for x in c.ligacoes if x.papel == p), None)
 
 adb("install", "-r", "-g", sys.argv[1])
+adb("shell", "wm", "size", "1080x2400")  # do tamanho de um celular de hoje
+adb("shell", "wm", "density", "420")
 
 # pelo cabo: o PC abre o aplicativo, a pessoa toca e vira câmera
 assert c.cabo() == ""
@@ -91,6 +93,40 @@ foto("girada")
 toca("Espelhar", "Mirror")
 toca("De cabeça para baixo", "Upside down")
 espera(lambda: not x.espelho and x.giro == (antes + 90) % 360, nome="De cabeça para baixo não chegou ao PC")
+# rede ruim: 80 KB/s por alguns segundos. O atraso não pode acumular, e a imagem boa volta sozinha
+pega = type(x)._pega
+
+
+def devagar(self, k):
+    b = pega(self, k)
+    if self is x and k > 1000:
+        time.sleep(k / 80e3)
+    return b
+
+
+def ritmo(seg):
+    n, t = x.n, time.time()
+    time.sleep(seg)
+    return (x.n - n) / (time.time() - t)
+
+
+bom = ritmo(3)
+type(x)._pega = devagar
+ruim = ritmo(10)
+type(x)._pega = pega
+n = x.n
+time.sleep(.3)
+preso = x.n - n  # o que estava na fila chega de uma vez
+print(f"rede boa {bom:.1f} fps, rede ruim {ruim:.1f} fps, {preso} quadros presos na fila", flush=True)
+espera(lambda: ritmo(2) > bom * .6, nome="a imagem não voltou depois da rede ruim")
+assert preso < max(6, bom * .8), "acumulou atraso na rede ruim"
+foto("no_celular")
+adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+adb("shell", "settings", "put", "system", "user_rotation", "1")
+time.sleep(4)
+foto("deitado")
+adb("shell", "settings", "put", "system", "user_rotation", "0")
+time.sleep(3)
 import cv2  # noqa: E402
 cv2.imwrite(str(FOTOS / "no_pc.png"), celular.Fonte(c, x.id).read()[1])
 adb("shell", "input", "keyevent", "KEYCODE_BACK")

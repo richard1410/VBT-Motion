@@ -27,8 +27,10 @@ No Linux: `sh instalar.sh` e depois `.venv/bin/python app/teste.py`.
 | `mocap.py` | Câmeras, IA, calibração, motor, configuração |
 | `sensores.py` | SlimeVR, owoTrack e VMC de entrada, união com a câmera, partes do avatar |
 | `conforto.py` | Virar e andar com o corpo, sem perder o monitor de vista |
-| `gestos.py` | Poses, ações, clique parado, rosto como botão |
-| `celular.py`, `celular.html` | Página do celular: sensor, headset e joystick |
+| `perfis.py` | O que cada botão faz em cada jogo, e que pose ou tecla o aperta |
+| `gestos.py` | Poses, botões, clique parado, rosto como botão |
+| `celular.py`, `celular.html` | Página do celular: sensor, headset e joystick. A mesma página roda dentro do aplicativo |
+| `../celular/` | Aplicativo para Android, montado e provado num emulador pelo GitHub |
 | `saida.py` | SteamVR, Quest, OSC e VMC |
 | `entrada.py`, `rosto.py` | Controle e teclado; rosto |
 | `bvh.py` | Gravação de movimento |

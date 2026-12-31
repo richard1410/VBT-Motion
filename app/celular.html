@@ -11,14 +11,14 @@ body{margin:0;background:#3B3B3B;color:#EDEDED;font:18px/1.45 Atkinson,Roboto,sy
 main{max-width:34rem;margin:0 auto;padding:2rem 1.25rem 3rem}
 h1{font-size:1.6rem;line-height:1.2;margin:0 0 .5rem}
 p{margin:0 0 1.25rem;color:#C8C8C8}
-button{font:inherit;color:inherit;background:#565656;border:1px solid #2A2A2A;border-radius:5px;padding:.8rem 1rem;min-height:3rem;width:100%;margin:0 0 .75rem;text-align:left}
+button{font:inherit;color:inherit;background:#565656;border:1px solid #2A2A2A;border-radius:5px;padding:.8rem 1rem;min-height:3rem;width:100%;margin:0 0 .75rem;text-align:center}
 button b{display:block}
 button span{color:#C8C8C8;font-size:.95rem}
-button.escolha{display:grid;grid-template-columns:8rem 1fr;grid-template-rows:1fr auto auto 1fr;column-gap:1.1rem;background:#2E2E2E;padding:0 1.1rem 0 0;overflow:hidden;min-height:8.5rem}
+button.escolha{text-align:left;display:grid;grid-template-columns:8rem 1fr;grid-template-rows:1fr auto auto 1fr;column-gap:1.1rem;background:#2E2E2E;padding:0 1.1rem 0 0;overflow:hidden;min-height:8.5rem}
 button.escolha img{grid-area:1/1/5/2;align-self:end;width:8rem;height:8.5rem;object-fit:cover;object-position:50% 0;display:block}
 button.escolha b{grid-area:2/2;font-size:1.2rem;line-height:1.25}
 button.escolha span{grid-area:3/2;line-height:1.35}
-button.forte{background:#EDEDED;color:#1B1B1B;text-align:center;font-weight:600}
+button.forte{background:#EDEDED;color:#1B1B1B;font-weight:600}
 button:focus-visible,input:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
 label{display:block;margin:0 0 1rem}
 input[type=range]{width:100%;height:2.5rem;accent-color:#EDEDED}
@@ -26,14 +26,14 @@ canvas{display:block;width:100%;aspect-ratio:2;background:#000;margin:0 0 1.25re
 #jogo{position:fixed;inset:0;background:#000;touch-action:none}
 #jogo canvas{width:100%;height:100%;margin:0;aspect-ratio:auto}
 .ruim{color:#FFFFFF;background:#74302C;padding:.6rem .8rem}
-#casa button{text-align:center}
 #casa img{display:block;height:13rem;margin:0 auto 1.25rem}
 a{color:#EDEDED}
 body.filma{background:none}
 body.filma main{position:fixed;inset:auto 0 0;padding:1.1rem 1.25rem 1rem;background:#3B3B3B;max-width:none}
 body.filma main section{max-width:34rem;margin:0 auto}
+@media (orientation:landscape){body.filma main{inset:0 0 0 auto;width:21rem;overflow:auto}}
 .par{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
-.par button{text-align:center}
+.par button{margin:0}
 #apagada{position:fixed;inset:0;background:#000;color:#8A8A8A;display:grid;place-items:center;text-align:center;padding:2rem}
 [hidden]{display:none!important}
 </style>
@@ -231,6 +231,10 @@ $("baixa").hidden = !!APP || !/Android/.test(navigator.userAgent);
 $("i_voltar").hidden = !APP;
 $("i_voltar").onclick = () => APP.inicio("");
 $("f_sair").onclick = () => sai();
+if (APP) new ResizeObserver(() => {  // a imagem inteira cabe no que o painel deixa livre: é ali que a pessoa confere se aparece da cabeça aos pés
+  const r = document.querySelector("main").getBoundingClientRect(), k = devicePixelRatio;
+  if (!$("camera").hidden) APP.espaco((r.left || innerWidth) * k, (r.top || innerHeight) * k);
+}).observe(document.querySelector("main"));
 $("f_troca").onclick = () => APP.troca();
 for (const k of ["girar", "espelhar", "baixo"]) $("f_" + k).onclick = () => APP.arruma(k);
 $("f_escuro").onclick = () => { $("apagada").hidden = false; APP.escurece(true); };

@@ -43,7 +43,7 @@ Partly. We'd rather tell you now than have you find out after an evening of setu
 
 **Used for real:** webcam tracking in VRChat on Windows, in version 4.
 
-**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, joysticks, adaptive switches, the messages inside SteamVR, VRChat on Linux, turning and walking with your body, calibrating two cameras by walking, and games other than VRChat. The automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
+**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, the Android app, joysticks, adaptive switches, the game profiles, the messages inside SteamVR, VRChat on Linux, turning and walking with your body, calibrating two cameras by walking, and games other than VRChat. The automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
 
 If you own one, **you can help a lot** just by trying it and [telling us what happened](https://github.com/richard1410/VBT-Motion/issues). "It didn't work" is a useful answer too.
 
@@ -61,7 +61,7 @@ The app speaks **English and Brazilian Portuguese** and follows your computer's 
    | Quest on its own | No | No | No |
    | No game: VTubing, Blender | No | No | No |
 
-3. Open VBT-Motion, click the picture from your camera and type your height. Is the picture sideways? Click *Rotate picture*.
+3. Open VBT-Motion, click the picture from your camera and type your height. Using your phone? *Cameras > Use your phone as the camera* walks you through it. If the picture is sideways, mirrored or upside down, there's a button for each.
 4. If you change setups later, tell the app under *Mocap > Settings*.
 5. Get in front of the camera and **raise both hands above your head**, or just click *Calibrate pose*. Playing seated? Click *Play seated* first. Then hold still until you hear a sound. Going up means it worked. Going down means try again, and the screen tells you why.
 6. Calibrate your body in the game. In VRChat that's **Calibrate FBT**.
@@ -84,7 +84,7 @@ If the window doesn't open on Ubuntu or Debian: `sudo apt install libxcb-cursor0
 
 ## Where to put the camera
 
-![Seen from above: camera 1 is in front of you, about 2.5 metres away. Camera 2 is optional, 60 degrees to your right](docs/setup.svg)
+![Camera 1 on a tripod right in front of you, about 2.5 metres away. Camera 2 is optional, 60 degrees to your right. Both at chest height](docs/setup.png)
 
 **One camera is enough to play.** A flat picture doesn't contain distance, so the app estimates it from the size of your bones and hands. It's a good estimate, never a measurement.
 
@@ -100,7 +100,11 @@ If the light is bad or somebody bumps the camera, the app tells you.
 
 ![The gestures screen: a picture of each hand pose and facial expression. The one you pick shows up large, with a menu for its action](docs/gestures.png)
 
-Pinch to click. Make a fist to grab. Beyond that, 14 hand poses and 6 facial expressions can each do whatever you choose: jump, mute, open the menu, pause.
+Your game sees a pair of VR controllers. Pinch to pull the trigger. Make a fist to squeeze the grip. Beyond that, 14 hand poses and 6 facial expressions can each press whichever button you choose.
+
+![The controls screen: every VR controller button, what it does in the chosen game, and which hand pose, Xbox button or key presses it](docs/controls.png)
+
+Every game uses those buttons differently, so there are ready-made profiles for VRChat, Resonite and ChilloutVR. The VRChat one leaves your avatar's expressions free, and there's a version for people who talk in sign language, where your hands never press anything. Change any of them, or make your own for another game.
 
 Prefer buttons? Plug in an Xbox controller and the gestures step aside.
 
@@ -132,11 +136,15 @@ There's no "right" way to stand in front of the camera. Tell the app how you mov
 
 We won't have thought of everything. If something here doesn't fit you, [tell us](https://github.com/richard1410/VBT-Motion/issues). You know your body better than we ever will, and that's exactly the kind of help this project needs.
 
-## Give that old phone a job
+## Your phone can be the camera, a sensor or the headset
 
-<img src="docs/phone.png" width="412" alt="The phone page asks how you will use this phone: strapped to your body, or inside the VR Box">
+<img src="docs/phone.png" width="412" alt="The Android app asks how you will use this phone: as the camera, strapped to your body, or inside a VR Box">
 
-Scan a QR code and the phone becomes a motion sensor strapped to your leg, or the screen inside a VR Box. There's no app to install on it.
+The Android app sends your camera to the PC in up to 1080p at 60 fps, if your phone can film that, over Wi-Fi or a USB cable. It can also be a motion sensor strapped to your leg, even with the screen off, or the screen inside a VR Box.
+
+[Download the APK](https://github.com/richard1410/VBT-Motion/releases/latest) on the phone, open it, and scan the QR code the PC shows. It isn't on the Play Store, so Android will ask if you trust your browser to install it.
+
+No Android, or don't want to install anything? Scanning the same code with the normal camera opens a web page that does the sensor and VR Box parts.
 
 ![The devices screen: a drawing of the body shows where each sensor is, with a tracker on the left foot, an old phone on the right shin and owoTrack driving the avatar's tail](docs/devices.png)
 

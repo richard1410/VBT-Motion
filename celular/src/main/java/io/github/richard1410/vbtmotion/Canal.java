@@ -2,8 +2,11 @@ package io.github.richard1410.vbtmotion;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Base64;
 
 import org.json.JSONException;
@@ -16,6 +19,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 
 import javax.net.SocketFactory;
@@ -39,9 +43,11 @@ class Canal extends WebSocketListener {
     private final Ouve ouve;
     private final OkHttpClient cliente;
     private final Handler h = new Handler(Looper.getMainLooper());
+    private final WifiManager.WifiLock wifi;  // sem ela o Wi-Fi cochila entre os quadros, e cada cochilo é atraso
     private volatile WebSocket ws;
     private volatile boolean viva = true;
     volatile boolean pronto;
+    private final ConcurrentLinkedQueue<Long> voando = new ConcurrentLinkedQueue<>();  // hora de saída dos quadros que o PC ainda não confirmou
 
     Canal(Context c, String base, String papel, String chave, Ouve ouve) {
         this.dados = dados(c);
@@ -62,6 +68,9 @@ class Canal extends WebSocketListener {
             }
         }
         cliente = b.build();
+        wifi = ((WifiManager) c.getSystemService(Context.WIFI_SERVICE)).createWifiLock(
+                Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "vbt:canal");
+        wifi.acquire();
         liga();
     }
 
@@ -81,27 +90,45 @@ class Canal extends WebSocketListener {
         if (viva) ws = cliente.newWebSocket(new Request.Builder().url(base + "ws").header("Origin", base.substring(0, base.length() - 1)).build(), this);
     }
 
+    /** Bytes ainda no aplicativo. */
+    long fila() { return ws.queueSize(); }
+
     boolean manda(String txt) { return pronto && ws.send(txt); }
 
     boolean manda(ByteString b) { return pronto && ws.send(b); }
 
-    /** Bytes ainda no celular: quanto maior, mais atrasada está a rede. */
-    long fila() { return ws.queueSize(); }
+    void filma(ByteString b) {
+        if (!pronto) return;
+        voando.add(SystemClock.uptimeMillis());
+        ws.send(b);
+    }
+
+    /** Há quantos ms espera o quadro mais velho que o PC ainda não confirmou. Conta a fila daqui, a do Android, a da rede e a do PC. */
+    long atraso() {
+        Long t = voando.peek();
+        return t == null ? 0 : SystemClock.uptimeMillis() - t;
+    }
 
     void fecha() {
         viva = pronto = false;
+        if (wifi.isHeld()) wifi.release();
         h.removeCallbacksAndMessages(null);
         if (ws != null) ws.close(1000, null);
         cliente.dispatcher().executorService().shutdown();
     }
 
     @Override public void onOpen(WebSocket w, Response r) {
+        voando.clear();
         try {
             w.send(new JSONObject().put("chave", chave).put("par", dados.getString("par", "")).put("id", dados.getString("id", "")).put("papel", papel).put("app", 1).toString());
         } catch (JSONException ignored) { }
     }
 
     @Override public void onMessage(WebSocket w, String txt) {
+        if (txt.equals("{\"v\": 1}")) {
+            voando.poll();
+            return;
+        }
         try {
             JSONObject m = new JSONObject(txt);
             if (m.has("par")) dados.edit().putString("par", m.getString("par")).apply();
@@ -128,7 +155,7 @@ class Canal extends WebSocketListener {
                 ouve.chegou(new JSONObject().put("caiu", 1));
             } catch (JSONException ignored) { }
         });
-        h.postAtTime(this::liga, this, android.os.SystemClock.uptimeMillis() + 1000);
+        h.postAtTime(this::liga, this, SystemClock.uptimeMillis() + 1000);
     }
 
     /** Fila curta no sistema: imagem velha guardada vira atraso. */

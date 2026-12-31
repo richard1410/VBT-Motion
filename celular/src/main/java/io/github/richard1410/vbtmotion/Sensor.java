@@ -11,7 +11,6 @@ import android.content.pm.ServiceInfo;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -25,7 +24,6 @@ import okio.ByteString;
 public class Sensor extends Service implements SensorEventListener {
     static Canal canal;  // aberto pela Tela, usado aqui
     private PowerManager.WakeLock acordado;
-    private WifiManager.WifiLock wifi;
 
     @SuppressLint("WakelockTimeout")  // dura o quanto a pessoa jogar; ela para na tela ou na notificação
     @Override public int onStartCommand(Intent i, int f, int id) {
@@ -46,9 +44,6 @@ public class Sensor extends Service implements SensorEventListener {
         if (acordado == null) {
             acordado = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vbt:sensor");
             acordado.acquire();
-            wifi = ((WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(
-                    Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "vbt:sensor");
-            wifi.acquire();
             SensorManager s = getSystemService(SensorManager.class);
             s.registerListener(this, giroscopio(s), 16000);
         }
@@ -73,7 +68,6 @@ public class Sensor extends Service implements SensorEventListener {
         if (acordado != null) {
             getSystemService(SensorManager.class).unregisterListener(this);
             acordado.release();
-            wifi.release();
         }
         super.onDestroy();
     }

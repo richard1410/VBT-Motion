@@ -286,6 +286,7 @@ class Celular:
         if tipo == 2:
             if x.video and b[:1] == b"\2":
                 import av
+                x.manda({"v": 1})  # o celular mede o atraso por aqui, e baixa a qualidade antes de ele crescer
                 try:
                     qs = x.video.decode(av.Packet(b[1:]))
                 except av.FFmpegError:  # começou no meio ou veio um pedaço ruim: o próximo quadro inteiro conserta

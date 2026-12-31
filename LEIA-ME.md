@@ -4,7 +4,7 @@
 
 Captura de movimento com o que você já tem: uma webcam ou um celular. Corpo, mãos, dedos e rosto no VRChat e em outros jogos do SteamVR, em avatar de VTuber, no Blender ou em qualquer programa que leia VMC ou BVH. Dá para somar uma segunda câmera, trackers SlimeVR, celulares velhos, VR Box ou um Quest. De graça, de código aberto (GPL-3.0), sem conta e sem mandar nenhuma imagem para fora do seu PC.
 
-> **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, joystick, interruptores adaptados, avisos dentro do SteamVR, Linux com VRChat, calibração sem tabuleiro, virar e andar com o corpo e jogos além do VRChat. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
+> **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, o aplicativo para Android, joystick, perfis de jogo, interruptores adaptados, avisos dentro do SteamVR, Linux com VRChat, calibração sem tabuleiro, virar e andar com o corpo e jogos além do VRChat. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
 
 ## Escolha o seu caso
 
@@ -43,8 +43,8 @@ Quando o Windows perguntar sobre o firewall, libere em **redes privadas**. Celul
 
 ## Usar
 
-1. Celular como câmera: abra o Iriun no celular e no PC. Em tripé, câmera traseira, sem espelhar, corpo inteiro na imagem, boa luz. Em quarto pequeno, deixe o celular em pé e use *Girar a imagem* na escolha da câmera: o corpo cabe de mais perto.
-2. Abra o **VBT-Motion**, clique na imagem da sua câmera e informe sua altura.
+1. Celular como câmera: *Câmeras, Usar o celular como câmera*, e siga a tela. Veja [Celular como câmera](#celular-como-câmera). Webcam comum é só ligar.
+2. Abra o **VBT-Motion**, clique na imagem da sua câmera e informe sua altura. Se ela estiver de lado, espelhada ou de cabeça para baixo, há um botão para cada caso. Em quarto pequeno, deixe a câmera em pé e use *Girar*: o corpo cabe de mais perto.
 3. O programa já abre do jeito que você escolheu ao instalar. Para trocar: *Configurações, Onde você vai usar*.
 4. Veja a lista à direita. O que tiver `!` diz o que falta, e quando dá para resolver dali aparece um botão.
 5. Vá para o seu lugar e **levante as duas mãos acima da cabeça**, ou use *Calibrar pose*. Fique reto até ouvir o som: subindo é calibrado, descendo é que não deu, e a tela diz por quê.
@@ -55,6 +55,18 @@ Quando o Windows perguntar sobre o firewall, libere em **redes privadas**. Celul
 Enquanto você joga, avisos curtos aparecem dentro do SteamVR quando importam, como a contagem da calibração ou a câmera sem imagem, e somem sozinhos. Desligue em *Configurações, Mostrar avisos dentro do jogo*.
 
 Teclas: `C` calibra, `P` pausa, `R` recentra, `F11` tela cheia para ler de longe, `F1` controles.
+
+## Celular como câmera
+
+O aplicativo para Android manda a câmera do celular para o PC, em até 1080p a 60 fps se o aparelho filmar assim, por Wi-Fi ou cabo. Não precisa de Iriun nem de outro programa, mas eles continuam funcionando.
+
+1. No PC, *Câmeras, Usar o celular como câmera*. Aponte a câmera do celular para o primeiro QR e baixe o `VBT-Motion.apk`. É para Android 7 ou mais novo. Ele não está na Play Store, então o Android pergunta se pode instalar pelo navegador.
+2. Abra o aplicativo, toque em *Ler o QR do PC* e escolha **Câmera**. Da próxima vez, basta *Conectar ao mesmo PC de antes*.
+3. Apoie o celular em algo firme, com o corpo inteiro na imagem e boa luz. *Girar*, *Espelhar*, *De cabeça para baixo* e *Trocar de câmera* ficam na tela. *Apagar a tela* economiza bateria sem parar de filmar.
+
+**Pelo cabo** a imagem não depende do Wi-Fi e o celular carrega: instale o adb com `winget install Google.PlatformTools`, ligue a depuração USB no celular e use *Usar cabo USB*.
+
+No iPhone, continue com um aplicativo de webcam, como o Iriun ou o Camo.
 
 ## Quest
 
@@ -131,7 +143,7 @@ A câmera mede posição, mas perde a perna escondida. O sensor sabe a inclinaç
 | Tracker SlimeVR | Ponha o Wi-Fi nele uma vez pelo SlimeVR Server. Feche o servidor e abra este programa: o tracker conecta sozinho |
 | SlimeVR com o servidor aberto | No servidor, ligue a saída VMC para `127.0.0.1`, porta `39539` |
 | owoTrack | Use o endereço que aparece em *Dispositivos* e a porta `6969` |
-| Qualquer celular velho | *Dispositivos*, aponte para o QR e escolha **Preso no corpo**. Não instala nada |
+| Qualquer celular velho | *Dispositivos*, aponte para o QR e escolha **Preso no corpo**. Pelo navegador não instala nada; com o aplicativo, continua funcionando com a tela apagada |
 
 Em *Mocap, Dispositivos*, mexa um aparelho para saber qual é e escolha onde ele está. São 15 partes, e você pode criar outras. Prenda firme, calibre a pose e dobre cada membro na frente da câmera uma vez: é assim que o programa descobre como o sensor está virado. Se escorregar, calibre de novo.
 
@@ -161,26 +173,38 @@ Uma na sua frente e a outra a **60° para a direita**, as duas na altura do peit
 
 Quer mais precisão? *Usar tabuleiro impresso*, na mesma tela. Imprima em A4 no tamanho real por *Câmeras, Salvar tabuleiro para imprimir*, cole em algo rígido e confira se cada quadrado mede 38 mm. Depois use *Câmeras, Sincronizar as duas câmeras*.
 
-Pode ser celular na frente e webcam ao lado, ou duas webcams em portas USB diferentes.
+Pode ser celular na frente e webcam ao lado, dois celulares, ou duas webcams em portas USB diferentes. Se girar ou espelhar uma imagem depois, calibre as duas de novo.
 
 ## Controles, sem headset
 
 Um **controle de Xbox** é o jeito mais fácil: ligue e jogue, os gestos param sozinhos. Sem ele, use teclado e mouse com a janela do jogo (VRto3D ou VRChat) na frente.
 
-| Ação | Controle de Xbox | Teclado e mouse |
+| No controle VR | Controle de Xbox | Teclado e mouse |
 |---|---|---|
-| Andar | Analógico esquerdo | W A S D |
-| Virar e mexer nos menus redondos | Analógico direito | Setas, Q e E, ou arrastar com o botão do meio |
-| Clicar | RT (LT na esquerda) | Botão esquerdo (F na esquerda) |
-| Agarrar | RB (LB na esquerda) | Botão direito (G na esquerda) |
-| Abrir o menu | B (Y na esquerda) | R |
-| Pular / mudo | A / X | Espaço / V |
+| Analógico esquerdo (andar) | Analógico esquerdo | W A S D |
+| Virar | Analógico direito | Setas, Q e E, ou arrastar com o botão do meio |
+| Gatilho | RT (LT na esquerda) | Botão esquerdo (F na esquerda) |
+| Grip | RB (LB na esquerda) | Botão direito (G na esquerda) |
+| Botão B | B (Y na esquerda) | R |
+| Botão A | A (X na esquerda) | Espaço (V na esquerda) |
+| Apertar o analógico | Apertar o analógico | T |
 
 Controle de PlayStation precisa do DS4Windows aberto.
 
 Enquanto você digita em outra janela, os gestos esperam: dedos no teclado não clicam no jogo.
 
-**Só com as mãos:** pinça do indicador clica e mão fechada agarra. Em *Mocap, Gestos* há 14 poses e 6 expressões do rosto, cada uma com a ação que você escolher. De fábrica, *hang loose* abre o menu redondo: segure a pose e mexa a mão para apontar.
+**Só com as mãos:** pinça do indicador aperta o gatilho e mão fechada aperta o grip. Em *Mocap, Gestos* há 14 poses e 6 expressões do rosto, cada uma com o botão que você escolher.
+
+### Um perfil para cada jogo
+
+Cada jogo usa os botões de um jeito. Em *Ajuda, Controles* (`F1`) você escolhe o jogo e vê o que cada botão faz nele e como apertá-lo com a mão, com o controle de Xbox e com o teclado. Aperte algo e a linha acende.
+
+- **VRChat:** *hang loose* abre o menu redondo, e mexer a mão aponta. Três dedos abrem o menu rápido e o mindinho liga e desliga o microfone. São poses que o VRChat não usa, para as expressões do avatar continuarem livres.
+- **VRChat, conversando em sinais:** nenhum gesto da mão aperta botão. Eles ficam no teclado, no controle ou no rosto.
+- **Resonite** e **ChilloutVR:** conforme a página de controles de cada um.
+- **Outro jogo:** o jogo vê um par de controles Valve Index. Procure nas configurações dele o que cada botão faz e escreva na tabela.
+
+Mexeu em um perfil pronto? Fica guardada a sua cópia, e dá para voltar ao original. *Criar perfil* faz outro a partir do que está em uso.
 
 ## Virar e andar, sem headset
 

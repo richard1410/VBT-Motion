@@ -54,6 +54,7 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
     private String base = "", papel = "", chave = "", recado = "", aviso = "", cabo;
     private boolean frente, qr, telaPronta, cheia;
     private int larg = 1920, alt = 1080, fps = 60, aparelho;
+    private int livreW, livreH;  // o que o painel da página deixa livre para a imagem
     private Size tamPrevia = new Size(16, 9);
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -129,7 +130,7 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
     }
 
     private void js(String f, Object... args) {
-        StringBuilder s = new StringBuilder("window.").append(f).append("&&").append(f).append("(");
+        StringBuilder s = new StringBuilder("window.").append(f).append("&&window.").append(f).append("(");
         for (int i = 0; i < args.length; i++) s.append(i > 0 ? "," : "").append(args[i] instanceof String ? JSONObject.quote((String) args[i]) : args[i]);
         runOnUiThread(() -> web.evaluateJavascript(s.append(")").toString(), null));
     }
@@ -232,15 +233,16 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
         previa = null;
     }
 
-    /** Enche a tela sem esticar, com a imagem do jeito que o PC recebe. */
+    /** A imagem do jeito que o PC recebe, inteira no espaço livre. Para ler o QR, enche a tela. */
     private void enquadra(int w, int h) {
         if (previa == null || camera == null) return;
         boolean daFrente = !qr && frente, espelho = !qr && dados.getBoolean("espelho" + frente, false);
         int giro = (360 - getWindowManager().getDefaultDisplay().getRotation() * 90 + (qr ? 0 : dados.getInt("giro" + frente, 0))) % 360;  // o Android entrega em pé para o aparelho em pé
         boolean troca = camera.giro(daFrente, 0) % 180 != 0;
         float cw = troca ? tamPrevia.getHeight() : tamPrevia.getWidth(), ch = troca ? tamPrevia.getWidth() : tamPrevia.getHeight();
-        float k = giro % 180 == 0 ? Math.max(w / cw, h / ch) : Math.max(w / ch, h / cw);
-        int pw = Math.round(cw * k), ph = Math.round(ch * k), x = (w - pw) / 2, y = (h - ph) / 2;
+        boolean cabe = !qr && livreW > 0;
+        float a = (cabe ? livreW : w) / (giro % 180 == 0 ? cw : ch), b = (cabe ? livreH : h) / (giro % 180 == 0 ? ch : cw), k = cabe ? Math.min(a, b) : Math.max(a, b);
+        int pw = Math.round(cw * k), ph = Math.round(ch * k), x = (cabe ? web.getLeft() * 2 + livreW : w) / 2 - pw / 2, y = (cabe ? web.getTop() * 2 + livreH : h) / 2 - ph / 2;
         previa.setScaleX(espelho != daFrente ? -1 : 1);  // o Android já espelha a câmera da frente, e o PC recebe sem espelhar
         previa.setRotation(espelho ? -giro : giro);
         if (previa.getLeft() != x || previa.getTop() != y || previa.getWidth() != pw || previa.getHeight() != ph) {
@@ -435,6 +437,14 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
                 dados.edit().putInt("giro" + frente, (dados.getInt("giro" + frente, 0) + mais) % 360).putBoolean("espelho" + frente, espelho != faz.equals("espelhar")).apply();
                 raiz.requestLayout();
                 gira();
+            });
+        }
+
+        @JavascriptInterface public void espaco(double w, double h) {
+            runOnUiThread(() -> {
+                livreW = (int) w;
+                livreH = (int) h;
+                raiz.requestLayout();
             });
         }
 

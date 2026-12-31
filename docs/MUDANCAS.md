@@ -1,3 +1,14 @@
+# Versão 5.2
+
+- **Aplicativo para Android:** o celular vira câmera, em até 1080p a 60 fps, por Wi-Fi ou cabo. Também serve de sensor com a tela apagada e de headset no VR Box.
+- **Controles com nome de botão:** gatilho, grip, A e B, como no controle VR, e o que cada um faz no jogo.
+- **Um perfil para cada jogo:** VRChat, Resonite e ChilloutVR prontos, e dá para criar o seu. Há um do VRChat para quem conversa em língua de sinais.
+- **Imagem da câmera:** girar, espelhar e pôr de cabeça para baixo, no PC e no aplicativo.
+- **Menu redondo:** a mesma pose abre e aponta.
+- Desenhos novos na página do celular e em *Calibrar as duas câmeras*, com a primeira câmera azul e a segunda rosa.
+
+O aplicativo e os perfis ainda não foram testados em aparelho.
+
 # Versão 5.1
 
 - **Inglês:** o programa e a página do celular seguem o idioma do computador, e dá para trocar em *Configurações*. Qualquer pessoa pode acrescentar o seu idioma.

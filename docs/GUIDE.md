@@ -4,7 +4,7 @@
 
 Everything VBT-Motion does and how to set it up. You don't need to read it all: find your case in the table and go from there.
 
-> **What has been tested.** Webcam tracking was used for real in VRChat, in version 4. Everything new in version 5 passed the app's own tests, in simulation. **Not tried on real devices yet:** Quest, VR Box, SlimeVR trackers, owoTrack, joysticks, adaptive switches, messages inside SteamVR, VRChat on Linux, calibrating two cameras by walking, turning and walking with your body, and games other than VRChat. If something fails, use *Help > Copy error report*.
+> **What has been tested.** Webcam tracking was used for real in VRChat, in version 4. Everything new in version 5 passed the app's own tests, in simulation. **Not tried on real devices yet:** Quest, VR Box, SlimeVR trackers, owoTrack, the Android app, joysticks, game profiles, adaptive switches, messages inside SteamVR, VRChat on Linux, calibrating two cameras by walking, turning and walking with your body, and games other than VRChat. If something fails, use *Help > Copy error report*.
 
 ## Find your case
 
@@ -43,8 +43,8 @@ When Windows asks about the firewall, allow **private networks**. Phones, tracke
 
 ## Using it
 
-1. If your phone is the camera, open Iriun on the phone and on the PC. Put the phone on a tripod, use the back camera, turn mirroring off, keep your whole body in the picture and have good light. In a small room, stand the phone upright and use *Rotate picture* when you choose the camera, so your body fits from closer up.
-2. Open **VBT-Motion**, click the picture from your camera and type your height.
+1. Using your phone as the camera? *Cameras > Use your phone as the camera*, and follow the screen. See [Phone as the camera](#phone-as-the-camera). A regular webcam just needs to be plugged in.
+2. Open **VBT-Motion**, click the picture from your camera and type your height. If it's sideways, mirrored or upside down, there's a button for each. In a small room, stand the camera upright and use *Rotate*, so your body fits from closer up.
 3. The app starts with the setup you chose when installing. To change it: *Settings > Where you'll use it*.
 4. Look at the list on the right. Anything with a `!` says what's missing, and there's a button when it can be fixed from there.
 5. Go to your spot and **raise both hands above your head**, or use *Calibrate pose*. Stand straight until you hear a sound. Going up means calibrated. Going down means it didn't work, and the screen says why.
@@ -55,6 +55,18 @@ When Windows asks about the firewall, allow **private networks**. Phones, tracke
 While you play, short messages show up inside SteamVR when they matter, like the calibration countdown or a lost camera, and go away on their own. To turn them off: *Settings > Show messages inside the game*.
 
 Keys: `C` calibrates, `P` pauses, `R` recenters, `F11` goes full screen so you can read it from far away, `F1` shows the controls.
+
+## Phone as the camera
+
+The Android app sends your phone's camera to the PC in up to 1080p at 60 fps, if the phone can film that, over Wi-Fi or a cable. You don't need Iriun or any other program, but they still work.
+
+1. On the PC, *Cameras > Use your phone as the camera*. Point the phone's camera at the first QR code and download `VBT-Motion.apk`. It needs Android 7 or newer. It isn't on the Play Store, so Android asks whether your browser may install it.
+2. Open the app, tap *Scan the PC's QR code* and choose **Camera**. Next time, *Connect to the same PC as before* is enough.
+3. Rest the phone on something steady, with your whole body in the picture and good light. *Rotate*, *Mirror*, *Upside down* and *Switch camera* are on the screen. *Turn the screen off* saves battery and keeps filming.
+
+**With a cable** the picture doesn't depend on your Wi-Fi and the phone charges: install adb with `winget install Google.PlatformTools`, turn on USB debugging on the phone and use *Use USB cable*.
+
+On an iPhone, keep using a webcam app such as Iriun or Camo.
 
 ## Quest
 
@@ -131,7 +143,7 @@ A camera measures position but loses a leg it can't see. A sensor knows how a li
 | SlimeVR tracker | Give it your Wi-Fi once, using SlimeVR Server. Close the server and open this app: the tracker connects on its own |
 | SlimeVR with the server open | In the server, turn on VMC output to `127.0.0.1`, port `39539` |
 | owoTrack | Use the address shown in *Devices* and port `6969` |
-| Any old phone | *Devices*, scan the QR code and choose **Attached to my body**. Nothing to install |
+| Any old phone | *Devices*, scan the QR code and choose **Attached to my body**. In the browser there's nothing to install; with the app, it keeps working with the screen off |
 
 In *Mocap > Devices*, move a device to see which one it is, then choose where it's attached. There are 15 body parts, and you can add your own. Strap it on firmly, calibrate your pose and bend each limb once in front of the camera, which is how the app works out which way the sensor is turned. If it slips, calibrate again.
 
@@ -161,26 +173,38 @@ Put one in front of you and the other **60° to your right**, both at chest heig
 
 Want more precision? Choose *Use printed board* on the same screen. Print it on A4 at actual size from *Cameras > Save board to print*, glue it to something stiff and check that each square measures 38 mm. Afterwards, use *Cameras > Sync both cameras*.
 
-You can use a phone in front and a webcam to the side, or two webcams on different USB ports.
+You can use a phone in front and a webcam to the side, two phones, or two webcams on different USB ports. If you rotate or mirror a picture later, calibrate both again.
 
 ## Controls, without a headset
 
 An **Xbox controller** is the easiest way. Turn it on and play, and the gestures stop by themselves. Without one, use the keyboard and mouse with the game window (VRto3D or VRChat) in front.
 
-| Action | Xbox controller | Keyboard and mouse |
+| On the VR controller | Xbox controller | Keyboard and mouse |
 |---|---|---|
-| Walk | Left stick | W A S D |
-| Turn and use radial menus | Right stick | Arrows, Q and E, or drag with the middle button |
-| Click | RT (LT for the left hand) | Left button (F for the left hand) |
-| Grab | RB (LB for the left hand) | Right button (G for the left hand) |
-| Open the menu | B (Y for the left hand) | R |
-| Jump / mute | A / X | Space / V |
+| Left thumbstick (walk) | Left stick | W A S D |
+| Right thumbstick (turn) | Right stick | Arrows, Q and E, or drag with the middle button |
+| Trigger | RT (LT for the left hand) | Left button (F for the left hand) |
+| Grip | RB (LB for the left hand) | Right button (G for the left hand) |
+| B button | B (Y for the left hand) | R |
+| A button | A (X for the left hand) | Space (V for the left hand) |
+| Press the thumbstick | Press the stick | T |
 
 A PlayStation controller needs DS4Windows open.
 
 While you type in another window, the gestures wait, so your fingers on the keyboard don't click in the game.
 
-**With just your hands:** pinching with your index finger clicks, and a closed fist grabs. *Mocap > Gestures* has 14 poses and 6 facial expressions, each with the action you choose. Out of the box, *Hang loose* opens the radial menu: hold the pose and move your hand to point.
+**With just your hands:** pinching with your index finger pulls the trigger, and a closed fist squeezes the grip. *Mocap > Gestures* has 14 poses and 6 facial expressions, each with the button you choose.
+
+### A profile for each game
+
+Every game uses the buttons its own way. In *Help > Controls* (`F1`) you choose the game and see what each button does there, and how to press it with your hand, an Xbox controller or the keyboard. Press something and its row lights up.
+
+- **VRChat:** *Hang loose* opens the radial menu, and moving your hand points at it. Three fingers open the quick menu, and the little finger turns your microphone on and off. VRChat doesn't use these poses, so your avatar's expressions stay free.
+- **VRChat, talking in sign language:** no hand gesture presses anything. The buttons stay on the keyboard, the controller or your face.
+- **Resonite** and **ChilloutVR:** based on each game's own controls page.
+- **Another game:** the game sees a pair of Valve Index controllers. Look up what each button does in its settings and write it in the table.
+
+If you change a ready-made profile, your copy is saved and you can always go back to the original. *New profile* makes another one from the profile you're using.
 
 ## Turning and walking, without a headset
 
