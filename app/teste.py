@@ -1577,7 +1577,7 @@ def t_idioma():
                 usados |= {a.value for a in x.args if isinstance(a, ast.Constant)}
             elif isinstance(x, ast.Constant) and isinstance(x.value, str):
                 soltos.add(x.value)
-    usados |= {x for t in (janela.CONTROLES, [g[1:] for g in janela.GESTOS + janela.GESTOS_COMPLETOS], [c[:1] for c in dialogos.Vestindo.CENAS]) for linha in t for x in linha if re.search("[a-z]{2}", x)}
+    usados |= {x for t in (janela.CONTROLES, [g[1:] for g in janela.GESTOS + janela.GESTOS_COMPLETOS]) for linha in t for x in linha if re.search("[a-z]{2}", x)}
     usados |= {x[0] for t in (janela.ONDE, gestos.ACOES.values(), sensores.PARTES.values()) for x in t} | {*gestos.NOMES.values(), *dialogos.PAIS.values(), *mocap.FALTA.values(), *mocap.VIRAR.values(), *mocap.ANDAR.values()}
     html, js = (mocap.AQUI / "celular.html").read_text("utf8").split("<main>")[1].split("<script>")
     cel = {x for x in re.findall(r">([^<>]+)<", html) if x.strip()} | set(re.findall(r'\bT\("(.+?)"\)', js))

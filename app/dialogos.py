@@ -288,14 +288,14 @@ class Pose(QAbstractButton):
 
 class Vestindo(QWidget):
     """Enquanto as figuras das poses carregam, o personagem veste a fantasia de gente. Uma vez por uso; clique ou tecla pula."""
-    CENAS = (("Primeiro uma perna", .9), ("Entra, entra...", 1.1), ("Só falta a cabeça", .9), ("Pronto", 1.))
+    CENAS = .9, 1.1, .9, 1.  # segundos de cada uma
     visto = False
 
     def __init__(self, tela):
         super().__init__(tela)
         self.tela, self.k, self.t0, self.falta = tela, 0, mocap.relogio(), [(k, px) for k in NOMES for px in (74, 190)]
         self.setFocusPolicy(Qt.StrongFocus)
-        self.setAccessibleName(T("Carregando as poses"))
+        self.setAccessibleName(T("Preparando cena"))
         self.figs = [figura(f"veste_{i}", 400) for i in range(1, 5)]
         self.passo = QTimer(self, interval=16)
         self.passo.timeout.connect(self._anda)
@@ -310,7 +310,7 @@ class Vestindo(QWidget):
             self.resize(self.tela.size())
         if self.falta:
             figura(*self.falta.pop())
-        if mocap.relogio() - self.t0 > self.CENAS[self.k][1]:
+        if mocap.relogio() - self.t0 > self.CENAS[self.k]:
             self.k, self.t0 = self.k + 1, mocap.relogio()
             if self.k == len(self.CENAS):
                 return self.sai()
@@ -349,7 +349,7 @@ class Vestindo(QWidget):
         p.restore()
         p.setPen(QColor(TEXTO))
         p.setFont(fonte(20, QFont.Bold))
-        p.drawText(QRectF(0, self.height() - 80, self.width(), 30), Qt.AlignCenter, T(self.CENAS[k][0]))
+        p.drawText(QRectF(0, self.height() - 80, self.width(), 30), Qt.AlignCenter, T("Preparando cena"))
         p.setPen(Qt.NoPen)  # as quatro cenas, em pontinhos
         for i in range(4):
             p.setBrush(QColor("#FFFFFF" if i <= k else "#5A5A5A"))
