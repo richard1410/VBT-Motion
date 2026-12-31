@@ -18,7 +18,7 @@ import numpy as np
 import nucleo as n
 import perfis
 import saida as sai
-from celular import FOV, GIRA, Celular, Fonte
+from celular import FOV, Celular, Fonte, vira
 from conforto import ANDAR, VIRAR, Conforto
 from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, NUMERO, Acoes
@@ -33,7 +33,7 @@ PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, qu
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, virar="corpo", virar_de=25, virar_vel=90, andar="nao", andar_cm=12, inclinacao_mao=0.0, suavizacao_ms=40,
               contagem_s=6, teclado=True, rosto=True, vrto3d_hmd_height=None,
               perfil="vrchat", perfis={}, segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
-              interruptores={}, luz=False, avisos_vr=True, descanso_min=0, tamanho=100, giros={},
+              interruptores={}, luz=False, avisos_vr=True, descanso_min=0, tamanho=100, giros={}, espelhos=[],
               idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False)
 relogio = time.perf_counter
 
@@ -110,6 +110,8 @@ def problemas(c):
         erros["interruptores"] = "tem uma tecla ou ação que não existe"
     if not (isinstance(c["giros"], dict) and all(g in (90, 180, 270) for g in c["giros"].values())):
         erros["giros"] = "só aceita 90, 180 e 270 graus"
+    if not isinstance(c["espelhos"], list) or not all(isinstance(x, str) for x in c["espelhos"]):
+        erros["espelhos"] = "precisa ser uma lista de câmeras"
     if not tabela("sensores", lambda a, b: parte_vale(b)):
         erros["sensores"] = "tem uma parte do corpo que não existe"
     if not tabela("pai", lambda a, b: b in ("cabeca", "peito", "quadril")):
@@ -159,7 +161,7 @@ def importa(arq):
     """Configurações válidas de um arquivo guardado, sem as câmeras. {} se não servir."""
     try:
         d = perfis.migra(json.loads(Path(arq).read_text("utf-8-sig")))
-        c = {k: v for k, v in d.items() if k in PADRAO and k not in ("cameras", "giros")}
+        c = {k: v for k, v in d.items() if k in PADRAO and k not in ("cameras", "giros", "espelhos")}
     except (OSError, ValueError, AttributeError, TypeError):
         return {}
     ruins = problemas({**PADRAO, **c})
@@ -292,9 +294,7 @@ class Camera:
                     continue
                 # O instante de chegada oscila com o USB; a média do período dá uma velocidade bem mais limpa.
                 dt, falhas, self.conectada = agora - self.t, 0, True
-                giro = self.cfg["giros"].get(str(self.nome))
-                if giro:
-                    q = cv2.rotate(q, GIRA[giro])
+                q = vira(q, self.cfg["giros"].get(str(self.nome), 0), str(self.nome) in self.cfg["espelhos"])
                 periodo = dt if not periodo or dt > 3 * periodo else periodo + .05 * (dt - periodo)
                 self.quadro, self.t = q, max(agora if dt > 3 * periodo else min(self.t + periodo + .1 * (dt - periodo), agora), self.t + 1e-4)
                 if passo:
@@ -657,6 +657,12 @@ def explica(erro):
 
 # ---------- uso normal ----------
 
+def virada(cfg, c):
+    """Como a pessoa pôs a imagem desta câmera: mudou, a calibração não vale mais."""
+    g = cfg["giros"].get(str(c))
+    return (f" girada {g}" if g else "") + (" espelhada" if str(c) in cfg["espelhos"] else "")
+
+
 def ext_de(cal, cfg, rs):
     """(extrínsecas, aviso): só valem com estas câmeras, nesta ordem e resolução."""
     if len(rs) < 2:
@@ -665,6 +671,8 @@ def ext_de(cal, cfg, rs):
         return None, T("As duas câmeras ainda não foram calibradas juntas. Usando só a primeira.")
     if cal.get("ordem") != [str(f) for f in cfg["cameras"]]:
         return None, T("A calibração é de outras câmeras. Usando só a primeira.")
+    if cal.get("viradas", v := [virada(cfg, c) for c in cfg["cameras"]]) != v:
+        return None, T("Uma imagem foi virada depois da calibração. Calibre as duas de novo. Usando só a primeira câmera.")
     if any(cal["cameras"][str(f)]["tamanho"] != list(r.tam) for f, r in zip(cfg["cameras"], rs)):
         return None, T("A resolução mudou desde a calibração. Usando só a primeira câmera.")
     return cal["ext"], None
@@ -865,7 +873,7 @@ class Motor:
                 self.aviso = aviso or self.aviso
                 leitor = Leitor(self.rs, self.ext, cal.get("atraso", 0.), corpo.tronco)
                 leitor.k_mao = cal.get("k_mao", [1., 1.])
-                self.chave = ["v5", cfg["modo"], cfg["altura"], bool(self.ext), *(f"{c}" + (f" girada {g}" if (g := cfg["giros"].get(str(c))) else "") for c in cfg["cameras"])]
+                self.chave = ["v5", cfg["modo"], cfg["altura"], bool(self.ext), *(f"{c}{virada(cfg, c)}" for c in cfg["cameras"])]
                 if cal.get("corpo", {}).get("chave") == self.chave:
                     corpo.carrega(cal["corpo"])
                     leitor.elos = np.array(corpo.estado["elos"])
@@ -1118,9 +1126,9 @@ def resolve(vistas, tams, quadrado_m, fontes=("0", "1")):
     return cal
 
 
-def salva_cal(cal):
+def salva_cal(cal, cfg):
     """Troca a calibração das câmeras guardando a anterior em .bak."""
-    velho = le(CAL, {})[0]
+    velho, cal["viradas"] = le(CAL, {})[0], [virada(cfg, c) for c in cfg["cameras"]]
     if velho:
         grava(CAL.with_suffix(".bak"), velho)
     if velho.get("ordem") == cal["ordem"]:
@@ -1185,7 +1193,7 @@ class CalibraPessoa:
             K = np.array(x.K, float)
             K[[0, 1], [0, 1]] *= f
             cams[nome] = dict(K=K.tolist(), dist=np.ravel(x.dist).tolist(), tamanho=list(x.tam), erro_px=float(r["erro"] * K[0, 0]))
-        salva_cal(dict(cameras=cams, ordem=nomes, atraso=r["atraso"], ext=dict(R=r["R"], t=r["t"], angulo=r["angulo"], erro_px=float(r["erro"] * cams[nomes[0]]["K"][0][0]))))
+        salva_cal(dict(cameras=cams, ordem=nomes, atraso=r["atraso"], ext=dict(R=r["R"], t=r["t"], angulo=r["angulo"], erro_px=float(r["erro"] * cams[nomes[0]]["K"][0][0]))), self.cfg)
         som("certo")
         self.resultado = T("As câmeras estão a {ang:.0f}° e {dist} m uma da outra.", ang=r["angulo"], dist=dec(np.linalg.norm(r["t"])))
         if not 40 <= r["angulo"] <= 100:
@@ -1268,7 +1276,7 @@ class CalibraCameras:
             time.sleep(.01)
 
     def _salva(self, cal):
-        salva_cal(cal)
+        salva_cal(cal, self.cfg)
         som("certo")
         erro = max([c["erro_px"] for c in cal["cameras"].values()] + ([cal["ext"]["erro_px"]] if "ext" in cal else []))
         self.resultado = T("Erro de {erro} px.", erro=dec(erro)) if erro <= 1.5 else T("Erro alto ({erro} px): refaça com o tabuleiro plano e parado.", erro=dec(erro))

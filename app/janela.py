@@ -21,6 +21,7 @@ import mascote
 import mocap
 import nucleo as n
 from bvh import Gravacao
+from celular import arruma, vira
 from dialogos import Acessibilidade, CelularCamera, Controles, Dispositivos, DuasCameras, Gestos, Virar
 from idioma import IDIOMAS, LINGUAS, T, atual
 from painel_vr import ALTURA, LARGURA, Painel
@@ -503,10 +504,12 @@ class Janela(QMainWindow):
         linha.setContentsMargins(0, 0, 0, 0)
         linha.addWidget(rotulo(T("Sua altura")))
         linha.addWidget(self.altura)
-        self.b_gira = botao(T("Girar a imagem"), self.gira)
-        self.b_gira.setToolTip(T("Para câmera de lado ou de cabeça para baixo. Celular em pé pega o corpo inteiro de mais perto."))
         linha.addSpacing(18)
-        linha.addWidget(self.b_gira)
+        self.b_vira = {k: botao(t, lambda k=k: self.vira(k)) for k, t in dict(girar=T("Girar"), espelhar=T("Espelhar"), baixo=T("De cabeça para baixo")).items()}
+        self.b_vira["girar"].setToolTip(T("Celular em pé pega o corpo inteiro de mais perto."))
+        self.b_vira["espelhar"].setToolTip(T("Se a sua mão direita aparece como esquerda, a imagem da câmera chega espelhada. Isto conserta."))
+        for b in self.b_vira.values():
+            linha.addWidget(b)
         ve.setContentsMargins(24, 20, 24, 20)
         ve.addStretch()
         self.gato = QLabel()  # faz companhia na tela vazia de quando não há câmera
@@ -605,6 +608,7 @@ class Janela(QMainWindow):
         item(m, T("Sair"), self.close, "Ctrl+Q")
         m = self.menuBar().addMenu(T("&Câmeras"))
         item(m, T("Escolher câmera"), self.procurar)
+        item(m, T("Girar ou espelhar a imagem"), self.procurar)
         m.addSeparator()
         item(m, T("Salvar tabuleiro para imprimir"), self.tabuleiro)
         self.a_calcam = item(m, T("Calibrar as duas câmeras"), lambda: self.abre(DuasCameras))
@@ -881,7 +885,8 @@ class Janela(QMainWindow):
                     b.setText(x[0])
         if isinstance(s, mocap.Procura) and s.achadas:
             self.b1.setEnabled(bool(self.marcadas))
-            self.b_gira.setEnabled(bool(self.marcadas))
+            for b in self.b_vira.values():
+                b.setEnabled(bool(self.marcadas))
         else:
             self.b1.setEnabled(True)
         usando = motor and not s.boneco
@@ -935,15 +940,15 @@ class Janela(QMainWindow):
         b.setIcon(QIcon(QPixmap.fromImage(imagem(a["img"], w * k, h * k))))
         b.setIconSize(QSize(240, 180))
 
-    def gira(self):
-        """Um quarto de volta em cada câmera marcada."""
+    def vira(self, faz):
+        """Gira um quarto, espelha ou põe de cabeça para baixo cada câmera marcada."""
         for b in self.minis:
             if b.isChecked():
                 k = str(b.id)
-                self.cfg["giros"][k] = (self.cfg["giros"].get(k, 0) + 90) % 360
-                if not self.cfg["giros"][k]:
-                    del self.cfg["giros"][k]
-                b.achada["img"] = cv2.rotate(b.achada["img"], cv2.ROTATE_90_CLOCKWISE)
+                giro, espelho = arruma(self.cfg["giros"].pop(k, 0), k in self.cfg["espelhos"], faz)
+                self.cfg["giros"] |= {k: giro} if giro else {}
+                self.cfg["espelhos"] = [x for x in self.cfg["espelhos"] if x != k] + [k] * espelho
+                b.achada["img"] = vira(b.achada["img"], *arruma(0, False, faz))
                 self._icone(b, b.achada)
 
     def _marca(self, i, sim):

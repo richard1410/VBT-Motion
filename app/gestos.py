@@ -16,7 +16,7 @@ ROSTO = dict(boca=("jawOpen",), bochecha=("cheekPuff",), sobrancelha=("browInner
              bico=("mouthPucker",), olhos=("eyeBlinkLeft", "eyeBlinkRight"))
 # ação -> (texto, mão que aperta: None = a que fez a pose, campo). Sem campo, dispara uma vez por pose.
 ACOES = dict(nada=("Nada", None, None), **{k: (t, None, c) for k, (t, c) in BOTOES.items()},
-             mexe=("Analógico: a mão empurra", None, "mexe"), radial=("Apertar o analógico e empurrar com a mão", None, "radial"),
+             mexe=("Analógico: mexer com a mão", None, "mexe"), radial=("Analógico: apertar e mexer com a mão", None, "radial"),
              **{f"{k}_{l}": (LADOS[l].format(botao=t), "ed".index(l), c) for k, (t, c) in BOTOES.items() for l in LADOS},
              pausar=("Pausar o rastreamento", None, None), calibrar=("Calibrar a pose", None, None), recentrar=("Recentrar a visão", None, None))
 

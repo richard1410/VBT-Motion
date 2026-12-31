@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.SurfaceTexture;
 import android.hardware.SensorManager;
 import android.net.Uri;
 import android.net.http.SslCertificate;
@@ -19,8 +20,8 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.OrientationEventListener;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
+import android.view.Surface;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -42,10 +43,11 @@ import java.util.Locale;
 import java.util.UUID;
 
 /** A única tela. O que aparece é a página do PC (a mesma, guardada aqui, enquanto não há PC); aqui fica o que uma página não consegue fazer. */
-public class Tela extends Activity implements SurfaceHolder.Callback, Camera.Ouve {
+public class Tela extends Activity implements TextureView.SurfaceTextureListener, Camera.Ouve {
     private static final String INICIO = "file:///android_asset/celular.html";
     private WebView web;
-    private SurfaceView previa;
+    private FrameLayout raiz;
+    private TextureView previa;  // uma nova a cada vez: só existe enquanto a câmera está aberta
     private SharedPreferences dados;
     private Camera camera;
     private OrientationEventListener deitou;
@@ -59,17 +61,13 @@ public class Tela extends Activity implements SurfaceHolder.Callback, Camera.Ouv
         super.onCreate(b);
         dados = Canal.dados(this);
         if (!dados.contains("id")) dados.edit().putString("id", UUID.randomUUID().toString().replace("-", "").substring(0, 16)).apply();
-        FrameLayout raiz = new FrameLayout(this) {
+        raiz = new FrameLayout(this) {
             @Override protected void onLayout(boolean mudou, int e, int c, int d, int f) {
                 super.onLayout(mudou, e, c, d, f);
                 enquadra(d - e, f - c);
             }
         };
         raiz.setBackgroundColor(getColor(R.color.fundo));
-        previa = new SurfaceView(this);
-        previa.setVisibility(View.GONE);
-        previa.getHolder().addCallback(this);
-        raiz.addView(previa, new FrameLayout.LayoutParams(1, 1));
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);  // a página some por cima da câmera quando quer
         web.getSettings().setJavaScriptEnabled(true);
@@ -174,7 +172,8 @@ public class Tela extends Activity implements SurfaceHolder.Callback, Camera.Ouv
     }
 
     private void gira() {
-        if (papel.equals("camera") && camera != null && Sensor.canal != null) Sensor.canal.manda("{\"giro\":" + camera.giro(frente, aparelho) + "}");
+        if (papel.equals("camera") && camera != null && Sensor.canal != null)
+            Sensor.canal.manda("{\"giro\":" + (camera.giro(frente, aparelho) + dados.getInt("giro" + frente, 0)) % 360 + ",\"espelho\":" + dados.getBoolean("espelho" + frente, false) + "}");
     }
 
     /** Solta a câmera, o sensor e a conexão. */
@@ -220,47 +219,52 @@ public class Tela extends Activity implements SurfaceHolder.Callback, Camera.Ouv
         qr = praQr;
         camera = new Camera(this, this);
         tamPrevia = camera.previa(!qr && frente, qr ? 1280 : larg, qr ? 720 : alt);
-        previa.getHolder().setFixedSize(tamPrevia.getWidth(), tamPrevia.getHeight());
-        previa.setVisibility(View.VISIBLE);
-        previa.requestLayout();
+        previa = new TextureView(this);
+        previa.setSurfaceTextureListener(this);
+        raiz.addView(previa, 0, new FrameLayout.LayoutParams(1, 1));
     }
 
     private void escondePrevia() {
         if (camera != null) camera.fecha();
         camera = null;
         qr = telaPronta = false;
-        previa.setVisibility(View.GONE);
+        if (previa != null) raiz.removeView(previa);
+        previa = null;
     }
 
-    /** Enche a tela sem esticar. */
+    /** Enche a tela sem esticar, com a imagem do jeito que o PC recebe. */
     private void enquadra(int w, int h) {
-        if (previa.getVisibility() != View.VISIBLE) return;
-        boolean deitada = w > h;
-        float a = (float) tamPrevia.getWidth() / tamPrevia.getHeight(), prop = deitada ? a : 1 / a;
-        int pw = Math.max(w, Math.round(h * prop)), ph = Math.round(pw / prop), x = (w - pw) / 2, y = (h - ph) / 2;
+        if (previa == null || camera == null) return;
+        boolean daFrente = !qr && frente, espelho = !qr && dados.getBoolean("espelho" + frente, false);
+        int giro = (360 - getWindowManager().getDefaultDisplay().getRotation() * 90 + (qr ? 0 : dados.getInt("giro" + frente, 0))) % 360;  // o Android entrega em pé para o aparelho em pé
+        boolean troca = camera.giro(daFrente, 0) % 180 != 0;
+        float cw = troca ? tamPrevia.getHeight() : tamPrevia.getWidth(), ch = troca ? tamPrevia.getWidth() : tamPrevia.getHeight();
+        float k = giro % 180 == 0 ? Math.max(w / cw, h / ch) : Math.max(w / ch, h / cw);
+        int pw = Math.round(cw * k), ph = Math.round(ch * k), x = (w - pw) / 2, y = (h - ph) / 2;
+        previa.setScaleX(espelho != daFrente ? -1 : 1);  // o Android já espelha a câmera da frente, e o PC recebe sem espelhar
+        previa.setRotation(espelho ? -giro : giro);
         if (previa.getLeft() != x || previa.getTop() != y || previa.getWidth() != pw || previa.getHeight() != ph) {
             previa.measure(View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY));
             previa.layout(x, y, x + pw, y + ph);
         }
     }
 
-    @Override public void surfaceCreated(SurfaceHolder s) { }
-
-    @Override public void surfaceChanged(SurfaceHolder s, int f, int w, int h) {
-        if (telaPronta || camera == null || w != tamPrevia.getWidth() || h != tamPrevia.getHeight()) return;
+    @Override public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) {
+        if (telaPronta || camera == null) return;
         telaPronta = true;
-        if (qr) camera.leQr(s.getSurface());
+        t.setDefaultBufferSize(tamPrevia.getWidth(), tamPrevia.getHeight());
+        if (qr) camera.leQr(new Surface(t));
         else if (Sensor.canal != null) {
-            camera.filma(s.getSurface(), Sensor.canal, frente, larg, alt, fps);
+            camera.filma(new Surface(t), Sensor.canal, frente, larg, alt, fps);
             gira();
         }
     }
 
-    @Override public void surfaceDestroyed(SurfaceHolder s) {
-        if (camera != null) camera.fecha();
-        camera = null;
-        telaPronta = false;
-    }
+    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) { t.setDefaultBufferSize(tamPrevia.getWidth(), tamPrevia.getHeight()); }
+
+    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture t) { return true; }
+
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture t) { }
 
     @Override public void qr(String txt) {
         runOnUiThread(() -> {
@@ -420,6 +424,17 @@ public class Tela extends Activity implements SurfaceHolder.Callback, Camera.Ouv
             runOnUiThread(() -> {
                 frente = !frente;
                 if (camera != null) mostraPrevia(false);
+            });
+        }
+
+        /** Gira um quarto, espelha ou põe de cabeça para baixo o que a pessoa está vendo. Fica guardado para cada câmera. */
+        @JavascriptInterface public void arruma(String faz) {
+            runOnUiThread(() -> {
+                boolean espelho = dados.getBoolean("espelho" + frente, false);
+                int mais = faz.equals("baixo") ? 180 : faz.equals("girar") ? espelho ? 270 : 90 : 0;
+                dados.edit().putInt("giro" + frente, (dados.getInt("giro" + frente, 0) + mais) % 360).putBoolean("espelho" + frente, espelho != faz.equals("espelhar")).apply();
+                raiz.requestLayout();
+                gira();
             });
         }
 

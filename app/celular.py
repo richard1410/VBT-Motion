@@ -35,6 +35,17 @@ PAPEIS = ("sensor", "headset", "camera")
 APP = "io.github.richard1410.vbtmotion"
 ARQUIVOS = {"/letra.ttf": ("letra/AtkinsonHyperlegibleNext-Regular.ttf", "font/ttf"), **{f"/fig/{k}.webp": (f"poses/celular_{k}.webp", "image/webp") for k in PAPEIS}}
 GIRA = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
+
+
+def vira(q, giro, espelho):
+    """A imagem girada no sentido do relógio e, depois, espelhada."""
+    q = cv2.rotate(q, GIRA[giro]) if giro else q
+    return cv2.flip(q, 1) if espelho else q
+
+
+def arruma(giro, espelho, faz):
+    """(giro, espelho) depois de girar um quarto, espelhar ou pôr de cabeça para baixo o que a pessoa está vendo."""
+    return (giro + dict(girar=270 if espelho else 90, baixo=180, espelhar=0)[faz]) % 360, espelho != (faz == "espelhar")
 BOTOES = ("gatilho", "punho", "menu", "pulo")
 
 
@@ -88,7 +99,7 @@ class Ligacao:
         self.id, self.nome, self.papel, self.visto, self.ping = None, "", "", 0., None
         self.q, self.mandos, self.yaw0, self.voo = deque(maxlen=60), None, None, 0
         self.qualidade, self.enviado = 60, deque(maxlen=4)
-        self.video, self.quadro, self.n, self.giro, self.chegou = None, None, 0, 0, threading.Condition()
+        self.video, self.quadro, self.n, self.giro, self.espelho, self.chegou = None, None, 0, 0, False, threading.Condition()
 
     def manda(self, dados, tipo=None):
         """Quadro WebSocket do servidor: texto (dict) ou binário (bytes)."""
@@ -146,9 +157,9 @@ class Fonte:
         with x.chegou:
             if not x.chegou.wait_for(lambda: x.n != self.n and x.quadro is not None, .1):
                 return False, None
-            q, self.n, giro = x.quadro, x.n, x.giro
+            q, self.n, giro, espelho = x.quadro, x.n, x.giro, x.espelho
         q = q.to_ndarray(format="bgr24")  # só aqui, e só o quadro mais novo: converter é o que mais custa
-        return True, cv2.rotate(q, GIRA[giro]) if giro else q
+        return True, vira(q, giro, espelho)
 
     def release(self):
         pass
@@ -306,7 +317,7 @@ class Celular:
             if x.enviado:  # rede lenta: imagem pior chega antes, e atraso enjoa mais que imagem feia
                 x.qualidade = int(np.clip(x.qualidade + (2 if t - x.enviado.popleft() < .045 else -6), 25, 80))
         if m.get("giro") in (0, *GIRA):
-            x.giro = m["giro"]
+            x.giro, x.espelho = m["giro"], bool(m.get("espelho"))
         if "p" in m:
             x.manda({"p": m["p"]})
         if "ms" in m:

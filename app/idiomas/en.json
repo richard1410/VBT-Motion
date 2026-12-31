@@ -373,8 +373,6 @@
   "movimento.bvh": "motion.bvh",
   "Esse arquivo não serve": "That file won't work",
   "Escolha um arquivo guardado por Guardar configurações em arquivo.": "Choose a file created with Save settings to a file.",
-  "Girar a imagem": "Rotate picture",
-  "Para câmera de lado ou de cabeça para baixo. Celular em pé pega o corpo inteiro de mais perto.": "For a camera on its side or upside down. An upright phone fits your whole body from closer up.",
   "Está escuro. Acenda uma luz na sua frente": "It's dark. Turn on a light in front of you",
   "Luz forte atrás de você. Feche a cortina ou vire a câmera": "Strong light behind you. Close the curtain or turn the camera",
   "Já são {m:.0f} minutos. Que tal beber uma água e esticar o corpo?": "That's {m:.0f} minutes. How about some water and a stretch?",
@@ -470,11 +468,11 @@
   "Abra o VBT-Motion no celular, toque em Ler o QR do PC e escolha Câmera. O celular precisa estar no mesmo Wi-Fi.": "Open VBT-Motion on the phone, tap Scan the PC's QR code and pick Camera. The phone must be on the same Wi-Fi.",
   "Abrir o painel (Dash)": "Open the Dash",
   "Aceitar celulares como câmera, sensor ou headset": "Accept phones as a camera, sensor or headset",
-  "Analógico: a mão empurra": "Thumbstick: your hand pushes it",
+  "Analógico: mexer com a mão": "Thumbstick: move it with your hand",
   "Apagar perfil": "Delete profile",
   "Apertar o analógico": "Press the thumbstick",
   "Apertar o analógico direito": "Press the right thumbstick",
-  "Apertar o analógico e empurrar com a mão": "Press the thumbstick, then push it with your hand",
+  "Analógico: apertar e mexer com a mão": "Thumbstick: press, then move your hand",
   "Apertar o analógico esquerdo": "Press the left thumbstick",
   "Aponte a câmera do celular para este QR. É para Android 7 ou mais novo. Se ele perguntar, permita instalar pelo navegador.": "Point the phone camera at this QR code. It needs Android 7 or newer. If it asks, allow installing from the browser.",
   "As mudanças que você fez em {nome} vão sumir.": "The changes you made to {nome} will be gone.",
@@ -547,7 +545,14 @@
   "na esquerda": "on the left",
   "sensor": "sensor",
   "{a} na esquerda, {b} na direita": "{a} on the left, {b} on the right",
-  "{nome} mandando imagem de {w} x {h}. Pode fechar esta tela.": "{nome} is sending a {w} x {h} picture. You can close this window."
+  "{nome} mandando imagem de {w} x {h}. Pode fechar esta tela.": "{nome} is sending a {w} x {h} picture. You can close this window.",
+  "Girar": "Rotate",
+  "Espelhar": "Mirror",
+  "De cabeça para baixo": "Upside down",
+  "Celular em pé pega o corpo inteiro de mais perto.": "An upright phone fits your whole body from closer up.",
+  "Se a sua mão direita aparece como esquerda, a imagem da câmera chega espelhada. Isto conserta.": "If your right hand shows up as the left one, the camera is sending a mirrored picture. This fixes it.",
+  "Girar ou espelhar a imagem": "Rotate or mirror the picture",
+  "Uma imagem foi virada depois da calibração. Calibre as duas de novo. Usando só a primeira câmera.": "A picture was turned after calibration. Calibrate both cameras again. Using only the first one."
  },
  "celular": {
   "Como você vai usar este celular?": "How will you use this phone?",
@@ -582,7 +587,7 @@
   "A câmera não abriu. Feche outros aplicativos que usem a câmera e confira se o programa do PC está atualizado.": "The camera didn't open. Close other apps that use it and check that the PC program is up to date.",
   "A câmera não abriu. Feche outros aplicativos que usem a câmera e tente de novo.": "The camera didn't open. Close other apps that use it and try again.",
   "Apagar a tela": "Turn the screen off",
-  "Aperte o que vai ser:": "Press what will be:",
+  "Aperte o que vai ser:": "Press the button for:",
   "Apoie o celular em algo firme e, no PC, escolha esta imagem.": "Rest the phone on something steady and pick this picture on the PC.",
   "Aponte para o QR na tela do PC": "Point at the QR code on the PC screen",
   "Baixar o aplicativo para Android": "Download the Android app",
@@ -610,6 +615,9 @@
   "Sente o movimento do quadril, da perna ou de outra parte.": "Feels the movement of your hips, leg or another part.",
   "Trocar de câmera": "Switch camera",
   "Usar outro PC": "Use another PC",
-  "VBT-Motion no celular": "VBT-Motion on your phone"
+  "VBT-Motion no celular": "VBT-Motion on your phone",
+  "Girar": "Rotate",
+  "Espelhar": "Mirror",
+  "De cabeça para baixo": "Upside down"
  }
 }

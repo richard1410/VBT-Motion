@@ -64,8 +64,8 @@ body.filma main section{max-width:34rem;margin:0 auto}
   <section id="camera" hidden>
     <h1 id="f_titulo" aria-live="polite">Conectando</h1>
     <p id="f_texto"></p>
-    <div class="par"><button id="f_troca">Trocar de câmera</button><button id="f_escuro">Apagar a tela</button></div>
-    <button id="f_sair">Parar</button>
+    <div class="par"><button id="f_girar">Girar</button><button id="f_espelhar">Espelhar</button><button id="f_baixo">De cabeça para baixo</button><button id="f_troca">Trocar de câmera</button>
+      <button id="f_escuro">Apagar a tela</button><button id="f_sair">Parar</button></div>
   </section>
   <section id="sensor" hidden>
     <h1 id="s_titulo" aria-live="polite">Conectando</h1>
@@ -232,6 +232,7 @@ $("i_voltar").hidden = !APP;
 $("i_voltar").onclick = () => APP.inicio("");
 $("f_sair").onclick = () => sai();
 $("f_troca").onclick = () => APP.troca();
+for (const k of ["girar", "espelhar", "baixo"]) $("f_" + k).onclick = () => APP.arruma(k);
 $("f_escuro").onclick = () => { $("apagada").hidden = false; APP.escurece(true); };
 $("apagada").onclick = () => { $("apagada").hidden = true; APP.escurece(false); };
 $("b_headset").onclick = () => { papel = "headset"; mostra("ajuste"); desenhaProva(); };

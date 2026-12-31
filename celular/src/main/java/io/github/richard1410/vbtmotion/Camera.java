@@ -112,7 +112,7 @@ class Camera {
     Size previa(boolean frente, int larg, int alt) {
         try {
             StreamConfigurationMap t = m.getCameraCharacteristics(qual(frente)).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            return escolhe(t.getOutputSizes(android.view.SurfaceHolder.class), Math.min(larg, 1920), Math.min(alt, 1080));
+            return escolhe(t.getOutputSizes(android.graphics.SurfaceTexture.class), Math.min(larg, 1920), Math.min(alt, 1080));
         } catch (CameraAccessException | IllegalArgumentException e) {
             return new Size(1280, 720);
         }

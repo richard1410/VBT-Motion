@@ -46,8 +46,9 @@ def acha(txt):
     return m and tuple(map(int, m.groups()))
 
 
-def toca(txt):
-    a, b, c, d = espera(lambda: acha(txt), nome=f"não achei '{txt}' na tela")
+def toca(*txts):
+    """O texto em português ou em inglês, conforme a língua do aparelho."""
+    a, b, c, d = espera(lambda: next(filter(None, map(acha, txts)), None), nome=f"não achei {txts} na tela")
     adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
 
 
@@ -70,16 +71,28 @@ adb("install", "-r", "-g", sys.argv[1])
 
 # pelo cabo: o PC abre o aplicativo, a pessoa toca e vira câmera
 assert c.cabo() == ""
-toca("cabo" if acha("cabo") else "cable")
+toca("cabo", "cable")
 espera(lambda: acha("VR Box"), nome="a página do PC não abriu pelo cabo")
 foto("escolha")
-toca("Câmera" if acha("Câmera") else "Camera")
+toca("Câmera", "Camera")
 x = espera(lambda: papel("camera") and papel("camera").n > 30 and papel("camera"), nome="a imagem não chegou")
 n, t = x.n, time.time()
 time.sleep(3)
 print(f"câmera: {x.quadro.width} x {x.quadro.height}, {(x.n - n) / (time.time() - t):.0f} fps, giro {x.giro}")
 assert (x.quadro.width, x.quadro.height) == (1280, 720) and x.n - n > 20
 foto("camera")
+antes = x.giro
+toca("Espelhar", "Mirror")
+espera(lambda: x.espelho and x.giro == antes, nome="Espelhar não chegou ao PC")
+foto("espelhada")
+toca("Girar", "Rotate")
+espera(lambda: x.giro == (antes + 270) % 360, nome="Girar não chegou ao PC")  # espelhada, o quarto de volta conta ao contrário
+foto("girada")
+toca("Espelhar", "Mirror")
+toca("De cabeça para baixo", "Upside down")
+espera(lambda: not x.espelho and x.giro == (antes + 90) % 360, nome="De cabeça para baixo não chegou ao PC")
+import cv2  # noqa: E402
+cv2.imwrite(str(FOTOS / "no_pc.png"), celular.Fonte(c, x.id).read()[1])
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
 espera(lambda: not papel("camera"), nome="Voltar não parou a câmera")
 
@@ -94,8 +107,8 @@ subprocess.run(["adb", "shell", f"run-as {APP} sh -c 'mkdir -p shared_prefs && c
 abre()
 espera(lambda: acha("mesmo PC") or acha("same PC"))
 foto("casa")
-toca("mesmo PC" if acha("mesmo PC") else "same PC")
-toca("Preso no corpo" if acha("Preso no corpo") else "Attached to")
+toca("mesmo PC", "same PC")
+toca("Preso no corpo", "Attached to")
 x = espera(lambda: papel("sensor") and papel("sensor").q and papel("sensor"), nome="a rotação não chegou")
 assert x.id == id
 foto("sensor")
@@ -111,9 +124,9 @@ adb("shell", "wm", "dismiss-keyguard", certo=False)
 
 # headset: tela cheia, deitado, com a rotação chegando pela página
 abre()
-toca("mesmo PC" if acha("mesmo PC") else "same PC")
-toca("Dentro do VR Box" if espera(lambda: acha("VR Box")) and acha("Dentro") else "Inside")
-toca("Entrar no jogo" if acha("Entrar no jogo") else "Enter the game")
+toca("mesmo PC", "same PC")
+toca("Dentro do VR Box", "Inside a VR Box")
+toca("Entrar no jogo", "Enter the game")
 espera(lambda: papel("headset") and papel("headset").q, nome="o headset não conectou")
 time.sleep(2)
 foto("headset")
@@ -125,7 +138,7 @@ c.fecha()
 (pasta / "celular.pem").unlink()
 c = celular.Celular(s, tela=lambda: None, pasta=pasta)
 abre()
-toca("mesmo PC" if acha("mesmo PC") else "same PC")
+toca("mesmo PC", "same PC")
 espera(lambda: acha("Não achei o PC") or acha("find the PC"), nome="aceitou um certificado que não é o do QR")
 foto("outro_pc")
 c.fecha()

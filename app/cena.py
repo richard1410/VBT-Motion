@@ -291,6 +291,7 @@ class SalaVirar(Cena):
 class SalaCameras(Cena):
     """Onde pôr as duas câmeras, com alguém andando devagar entre elas."""
     olho, alvo, foco = V(-2.9, 3.4, -3.3), V(.75, .45, 1.05), 1.32
+    CORES = "#78C4EB", "#F0B0C8"  # azul na frente e rosa ao lado, como no desenho do guia: laranja é a mão direita
 
     def monta(self, p):
         t = self.t() * .55
@@ -303,10 +304,10 @@ class SalaCameras(Cena):
         self.leque(p, 0, -60, .98, "#FFFFFF", .55, .95)
         x, z = .22 * np.sin(t), .16 * np.sin(2 * t)
         J = {k: v + V(x, 0, z) for k, v in pessoa(self.t(), 25 * np.cos(t), 25 * np.cos(t), self.t() * .8).items()}
-        for q, cor in ((um, ESQ), (dois, DIR)):
+        for q, cor in zip((um, dois), self.CORES):
             self.camera(p, q, V(0, .95, 0), cor)
         self.corpo(p, J)
-        self.texto(p, frente(-30) * 1.2, "60°", 19, QFont.DemiBold)
+        self.texto(p, frente(-52) * 1.3, "60°", 19, QFont.DemiBold, dx=12)
         self.texto(p, um + V(0, .3, 0), T("Câmera 1, na sua frente"), 14, QFont.DemiBold)
         self.texto(p, dois + V(0, .3, 0), T("Câmera 2, à direita"), 14, QFont.DemiBold)
         self.texto(p, frente(0) * 1.75, f"{dec(2.5)} m", 13, cor=APAGADO, dx=-26)

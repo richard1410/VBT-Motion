@@ -1441,6 +1441,9 @@ def t_celular_camera():
         filma(a, e, range(12))
         espera(lambda: cam.quadro is not None)
         assert cam.quadro.shape == (360, 640, 3) and np.abs(cam.quadro[200, 100].astype(int) - (40, 60, 220)).max() < 25 and cam.quadro[200, 500].max() < 25
+        a.manda({"giro": 0, "espelho": 1})
+        filma(a, e, range(6))
+        espera(lambda: cam.quadro[200, 500, 2] > 180)
         a.manda({"giro": 90})
         filma(a, e, range(6))
         espera(lambda: cam.quadro.shape == (640, 360, 3))
@@ -1790,6 +1793,21 @@ def t_camera_girada():
             assert x.shape[:2] == ((180, 320) if giro == 180 else (320, 180)) and x[canto].mean() > 230 and x.mean() < 60, giro
         finally:
             c.fecha()
+    c = mocap.Camera(arq, {**CFG, "espelhos": [arq]})
+    try:
+        x = c.espera()[0]
+        assert x.shape[:2] == (180, 320) and x[:40, -80:].mean() > 230 and x.mean() < 60
+    finally:
+        c.fecha()
+    vista = {"girar": lambda x: cv2.rotate(x, cv2.ROTATE_90_CLOCKWISE), "espelhar": lambda x: cv2.flip(x, 1), "baixo": lambda x: cv2.rotate(x, cv2.ROTATE_180)}
+    crua, lado = np.arange(6, dtype=np.uint8).reshape(2, 3), (0, False)
+    ve = crua
+    for faz in ("girar", "espelhar", "girar", "baixo", "girar", "espelhar", "girar", "girar"):  # cada botão mexe no que a pessoa está vendo, em qualquer ordem
+        ve, lado = vista[faz](ve), celular.arruma(*lado, faz)
+        assert (celular.vira(crua, *lado) == ve).all(), (faz, lado)
+    cfg = {**CFG, "cameras": [0, 1], "espelhos": ["1"]}
+    cal = dict(ext={}, ordem=["0", "1"], viradas=["", ""])
+    assert "virada" in mocap.ext_de({**cal, "ext": 1}, cfg, [0, 0])[1]
     em_pe, deitada = mocap.intrinsecos({}, 0, (1080, 1920))[0], mocap.intrinsecos({}, 0, (1920, 1080))[0]
     assert em_pe[0, 0] == deitada[0, 0] and em_pe[0, 2] == 540
 
