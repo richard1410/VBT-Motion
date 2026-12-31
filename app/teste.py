@@ -1714,7 +1714,7 @@ def t_painel_sem_steamvr():
     x = p.Painel()
     assert not x.cuida(False, 100.) and x.cuida(True, 100.)
     x.mostra(bytes(p.LARGURA * p.ALTURA * 4), 1.)
-    x.proc.wait(20)
+    assert x.proc.wait(20) == 0
     assert not x.cuida(True, 101.)
     x.fecha()
 

@@ -151,9 +151,16 @@ def roda(vr, entra, relogio):
 def main():
     import time
 
-    import openvr
+    falha = 0
     try:
-        roda(openvr, sys.stdin.buffer, time.perf_counter)
-    except openvr.error_code.OpenVRError:
-        pass  # SteamVR ainda abrindo ou fechando: o programa tenta de novo
-    os._exit(0)  # a linha que lê a entrada ficaria esperando
+        import openvr
+        try:
+            roda(openvr, sys.stdin.buffer, time.perf_counter)
+        except openvr.error_code.OpenVRError:
+            pass  # SteamVR ainda abrindo ou fechando: o programa tenta de novo
+    except Exception as e:  # sem isto, o Windows abriria uma caixa de erro por cima do jogo
+        from idioma import DADOS
+        with open(DADOS / "mocap.log", "a", encoding="utf8") as f:
+            f.write(f"Avisos no SteamVR: {e!r}\n")
+        falha = 1
+    os._exit(falha)  # a linha que lê a entrada ficaria esperando

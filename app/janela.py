@@ -1029,6 +1029,14 @@ def confere():
     d.fecha()
     import openvr
     assert openvr.VRApplication_Overlay and LINGUAS["en"]["programa"] and len(cartaz("a", "b", False)) == LARGURA * ALTURA * 4
+    p = Painel()
+    p.cuida(True, mocap.relogio() + 1e6)
+    proc = p.proc
+    try:
+        proc.wait(20)  # sem SteamVR ele sai sozinho
+    except subprocess.TimeoutExpired:
+        p.fecha()
+    assert proc.returncode == 0, "avisos no SteamVR"
     registra(f"Conferido: {mocap.VERSAO}")
     return 0 if (mocap.DADOS / "mocap.log").exists() else 1
 
