@@ -166,7 +166,6 @@ You don't have to finish. Anything missing shows up in English, so half a transl
 ## Dig deeper
 
 - [Full guide](LEIA-ME.md): every setup, avatar parameters and troubleshooting *(Portuguese)*
-- [The plan](docs/PLANO.md): how it was designed, with 300 flaws we looked for and 300 ideas, and what became of each *(Portuguese)*
 - [What changed](docs/MUDANCAS.md) in each version *(Portuguese)*
 - [How to contribute](CONTRIBUTING.md)
 
