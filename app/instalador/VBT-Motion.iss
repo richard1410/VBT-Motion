@@ -219,6 +219,15 @@ function Pergunta(Acao, Param: Longword; var Resposta: Longword; Ini: Longword):
 function CreateRectRgn(X1, Y1, X2, Y2: Integer): Longword; external 'CreateRectRgn@gdi32.dll stdcall';
 function SetWindowRgn(Janela: HWND; Regiao: Longword; Redesenha: Boolean): Integer; external 'SetWindowRgn@user32.dll stdcall';
 
+function GetWindowLong(Janela: HWND; Qual: Integer): Longint; external 'GetWindowLongW@user32.dll stdcall';
+function SetWindowLong(Janela: HWND; Qual, Valor: Integer): Longint; external 'SetWindowLongW@user32.dll stdcall';
+
+{ O Inno apaga a imagem na tela antes de desenhar a próxima, e a animação pisca. Assim (WS_EX_COMPOSITED) a página é montada na memória e só aparece pronta. }
+procedure SemPiscar(Pagina: TWinControl);
+begin
+  SetWindowLong(Pagina.Handle, -20, GetWindowLong(Pagina.Handle, -20) or $02000000);
+end;
+
 function Sim(Acao: Longword; Padrao: Boolean): Boolean;
 var
   R: Longword;
@@ -439,6 +448,7 @@ begin
   Gato.Top := Altura - Gato.Height;
   Par.Left := Largura div 2 + ScaleX(10);
   Par.Top := Altura - Par.Height;
+  SemPiscar(Onde);
   Gato.Visible := True;
   Par.Visible := True;
 end;
@@ -516,6 +526,8 @@ begin
     Musica.Visible := False;
 
   if Anima then begin
+    SemPiscar(WizardForm.WelcomePage);
+    SemPiscar(WizardForm.FinishedPage);
     TV(0);
     SetTimer(0, 0, 18, CreateCallback(@Abre));
     SetTimer(0, 0, 62, CreateCallback(@Passo));

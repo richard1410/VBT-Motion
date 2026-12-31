@@ -1,3 +1,7 @@
+# Versão 5.2.1
+
+- As animações do instalador não piscam mais.
+
 # Versão 5.2
 
 - **Aplicativo para Android:** o celular vira câmera, em até 1080p a 60 fps, por Wi-Fi ou cabo. Também serve de sensor com a tela apagada e de headset no VR Box.

@@ -27,7 +27,7 @@ from rosto import Rosto
 from saida import ip_local
 from sensores import PARTES, Sensores, nome_custom
 
-VERSAO = "5.2"
+VERSAO = "5.2.1"
 CFG, CAL = DADOS / "config.json", DADOS / "calibracao.json"
 PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, quadrado_mm=38.0, modo="completo",
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, virar="corpo", virar_de=25, virar_vel=90, andar="nao", andar_cm=12, inclinacao_mao=0.0, suavizacao_ms=40,
