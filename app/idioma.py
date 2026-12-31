@@ -1,9 +1,17 @@
 """Os idiomas das telas. O texto em português é a chave: T("Pausar") procura "Pausar" em idiomas/<idioma>.json.
 Para traduzir, copie idiomas/en.json com a sigla do seu idioma (es.json, fr.json), mude "nome" e os textos da direita, e abra o programa."""
 import json
+import os
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QLocale
+
+AQUI = Path(__file__).parent
+DADOS = AQUI  # onde o programa escreve; instalado, a pasta dele é trocada a cada atualização
+if getattr(sys, "frozen", False):
+    DADOS = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "VBT-Motion"
+    DADOS.mkdir(parents=True, exist_ok=True)
 
 
 def _le(arq):
@@ -14,7 +22,7 @@ def _le(arq):
         return None  # tradução com defeito não pode impedir o programa de abrir
 
 
-LINGUAS = {a.stem: d for a in sorted((Path(__file__).parent / "idiomas").glob("*.json")) if (d := _le(a))}
+LINGUAS = {a.stem: d for p in (AQUI, DADOS) for a in sorted((p / "idiomas").glob("*.json")) if (d := _le(a))}
 IDIOMAS = {"pt": "Português", **{k: d["nome"] for k, d in LINGUAS.items()}}
 _lingua, _textos = ["pt"], {}
 

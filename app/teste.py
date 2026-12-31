@@ -1,5 +1,6 @@
 """Autoteste sem câmera nem SteamVR: python teste.py"""
 import json
+import os
 import socket
 import ssl
 import struct
@@ -1180,7 +1181,7 @@ def t_celular():
         assert len(c.servidores) == 2 and not c.aviso
         p, ps = (x.server_address[1] for x in c.servidores)
         with urllib.request.urlopen(f"http://127.0.0.1:{p}/") as r:
-            assert b"Mocap VRChat" in r.read() and r.headers["X-Frame-Options"] == "DENY"
+            assert b"VBT-Motion" in r.read() and r.headers["X-Frame-Options"] == "DENY"
         assert cv2.QRCodeDetector().detectAndDecode(cv2.copyMakeBorder(cv2.resize(c.qr(), None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST), 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255))[0] == c.url()
         assert " 403 " in PaginaFalsa(p, "https://site-ruim.com").linha
         a = PaginaFalsa(p)
@@ -1222,7 +1223,10 @@ def t_celular():
         while h.le() is not None:
             pass
         espera(lambda: len(c.ligacoes) == 1)
-        a.manda(b"x" * 70000)
+        try:
+            a.manda(b"x" * 70000)
+        except OSError:  # o servidor pode cortar antes de receber tudo
+            pass
         espera(lambda: not c.ligacoes)
         feito = []
         r = lambda cmd, **k: (feito.append(cmd), type("R", (), dict(returncode=len(feito) > 2))())[1]
@@ -1333,7 +1337,7 @@ def t_motor_vrbox():
     guarda = mocap.Rastreador, mocap.CAL, mocap.config_vrto3d, mocap.Celular
     (r, porta), pasta = escuta(), Path(tempfile.mkdtemp())
     mocap.Rastreador, mocap.CAL, mocap.config_vrto3d = RastreadorFalso, pasta / "cal.json", lambda: dict(open_track_port=porta)
-    mocap.Celular = lambda s, pede: guarda[3](s, pede, 0, 0, lambda: None, pasta)
+    mocap.Celular = lambda s, pede, pasta_=None, **_: guarda[3](s, pede, 0, 0, lambda: None, pasta)
     m = None
     try:
         m = mocap.Motor({**CFG, "cameras": [0], "contagem_s": 1, "headset": True, "rosto": True})
@@ -1651,6 +1655,97 @@ def t_importa():
     assert mocap.importa(arq) == dict(altura=1.6, brusco=.7)
     arq.write_text("[1]")
     assert mocap.importa(arq) == {} == mocap.importa(arq.with_name("nada"))
+
+
+def t_avisos_no_jogo():
+    """Só o que é novidade aparece no jogo, uma vez; e o outro processo mostra, some e obedece ao SteamVR."""
+    import io
+    import types
+
+    import painel_vr as p
+    e, sit = p.Escolhe(), lambda x, d="": (x, x, d)
+    assert e(sit("espera"), None, 0.) is None and e(sit("calibrar"), None, 1.) is None and e(sit("calibrar"), None, 3.)[0] == "calibrar"
+    assert e(sit("calibrar"), None, 4.) is None
+    assert [bool(e(sit("conta"), k, 5 + i / 10)) for i, k in enumerate((3, 3, 2, 2, 1))] == [True, False, True, False, True]
+    assert e(sit("ativo", "Pose calibrada."), None, 6.)[1] == "Pose calibrada." and e(sit("ativo"), None, 20.) is None
+    assert e(sit("ninguem"), None, 21.) is None and e(sit("ativo"), None, 22.) is None  # piscou: ninguém precisa saber
+    assert e(sit("ninguem"), None, 30.) is None and e(sit("ninguem"), None, 32.) and e(sit("ativo"), None, 33.)
+    e(sit("ninguem"), None, 34.)
+    assert e(sit("ninguem"), None, 40.) is None  # de novo em menos de 30 s
+    e(sit("camera"), None, 80.)
+    assert e(sit("camera"), None, 82.)[3] is True
+    assert e(("ativo", "Gravando", "1 segundos"), None, 90.) and e(("ativo", "Gravando", "2 segundos"), None, 91.) is None
+
+    def vr(sai_em):
+        feito, agora = [], [0.]
+
+        class Api:
+            def __getattr__(self, nome):
+                return lambda *a: feito.append((nome, a)) or 7
+
+        class Sis(Api):
+            def pollNextEvent(self, ev):
+                agora[0] += .2
+                ev.eventType = 700
+                return sai_em is not None and agora[0] > sai_em
+        v = types.SimpleNamespace(VRApplication_Overlay=2, VREvent_Quit=700, k_unTrackedDeviceIndex_Hmd=0, init=lambda x: feito.append(("init", x)), shutdown=lambda: feito.append(("shutdown", ())),
+                                  VROverlay=Api, VRSystem=Sis, VREvent_t=types.SimpleNamespace, HmdMatrix34_t=lambda: types.SimpleNamespace(m=[[0] * 4 for _ in range(3)]))
+        return v, feito, lambda: agora[0]
+    img = b"\1\2\3\4" * (p.LARGURA * p.ALTURA)
+
+    class Entra(io.BytesIO):  # depois do aviso, o programa segue aberto por um tempo
+        def readline(self):
+            x = super().readline()
+            return x if x else time.sleep(1.5) or b""
+    v, feito, rel = vr(None)
+    p.roda(v, Entra(f"{p.LARGURA} {p.ALTURA} 1.0\n".encode() + img), rel)
+    nomes = [x[0] for x in feito]
+    assert nomes.count("showOverlay") == nomes.count("hideOverlay") == 1 and nomes[-1] == "shutdown"
+    cru = next(a for k, a in feito if k == "setOverlayRaw")
+    assert bytes(cru[1]) == img and cru[2:] == (p.LARGURA, p.ALTURA, 4)
+    v, feito, rel = vr(1.)
+    p.roda(v, Entra(b""), rel)
+    assert [x[0] for x in feito][-2:] == ["acknowledgeQuit_Exiting", "shutdown"]
+
+
+def t_painel_sem_steamvr():
+    """Sem SteamVR o outro processo sai sozinho, e o programa espera antes de tentar de novo."""
+    import painel_vr as p
+    x = p.Painel()
+    assert not x.cuida(False, 100.) and x.cuida(True, 100.)
+    x.mostra(bytes(p.LARGURA * p.ALTURA * 4), 1.)
+    x.proc.wait(20)
+    assert not x.cuida(True, 101.)
+    x.fecha()
+
+
+def t_dados_instalado():
+    """Instalado, o programa escreve fora da própria pasta, que é trocada a cada atualização."""
+    import subprocess
+    import sys
+    pasta = tempfile.mkdtemp()
+    cod = "import sys; sys.frozen = True; import mocap; print(mocap.CFG, mocap.CAL, sep='|')"
+    r = subprocess.run([sys.executable, "-c", cod], cwd=Path(__file__).parent, env={**os.environ, "LOCALAPPDATA": pasta}, capture_output=True, text=True).stdout.strip().split("|")
+    assert [Path(x) for x in r] == [Path(pasta) / "VBT-Motion" / x for x in ("config.json", "calibracao.json")], r
+
+
+def t_falta_fazer_nao_e_erro():
+    """Antes de rastrear nada fica vermelho: SteamVR fechado e programa a instalar são os próximos passos."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    import janela
+    _app = QApplication.instance() or QApplication([])
+    guarda = mocap.verifica
+    mocap.verifica = lambda *_: dict(steamvr=(False, "Fechado", "abrir_steamvr"), cabeca=(False, "Instale", "site_vrto3d"), maos=(True, "VMT instalado", None))
+    try:
+        j = janela.Janela()
+        j.instal, j.cfg["destino"] = mocap.verifica(), "steamvr"
+        j._lista(None)
+        x = {k: j.linhas[k]._ant for k in ("steamvr", "cabeca", "maos")}
+        assert [a[0] for a in x.values()] == [None, None, True] and x["steamvr"][2] and x["cabeca"][2], x
+        j.close()
+    finally:
+        mocap.verifica = guarda
 
 
 if __name__ == "__main__":

@@ -9,3 +9,10 @@ calibracao.json
 *.ruim
 *.bak
 *.tmp
+
+# Montagem do instalador
+build/
+dist/
+saida/
+*.spec
+app/instalador/figuras/

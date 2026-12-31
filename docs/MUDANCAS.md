@@ -5,9 +5,12 @@
 - **Câmera de lado:** botão *Girar a imagem*. Celular em pé pega o corpo inteiro de mais perto.
 - **Avisos** quando a câmera sai do lugar, quando está escuro e quando há luz forte atrás de você.
 - **Gravar movimento** em BVH, para o Blender e outros programas.
+- **Instalador para Windows:** um `.exe`, sem Python e sem terminal. Você escolhe a pasta e o que baixar junto.
+- Vermelho agora só aparece no que parou de funcionar. O que falta fazer não tem mais cara de erro.
+- **Avisos dentro do SteamVR:** aparecem por cima do jogo por alguns segundos e somem.
 - Guardar as configurações em arquivo e abrir em outro computador.
 
-Interruptores, câmera girada e avisos de luz ainda não foram testados em aparelho.
+Interruptores, câmera girada, avisos de luz e avisos no SteamVR ainda não foram testados em aparelho.
 
 # Versão 5
 

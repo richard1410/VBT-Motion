@@ -12,11 +12,11 @@ ATALHOS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$ATALHOS" && cat > "$ATALHOS/mocap-vrchat.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Mocap VRChat
+Name=VBT-Motion
 Exec="$PWD/.venv/bin/python" "$PWD/app/abrir.py"
 Icon=$PWD/app/mocap.png
 Categories=Utility;
 EOF
 echo
-echo "Tudo certo. Abra pelo atalho Mocap VRChat no menu, ou com: .venv/bin/python app/abrir.py"
-echo "All set. Open it from the Mocap VRChat entry in your menu, or with: .venv/bin/python app/abrir.py"
+echo "Tudo certo. Abra pelo atalho VBT-Motion no menu, ou com: .venv/bin/python app/abrir.py"
+echo "All set. Open it from the VBT-Motion entry in your menu, or with: .venv/bin/python app/abrir.py"

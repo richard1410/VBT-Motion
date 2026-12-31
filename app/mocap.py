@@ -20,17 +20,17 @@ import saida as sai
 from celular import FOV, Celular
 from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, NUMERO, Acoes
-from idioma import IDIOMAS, T, dec, escolhe
+from idioma import AQUI, DADOS, IDIOMAS, T, dec, escolhe
 from rosto import Rosto
 from sensores import PARTES, Sensores, nome_custom
 
-AQUI = Path(__file__).parent
-CFG, CAL = AQUI / "config.json", AQUI / "calibracao.json"
+VERSAO = "5.1"
+CFG, CAL = DADOS / "config.json", DADOS / "calibracao.json"
 PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, quadrado_mm=38.0, modo="completo",
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, inclinacao_mao=0.0, suavizacao_ms=40,
               contagem_s=6, gestos="simples", teclado=True, rosto=True, vrto3d_hmd_height=None,
               acoes=dict(hang_loose="radial"), segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
-              interruptores={}, luz=False, descanso_min=0, tamanho=100, giros={},
+              interruptores={}, luz=False, avisos_vr=True, descanso_min=0, tamanho=100, giros={},
               idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False)
 relogio = time.perf_counter
 
@@ -96,7 +96,7 @@ def problemas(c):
     if not isinstance(c["trackers"], list) or not all(isinstance(t, str) and t in n.GRUPOS for t in c["trackers"]):
         erros["trackers"] = f"só aceita {list(n.GRUPOS)}"
     for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), gestos=GESTOS, idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
-                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz"), (True, False))).items():
+                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "avisos_vr"), (True, False))).items():
         if c[k] not in v:
             erros[k] = f"precisa ser um de {v}"
     tabela = lambda k, ok: isinstance(c[k], dict) and all(isinstance(a, str) and isinstance(b, str) and ok(a, b) for a, b in c[k].items())
@@ -152,6 +152,17 @@ def pasta_steam():
         return None
 
 
+def baixado(o_que):
+    """O instalador do VRto3D ou do VMT, se o do VBT-Motion o baixou."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\VBT-Motion") as k:
+            arq = Path(winreg.QueryValueEx(k, "Baixados")[0]) / dict(site_vrto3d="VRto3D-Installer.exe", site_vmt="VMT-Setup.exe")[o_que]
+        return arq if arq.exists() else None
+    except (ImportError, OSError):
+        return None
+
+
 def config_vrto3d():
     """Config do VRto3D, ou {} se não achar."""
     try:
@@ -179,7 +190,8 @@ ultimo_som = ["", -9.]
 
 def som(nome):
     """O usuário está a 2,5 m do teclado: o som diz o que a tela não alcança. Arquivos em sons/, trocáveis pela pessoa."""
-    arq = str(AQUI / "sons" / f"{nome}.wav")
+    arq = DADOS / "sons" / f"{nome}.wav"  # os da pessoa valem mais
+    arq = str(arq if arq.exists() else AQUI / "sons" / f"{nome}.wav")
     ultimo_som[:] = nome, relogio()  # a tela pisca junto, para quem não ouve
     try:
         if os.name == "nt":
@@ -273,7 +285,7 @@ class Detector:
         def op(f):  # bytes em vez de caminho: evita falha do MediaPipe com acentos no caminho do Windows
             arq = AQUI / "modelos" / f
             if not arq.exists():
-                raise RuntimeError(f"Falta o arquivo modelos/{f}. Extraia o zip inteiro de novo.")
+                raise RuntimeError(f"Falta o arquivo modelos/{f}. Instale o programa de novo.")
             return BaseOptions(model_asset_buffer=arq.read_bytes())
         self.pose = v.PoseLandmarker.create_from_options(v.PoseLandmarkerOptions(
             base_options=op(f"pose_landmarker_{modelo}.task"), running_mode=v.RunningMode.VIDEO))
@@ -671,6 +683,7 @@ class Motor:
         self.acoes, self.osc, self.gesto_ant, self.t_corpo = Acoes(cfg, self.pede, lambda: som("gesto")), None, {}, 0.
         self.grava, self.descanso = None, relogio()
         self.pausa, self.medida, self.conf, self.vmt, self.ultimo, self.P, self.ext = False, 0., None, "SEM RESPOSTA", 0., None, None
+        self.nasceu = relogio()
         self.th = threading.Thread(target=self._protege, daemon=True)
         self.th.start()
 
@@ -690,7 +703,7 @@ class Motor:
             if not self.boneco:
                 self.sensores = self.corpo.sensores = Sensores(cfg, self.pede)
                 if cfg["celular"] or cfg["headset"]:
-                    self.cel = Celular(self.sensores, self.pede)
+                    self.cel = Celular(self.sensores, self.pede, pasta=DADOS)
                     saida.mandos = self.cel.mandos
                     if cfg["headset"] and cfg["destino"] == "steamvr":
                         saida.cabeca = self.corpo.cabeca_fora = self.cel.cabeca

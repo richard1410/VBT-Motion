@@ -12,7 +12,12 @@ Este programa é livre, sob a [GPL-3.0](../LICENSE). Vem sem garantia.
 | [PySide6 / Qt](https://www.qt.io/qt-for-python) | Telas | LGPL-3.0 |
 | [cryptography](https://cryptography.io) | Certificado da página do celular | Apache-2.0 ou BSD-3 |
 | [Pillow](https://python-pillow.org) | Captura da janela do jogo | MIT-CMU |
+| [OpenVR](https://github.com/ValveSoftware/openvr) e [pyopenvr](https://github.com/cmbruns/pyopenvr) | Avisos dentro do SteamVR | BSD-3 |
 | [Interface Sounds](https://kenney.nl/assets/interface-sounds), de Kenney | Efeitos sonoros da pasta `sons`, convertidos para WAV e com volume igualado | CC0 |
+| [Cate](https://opengameart.org/content/cate), de Cakeflaps | Música do instalador | CC0 |
+| [Mão genérica do WebXR](https://github.com/immersive-web/webxr-input-profiles), de Amazon e colaboradores | Malha da mão do instalador | MIT |
+| Fotos de gatos | Memes da internet, de autoria desconhecida. Não fazem parte da licença deste programa. Se uma é sua, [avise](https://github.com/richard1410/VBT-Motion/issues) | |
+| [Inno Setup](https://jrsoftware.org/isinfo.php) e [PyInstaller](https://pyinstaller.org) | Montagem do instalador | Licenças próprias, livres para distribuir |
 
 ## Conversa com, sem incluir
 

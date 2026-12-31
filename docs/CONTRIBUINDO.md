@@ -4,7 +4,7 @@ O que mais falta é **teste em aparelho de verdade**: Quest, VR Box, trackers Sl
 
 ## Traduzir
 
-Não precisa programar. Copie `app/idiomas/en.json`, dê ao arquivo a sigla do seu idioma (`es.json`, `fr.json`), mude `"nome"` e traduza o texto da **direita** de cada linha. O da esquerda e o que está entre `{ }` ficam como estão. Ao abrir o programa, o idioma aparece em *Configurações*, e a página do celular também o usa.
+Não precisa programar. Copie `app/idiomas/en.json`, dê ao arquivo a sigla do seu idioma (`es.json`, `fr.json`), mude `"nome"` e traduza o texto da **direita** de cada linha. O da esquerda e o que está entre `{ }` ficam como estão. Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `idiomas` e ponha o arquivo nela. Ao abrir o programa de novo, o idioma aparece em *Configurações*, e a página do celular também o usa.
 
 Pode mandar pela metade: o que faltar sai em inglês. Se nunca usou Git, anexe o arquivo numa issue.
 
@@ -31,7 +31,9 @@ No Linux: `sh instalar.sh` e depois `.venv/bin/python app/teste.py`.
 | `saida.py` | SteamVR, Quest, OSC e VMC |
 | `entrada.py`, `rosto.py` | Controle e teclado; rosto |
 | `bvh.py` | Gravação de movimento |
+| `painel_vr.py` | Avisos dentro do SteamVR |
 | `idioma.py`, `idiomas/` | Traduções |
+| `instalador/` | Instalador do Windows, montado pelo GitHub |
 | `janela.py`, `dialogos.py`, `visual.py` | Telas |
 
 ## Regras

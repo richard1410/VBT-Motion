@@ -4,3 +4,4 @@ numpy==2.5.5
 PySide6-Essentials==6.12.1
 cryptography==51.0.1
 Pillow==13.0.0
+openvr==2.18.401

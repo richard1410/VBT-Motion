@@ -50,7 +50,7 @@ def certificado(ip, arq):
                 return arq
         except ValueError:
             pass
-    k, nome = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Mocap VRChat")])
+    k, nome = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "VBT-Motion")])
     c = (x509.CertificateBuilder().subject_name(nome).issuer_name(nome).public_key(k.public_key()).serial_number(x509.random_serial_number())
          .not_valid_before(agora - timedelta(days=1)).not_valid_after(agora + timedelta(days=365))
          .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(ip))]), False).sign(k, hashes.SHA256()))

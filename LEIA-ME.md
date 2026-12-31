@@ -1,8 +1,8 @@
-# Mocap VRChat
+# VBT-Motion
 
 Corpo, mãos, dedos e rosto no VRChat com o que você já tem: uma webcam ou um celular. Dá para somar uma segunda câmera, trackers SlimeVR, celulares velhos, VR Box ou um Quest. De graça, de código aberto (GPL-3.0), sem conta e sem mandar nenhuma imagem para fora do seu PC.
 
-> **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, joystick, interruptores adaptados, Linux com VRChat e calibração sem tabuleiro. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
+> **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, joystick, interruptores adaptados, avisos dentro do SteamVR, Linux com VRChat e calibração sem tabuleiro. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
 
 ## Escolha o seu caso
 
@@ -23,12 +23,16 @@ Uma imagem plana não contém distância. Com **uma câmera** ela é estimada e 
 
 ## Instalar (uma vez)
 
-Para o **Quest sozinho** você só precisa do passo 4.
+1. Baixe o **[VBT-Motion-Setup.exe](https://github.com/richard1410/VBT-Motion/releases/latest)** e abra. Você escolhe a pasta, e ele não pede senha de administrador.
+2. Diga como quer jogar. Ele oferece baixar os outros programas de que você precisa, todos grátis:
+   - **SteamVR**, pela Steam. O **Quest sozinho** não precisa de nenhum destes.
+   - **[VRto3D](https://github.com/oneup03/VRto3D/releases)**, que faz o papel do headset. Só para quem não tem headset.
+   - **[VMT](https://github.com/gpsnmeajp/VirtualMotionTracker/releases)**, que cria as mãos e os trackers. Depois de instalar, abra o VMT Manager, clique em *Install*, reinicie o SteamVR, libere no firewall e **feche o VMT Manager**.
+3. Abra e feche o SteamVR uma vez.
 
-1. **SteamVR**, pela Steam. Abra e feche uma vez.
-2. **VRto3D**, que faz o papel do headset. Só para quem não tem headset: https://github.com/oneup03/VRto3D/releases. Abra e feche o SteamVR de novo.
-3. **VMT**, que cria as mãos e os trackers: https://github.com/gpsnmeajp/VirtualMotionTracker/releases. No VMT Manager clique em *Install*, reinicie o SteamVR, libere no firewall e **feche o VMT Manager**.
-4. **Python 3.12** e depois `instalar.bat`. Ele testa o programa e cria o atalho **Mocap VRChat** na área de trabalho.
+Se pulou algum, tudo bem: a lista à direita da janela mostra o que falta e tem um botão para instalar.
+
+O Windows pode dizer que não reconhece o programa, porque a assinatura digital é paga. Clique em *Mais informações* e *Executar assim mesmo*.
 
 **No Linux**, veja [Linux](#linux).
 
@@ -37,13 +41,15 @@ Quando o Windows perguntar sobre o firewall, libere em **redes privadas**. Celul
 ## Usar
 
 1. Celular como câmera: abra o Iriun no celular e no PC. Em tripé, câmera traseira, sem espelhar, corpo inteiro na imagem, boa luz. Em quarto pequeno, deixe o celular em pé e use *Girar a imagem* na escolha da câmera: o corpo cabe de mais perto.
-2. Abra o **Mocap VRChat**, clique na imagem da sua câmera e informe sua altura.
+2. Abra o **VBT-Motion**, clique na imagem da sua câmera e informe sua altura.
 3. Em *Configurações, Onde você vê o jogo*, escolha monitor, VR Box, headset ligado ao PC ou Quest sozinho.
 4. Veja a lista à direita. O que tiver `!` diz o que falta, e quando dá para resolver dali aparece um botão.
 5. Vá para o seu lugar e **levante as duas mãos acima da cabeça**, ou use *Calibrar pose*. Fique reto até ouvir o som: subindo é calibrado, descendo é que não deu, e a tela diz por quê.
 6. No VRChat, use *Calibrate FBT*.
 
 **Antes de comprar webcam para jogar sem headset:** use *Mocap, Testar sem câmera*. Se o boneco não mexer visão, mãos e dedos dentro do VRChat, a webcam não resolve.
+
+Enquanto você joga, avisos curtos aparecem dentro do SteamVR quando importam, como a contagem da calibração ou a câmera sem imagem, e somem sozinhos. Desligue em *Configurações, Avisos*.
 
 Teclas: `C` calibra, `P` pausa, `R` recentra, `F11` tela cheia para ler de longe, `F1` controles.
 
@@ -97,7 +103,7 @@ O que não esperar: um VR Box não vira um Quest. O atraso é maior e a imagem �
 | Sensores, celular como sensor, partes do avatar, VMC | Sim |
 | Sem headset, ou celular no VR Box | Não. Falta o VMT, que cria as mãos virtuais e só existe para Windows |
 
-1. Instale o Python 3.12 ou 3.13 e rode `sh instalar.sh`. Ele testa tudo e cria o atalho **Mocap VRChat** no menu.
+1. Instale o Python 3.12 ou 3.13 e rode `sh instalar.sh`. Ele testa tudo e cria o atalho **VBT-Motion** no menu.
 2. Se a janela não abrir no Ubuntu ou Debian: `sudo apt install libxcb-cursor0 libegl1 libgl1`.
 3. Com firewall ligado, libere as portas `6969/udp`, `39539/udp` e `8766/tcp`.
 
@@ -195,7 +201,7 @@ O programa segue o idioma do computador. Troque em *Configurações*. Se o seu n
 
 ## Trocar os sons
 
-São seis arquivos `.wav` na pasta `app/sons`. Troque qualquer um por outro com o mesmo nome.
+Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela o seu `.wav` com um destes nomes: `certo`, `errado`, `conta`, `gesto`, `passo` ou `centro`.
 
 ## Se algo der errado
 

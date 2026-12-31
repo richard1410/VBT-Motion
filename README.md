@@ -2,6 +2,8 @@
 
 **Full-body tracking for VRChat with the webcam or phone you already own. Free, open source, and yours to change.**
 
+**[Download for Windows](https://github.com/richard1410/VBT-Motion/releases/latest)** | [Linux](#on-linux) | [Report a problem](https://github.com/richard1410/VBT-Motion/issues) | [Português](LEIA-ME.md)
+
 ![The app in test mode: a stick figure waves and bends its fingers, and two drawn hands on the side copy every finger](docs/demo.gif)
 
 *That's the built-in test dummy, so you can check your setup before buying anything. SteamVR's status is simulated in this recording.*
@@ -40,7 +42,7 @@ Partly. We'd rather tell you now than have you find out after an evening of setu
 
 **Used for real:** webcam tracking in VRChat on Windows, in version 4.
 
-**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, joysticks, adaptive switches, VRChat on Linux, and calibrating two cameras by walking. The automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
+**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, joysticks, adaptive switches, the messages inside SteamVR, VRChat on Linux, and calibrating two cameras by walking. The automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
 
 If you own one, **you can help a lot** just by trying it and [telling us what happened](https://github.com/richard1410/VBT-Motion/issues). "It didn't work" is a useful answer too.
 
@@ -48,38 +50,35 @@ The app speaks **English and Brazilian Portuguese** and follows your computer's 
 
 ## Get started on Windows
 
-1. **[Download the project](https://github.com/richard1410/VBT-Motion/archive/refs/heads/main.zip)** and unzip it.
-2. Install [Python 3.12](https://www.python.org/downloads/).
-3. Install what your setup needs:
+1. **[Download VBT-Motion-Setup.exe](https://github.com/richard1410/VBT-Motion/releases/latest)** and open it. You choose where it goes, and it doesn't need an administrator password.
+2. Tell it how you want to play. It offers to download the other free programs you need, and skips the ones you don't:
 
-   | Your setup | SteamVR | [VRto3D](https://github.com/oneup03/VRto3D/releases) (virtual headset) | [VMT](https://github.com/gpsnmeajp/VirtualMotionTracker/releases) (virtual hands and trackers) |
+   | Your setup | SteamVR | [VRto3D](https://github.com/oneup03/VRto3D) (virtual headset) | [VMT](https://github.com/gpsnmeajp/VirtualMotionTracker) (virtual hands and trackers) |
    |---|---|---|---|
    | No headset, or VR Box | Yes | Yes | Yes |
    | Headset connected to the PC | Yes | No | Yes |
    | Quest on its own | No | No | No |
 
-4. Double-click `instalar.bat`. It installs everything, tests itself, and puts a **Mocap VRChat** shortcut on your desktop.
-5. Open it, click the picture from your camera, and type your height. Is the picture sideways? Click *Rotate picture*.
-6. Under *Mocap > Settings*, choose where you see the game.
-7. Get in front of the camera and **raise both hands above your head**, or just click *Calibrate pose*. Playing seated? Click *Play seated* first. Then hold still until you hear a sound. Going up means it worked. Going down means try again, and the screen tells you why.
-8. In VRChat, choose **Calibrate FBT**.
+3. Open VBT-Motion, click the picture from your camera and type your height. Is the picture sideways? Click *Rotate picture*.
+4. Under *Mocap > Settings*, choose where you see the game.
+5. Get in front of the camera and **raise both hands above your head**, or just click *Calibrate pose*. Playing seated? Click *Play seated* first. Then hold still until you hear a sound. Going up means it worked. Going down means try again, and the screen tells you why.
+6. In VRChat, choose **Calibrate FBT**.
+
+**Windows says it doesn't recognise the app?** That's because a signing certificate costs money we don't have. Click *More info*, then *Run anyway*. The installer is built in the open by [GitHub itself](https://github.com/richard1410/VBT-Motion/actions/workflows/instalador.yml), from the code you see here.
+
+While you play, short messages show up inside SteamVR when you need them, like the countdown or a lost camera, and then get out of your way. You can turn them off in *Settings*.
 
 Got stuck? That's normal, there are a lot of moving parts here, and it isn't your fault. The list on the right side of the app shows what's missing, and often has a button that fixes it. If that doesn't help, [ask us](https://github.com/richard1410/VBT-Motion/issues). No question is too basic.
 
 **Before you spend money on a webcam**, open the app and click *Try without a camera*. If the dummy moves your view, hands and fingers in VRChat, your PC side is ready.
 
-<details>
-<summary><b>On Linux</b></summary>
+### On Linux
 
-<br>
-
-Install Python 3.12 or 3.13, then run `sh instalar.sh`.
+[Download the code](https://github.com/richard1410/VBT-Motion/archive/refs/heads/main.zip), install Python 3.12 or 3.13, then run `sh instalar.sh`.
 
 It supports a standalone Quest, or a headset connected to the PC. Playing without a headset and VR Box mode are Windows only, because they need VMT and we haven't found a Linux version of it.
 
 If the window doesn't open on Ubuntu or Debian: `sudo apt install libxcb-cursor0 libegl1 libgl1`.
-
-</details>
 
 ## Where to put the camera
 
@@ -157,9 +156,9 @@ The AI is Google's [MediaPipe](https://github.com/google-ai-edge/mediapipe), run
 
 Being able to read the buttons shouldn't depend on where you were born either. You can add your language without writing any code:
 
-1. Copy [`app/idiomas/en.json`](app/idiomas/en.json) and name it after your language, like `es.json` or `fr.json`.
+1. Download [`en.json`](app/idiomas/en.json) and name it after your language, like `es.json` or `fr.json`.
 2. Change `"nome"` to your language's name, and translate the text on the **right** side of each line. Leave the left side and anything inside `{ }` as it is.
-3. Open the app. Your language will be waiting in *Settings*, and the phone page uses it too.
+3. In the app, click *Help > Open the settings, sounds and languages folder*. Make a folder called `idiomas` there, put your file in it and open the app again. Your language will be waiting in *Settings*, and the phone page uses it too.
 
 You don't have to finish. Anything missing shows up in English, so half a translation already helps someone. Send it as a pull request or, if you've never used Git, [attach the file to an issue](https://github.com/richard1410/VBT-Motion/issues) and we'll take it from there. Fixing one clumsy sentence counts too, and so does translating the [guide](LEIA-ME.md).
 

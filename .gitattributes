@@ -1,4 +1,3 @@
-# Os .bat precisam de CRLF e os .sh de LF, venham do git ou do ZIP
-*.bat -text
+# Os .sh precisam de LF, venham do git ou do ZIP
 *.sh text eol=lf
 *.task binary

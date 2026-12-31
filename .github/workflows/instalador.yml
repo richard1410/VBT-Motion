@@ -1,0 +1,88 @@
+name: Instalador
+# Monta e testa o instalador do Windows. Ao publicar uma release, ele é anexado a ela.
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/instalador.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requisitos.txt
+      - run: python -m pip install -r app/requisitos.txt pyinstaller==6.22.3
+      - name: Monta o programa
+        run: >
+          pyinstaller --noconfirm --windowed --name VBT-Motion --icon app/mocap.ico --paths app
+          --collect-all mediapipe --collect-binaries openvr
+          --add-data "app/modelos;modelos" --add-data "app/sons;sons" --add-data "app/idiomas;idiomas"
+          --add-data "app/celular.html;." --add-data "app/mocap.ico;." --add-data "app/gato.png;." app/abrir.py
+      - name: Monta o instalador
+        run: |
+          Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/tools.innosetup/6.7.3/tools.innosetup.6.7.3.nupkg -OutFile inno.zip
+          Expand-Archive inno.zip inno
+          $iscc = "inno/tools/ISCC.exe"
+          if ((Get-AuthenticodeSignature $iscc).Status -ne 'Valid') { throw "o Inno Setup baixado não está assinado" }
+          python app/instalador/figuras.py
+          $v = (Select-String 'VERSAO = "(.+)"' app/mocap.py).Matches[0].Groups[1].Value
+          & $iscc /Qp "/DVersao=$v" app/instalador/VBT-Motion.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Item saida/*.exe | Select-Object Name, @{n='MB';e={[int]($_.Length/1MB)}}
+      - name: Instala, usa e desinstala
+        run: |
+          function roda($exe, $arg, $seg) {
+            $p = Start-Process $exe $arg -PassThru
+            if (!$p.WaitForExit($seg * 1000)) { $p.Kill(); throw "$exe $arg passou de $seg s" }
+            if ($p.ExitCode) { Get-Content "$env:LOCALAPPDATA\VBT-Motion\mocap.log" -ErrorAction Ignore; throw "$exe $arg saiu com $($p.ExitCode)" }
+          }
+          roda (Resolve-Path saida/VBT-Motion-Setup.exe) '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' 180
+          $dir = "$env:LOCALAPPDATA\Programs\VBT-Motion"
+          roda "$dir\VBT-Motion.exe" '--confere' 90
+          roda "$dir\VBT-Motion.exe" '--painel-vr' 30
+          $p = Start-Process "$dir\VBT-Motion.exe" -PassThru
+          Start-Sleep 12
+          $p.Refresh()
+          if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\VBT-Motion\mocap.log"; throw "a janela fechou sozinha" }
+          "Janela aberta: '$($p.MainWindowTitle)', $([int]($p.WorkingSet64/1MB)) MB"
+          if ($p.MainWindowTitle -ne 'VBT-Motion') { throw "a janela não apareceu" }
+          Stop-Process $p
+          Start-Sleep 1
+          Get-Content "$env:LOCALAPPDATA\VBT-Motion\mocap.log"
+          roda "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' 60
+          Start-Sleep 3
+          if (Test-Path "$dir\VBT-Motion.exe") { throw "a desinstalação deixou o programa" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VBT-Motion-Setup
+          path: saida/VBT-Motion-Setup.exe
+          compression-level: 0
+  anexa:
+    if: github.event_name == 'release'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: VBT-Motion-Setup
+      - run: gh release upload "$TAG" VBT-Motion-Setup.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}

@@ -1,4 +1,4 @@
-"""Janela do Mocap VRChat. Abrir: python janela.py"""
+"""Janela do VBT-Motion. Abrir: python janela.py"""
 import json
 import os
 import platform
@@ -12,16 +12,17 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
-                               QHBoxLayout, QLineEdit, QMainWindow, QMessageBox, QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
+                               QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
 
 import mocap
 import nucleo as n
 from bvh import Gravacao
 from dialogos import Acessibilidade, Dispositivos, DuasCameras, Gestos
-from idioma import IDIOMAS, T, atual
+from idioma import IDIOMAS, LINGUAS, T, atual
+from painel_vr import ALTURA, LARGURA, Painel
 from saida import procura_quest
 from visual import APAGADO, BOTAO, DIR, ESQ, PALCO, RUIM, TEXTO, botao, fonte, pinta, rotulo, veste
 
@@ -34,6 +35,26 @@ def imagem(q, larg, alt, espelho=False):
     i = QImage(q.data, larg, alt, larg * 4, QImage.Format_RGB32)
     i.dono = q  # o QImage não copia: a memória precisa viver tanto quanto ele
     return i
+
+
+def cartaz(titulo, detalhe, grave):
+    """O aviso que aparece no jogo, em RGBA."""
+    q = QImage(LARGURA, ALTURA, QImage.Format_RGBA8888)
+    q.fill(Qt.transparent)
+    p = QPainter(q)
+    p.setRenderHint(QPainter.TextAntialiasing)
+    caixa, fundo = QRectF(24, 0, LARGURA - 48, ALTURA), QColor(RUIM if grave else PALCO)
+    fundo.setAlpha(225)
+    p.fillRect(q.rect(), fundo)
+    p.setPen(QColor(TEXTO))
+    for txt, y, h, px, peso in ((titulo, 14, 76, 50, QFont.DemiBold), (detalhe, 92, ALTURA - 104, 31, QFont.Normal)):
+        r = QRectF(caixa.x(), y, caixa.width(), h)
+        while px > 20 and (b := QFontMetricsF(fonte(px, peso)).boundingRect(r, Qt.AlignHCenter | Qt.TextWordWrap, txt)) and (b.height() > h or b.width() > r.width()):
+            px -= 2  # tradução comprida encolhe em vez de cortar
+        p.setFont(fonte(px, peso))
+        p.drawText(r, Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWordWrap, txt)
+    p.end()
+    return bytes(q.constBits())
 
 
 def _ligacoes():
@@ -188,7 +209,7 @@ class Maos(QWidget):
 
 
 class Linha(QWidget):
-    """Uma linha da lista: nome, estado e, quando dá para resolver dali, o botão. Problema pinta a linha inteira e ganha um !"""
+    """Uma linha da lista: nome, estado e, quando dá para resolver dali, o botão. Vermelho e ! só para o que devia estar funcionando e parou: o que falta fazer não é erro."""
 
     def __init__(self, nome):
         super().__init__()
@@ -214,7 +235,7 @@ class Linha(QWidget):
             return
         self._ant = (ok, estado, acao and acao[0])
         pinta(self, **({"Window": RUIM} if ok is False else {}))
-        pinta(self.estado, WindowText=APAGADO if ok is None else TEXTO)
+        pinta(self.estado, WindowText=APAGADO if ok is None and not acao else TEXTO)
         self.marca.setText("✓" if ok else "!" if ok is False else "")
         self.estado.setText(estado)
         self.setAccessibleName(f"{self.nome}: {estado}")
@@ -285,6 +306,10 @@ class Configuracoes(QDialog):
         f.addRow(T("Gestos da mão"), self.gestos)
         f.addRow(T("Usar também"), junto)
         f.addRow(T("Rastreamento"), self.modelo)
+        self.avisos = QCheckBox(T("Mostrar dentro do jogo por alguns segundos"))
+        self.avisos.setChecked(c["avisos_vr"])
+        self.avisos.setToolTip(T("Contagem da calibração, câmera sem imagem e outros avisos, por cima do SteamVR."))
+        f.addRow(T("Avisos"), self.avisos)
         f.addRow(T("Mandar também para"), self.vmc)
         f.addRow(T("Trackers extras"), extras)
         f.addRow(T("Quadrado do tabuleiro"), self.quad)
@@ -371,7 +396,7 @@ class Configuracoes(QDialog):
     def novos(self):
         destino, headset = self.onde.currentData()
         ip = self.ip.text().strip()
-        return dict(idioma=self.idioma.currentData() if self.idioma.currentData() != atual() else self.dona.cfg["idioma"], destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), altura=self.altura.value() / 100, modo=("completo", "tronco")[self.modo.currentIndex()], modelo=("full", "lite")[self.modelo.currentIndex()],
+        return dict(idioma=self.idioma.currentData() if self.idioma.currentData() != atual() else self.dona.cfg["idioma"], destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), avisos_vr=self.avisos.isChecked(), altura=self.altura.value() / 100, modo=("completo", "tronco")[self.modo.currentIndex()], modelo=("full", "lite")[self.modelo.currentIndex()],
                     gestos=mocap.GESTOS[self.gestos.currentIndex()], teclado=self.teclado.isChecked(), rosto=self.rosto.isChecked(),
                     quadrado_mm=self.quad.value(), trackers=["quadril", "pes"] + [k for k, x in self.extras.items() if x.isChecked()])
 
@@ -384,6 +409,9 @@ GESTOS_COMPLETOS = (("Pinça com o médio e arrastar", "Andar (esquerda) ou vira
 CASA = "https://github.com/richard1410/VBT-Motion"
 LINKS = dict(site_vrto3d="https://github.com/oneup03/VRto3D/releases", site_vmt="https://github.com/gpsnmeajp/VirtualMotionTracker/releases")
 
+PASSOS = dict(site_vrto3d=("Instalar o VRto3D", "1. Na página que abriu, baixe o VRto3D-Installer.exe.\n2. Rode o instalador.\n3. Abra o SteamVR uma vez e volte aqui. Se faltar algum ajuste, aparece o botão Corrigir."),
+              site_vmt=("Instalar o VMT", "1. Na página que abriu, baixe o VirtualMotionTrackerSetup, em Assets, e rode.\n2. Abra o VMT Manager, libere no firewall e clique em Install.\n3. Reinicie o SteamVR e feche o VMT Manager."))
+
 
 class Janela(QMainWindow):
     def __init__(self):
@@ -391,7 +419,8 @@ class Janela(QMainWindow):
         self.cfg, aviso = mocap.carrega_cfg()
         self.sessao, self.trocando, self.proxima, self.instal, self.fechando, self.erro_reg, self._sit = None, None, None, {}, False, "", None
         self.quer_ver, self.volta, self.de_novo = threading.Event(), 0, False
-        self.setWindowTitle("Mocap VRChat")
+        self.painel_vr = Painel()
+        self.setWindowTitle("VBT-Motion")
         self.palco, self.maos = Palco(), Maos()
         self.titulo, self.detalhe = rotulo(px=26, peso=QFont.DemiBold), rotulo(px=15)  # só na escolha de câmera; no resto o palco escreve a legenda
         self.b1, self.b2 = botao("", lambda: self._f1(), "principal"), botao("", lambda: self._f2())
@@ -419,6 +448,10 @@ class Janela(QMainWindow):
         ve.addLayout(self.grade)
         ve.addSpacing(10)
         ve.addWidget(self.pergunta, 0, Qt.AlignLeft)
+        ve.addStretch()
+        self.gato = QLabel()  # faz companhia na tela vazia de quando não há câmera
+        self.gato.setPixmap(QPixmap(str(mocap.AQUI / "gato.png")))
+        ve.addWidget(self.gato, 0, Qt.AlignCenter)
         ve.addStretch()
         self.grade.setAlignment(Qt.AlignLeft)
         self.minis = []
@@ -507,9 +540,12 @@ class Janela(QMainWindow):
         item(m, T("Controles"), self.controles, "F1")
         item(m, T("Verificar instalação de novo"), self.quer_ver.set)
         item(m, T("Copiar relatório de erro"), self.relatorio)
+        item(m, T("Abrir a pasta de configurações, sons e idiomas"), lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(mocap.DADOS))))
         m.addSeparator()
         item(m, T("Ver se há versão nova"), lambda: webbrowser.open(CASA + "/releases"))
         item(m, T("Contar um problema ou uma ideia"), lambda: webbrowser.open(CASA + "/issues"))
+        m.addSeparator()
+        item(m, T("Versão {v}", v=mocap.VERSAO), lambda: None).setEnabled(False)
 
     # --- sessões: só uma por vez usa as câmeras
     def troca(self, cria):
@@ -682,10 +718,10 @@ class Janela(QMainWindow):
             self.reabre()
 
     def relatorio(self):
-        log = mocap.AQUI / "mocap.log"
+        log = mocap.DADOS / "mocap.log"
         fim = log.read_text("utf-8", errors="replace")[-6000:] if log.exists() else ""
         QApplication.clipboard().setText("\n".join([
-            f"Mocap VRChat, {platform.platform()}, Python {platform.python_version()}", json.dumps(self.cfg, ensure_ascii=False),
+            f"VBT-Motion {mocap.VERSAO}, {platform.platform()}, Python {platform.python_version()}", json.dumps(self.cfg, ensure_ascii=False),
             json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", *(self.sessao.tempos() if isinstance(self.sessao, mocap.Motor) else ()), f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim]))
         self.avisa(T("Relatório copiado"), T("Cole na conversa com Ctrl+V."))
 
@@ -695,8 +731,11 @@ class Janela(QMainWindow):
         elif o_que == "conserta_vrto3d":
             mocap.conserta_vrto3d(self.cfg)
             self.avisa(T("VRto3D ajustado"), T("Feche e abra o SteamVR para valer. A configuração anterior está guardada em default_config.bak."))
+        elif arq := mocap.baixado(o_que):  # o instalador do VBT-Motion já trouxe
+            os.startfile(arq)
         else:
             webbrowser.open(LINKS[o_que])
+            self.avisa(*(T(x) for x in PASSOS[o_que]))
         self.quer_ver.set()
 
     def tenta(self, faz):
@@ -735,6 +774,7 @@ class Janela(QMainWindow):
             self.titulo.setText(sit[1])
             self.detalhe.setText(sit[2])
             self.palco.diz(sit[1], sit[2], sit[0] in ("erro", "camera"))
+        self._no_jogo(sit, s)
         self._botoes(sit[0], s)
         self._miniaturas(s)
         self.volta = (self.volta + 1) % 3
@@ -746,6 +786,15 @@ class Janela(QMainWindow):
             self.palco.luz = (RUIM if mocap.ultimo_som[0] == "errado" else "#FFFFFF") if toca else None
             self.maos.mostra(s.d if motor and not s.pausa else None)
             self._lista(s if motor else None)
+
+    def _no_jogo(self, sit, s):
+        """Os mesmos avisos, dentro do SteamVR: quem joga não está olhando para esta janela."""
+        agora = mocap.relogio()
+        quer = self.cfg["avisos_vr"] and self.cfg["destino"] != "quest" and bool(self.instal.get("steamvr", (0,))[0])
+        x = self.painel_vr.escolhe(sit, s.contagem() if isinstance(s, mocap.Motor) else None, agora)
+        if self.painel_vr.cuida(quer, agora) and x:
+            *txt, seg, grave = x
+            self.painel_vr.mostra(cartaz(*txt, grave), seg)
 
     def _botoes(self, e, s):
         motor, um, dois = isinstance(s, mocap.Motor), None, None
@@ -802,6 +851,7 @@ class Janela(QMainWindow):
         self.palco.setVisible(not proc)
         achadas = list(s.achadas) if proc else []
         self.pergunta.setVisible(bool(achadas))
+        self.gato.setVisible(proc and s.fim and not achadas)
         if len(achadas) < len(self.minis) or (self.minis and self.minis[0].de is not s):
             for b in self.minis:
                 b.deleteLater()
@@ -894,7 +944,7 @@ class Janela(QMainWindow):
             if x:
                 ok, t = (True, T("Na cabeça") + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "")) if m.cel.imagem else (False, T("Na cabeça, sem imagem. Abra o SteamVR"))
             else:
-                ok, t = (False if c["headset"] else bool(m.cel.ligacoes) or None), m.cel.aviso or (T("Ligados: {k}", k=len(m.cel.ligacoes)) if m.cel.ligacoes and not c["headset"]
+                ok, t = (None if c["headset"] else bool(m.cel.ligacoes) or None), m.cel.aviso or (T("Ligados: {k}", k=len(m.cel.ligacoes)) if m.cel.ligacoes and not c["headset"]
                                                                                                   else T("Abra a página pelo QR"))
             self.linhas["celular"].poe(ok, t, None if ok else (T("Mostrar QR"), lambda: self.abre(Dispositivos)))
         if ve["sensores"]:
@@ -903,22 +953,22 @@ class Janela(QMainWindow):
             sem = [a for a in m.sensores.lista() if m.sensores.parte(a) and a not in uso.values()]
             t = T("Funcionando: {k}", k=len(uso)) if uso else T("Escolha onde cada um está")
             t = T("{nome} com pouca bateria", nome=fraca[0].nome) if fraca else T("{estado}, sem sinal: {k}", estado=t, k=len(sem)) if sem else t
-            self.linhas["sensores"].poe(bool(uso) and not fraca and not sem, t, (T("Ver sensores"), lambda: self.abre(Dispositivos)))
+            self.linhas["sensores"].poe(not fraca and not sem if uso else None, t, (T("Ver sensores"), lambda: self.abre(Dispositivos)))
 
     def _lista(self, m):
         self._extras(m)
         self._destino(m)
-        rot = dict(abrir_steamvr=T("Abrir SteamVR"), conserta_vrto3d=T("Corrigir"), site_vrto3d=T("Baixar VRto3D"), site_vmt=T("Baixar VMT"))
+        rot = dict(abrir_steamvr=T("Abrir SteamVR"), conserta_vrto3d=T("Corrigir"), site_vrto3d=T("Instalar VRto3D"), site_vmt=T("Instalar VMT"))
         for k in ("steamvr", "cabeca", "maos"):
             ok, txt, acao = self.instal.get(k, (None, T("Verificando"), None))
             if m and m.vmt == "OK" and k in ("steamvr", "maos"):  # o driver respondeu: vale mais que qualquer arquivo
                 ok, txt, acao = True, T("Conectado"), None
-            elif k == "maos" and ok and self.instal["steamvr"][0]:
+            elif k == "maos" and ok and self.instal["steamvr"][0] and m and mocap.relogio() - m.nasceu > 8:
                 ok, txt = False, T("O VMT não respondeu. Reinicie o SteamVR e veja o firewall")
             if k == "cabeca" and self.cfg["destino"] == "headset_pc":  # a visão é a do headset de verdade
                 vendo = bool(m and m.t_hmd() < 2)
                 ok, txt, acao = vendo or None, T("Usando o seu headset") if vendo else T("Ligue o headset ao PC e abra o SteamVR"), None
-            self.linhas[k].poe(ok, txt, acao and (rot[acao], lambda a=acao: self.tenta(lambda: self.conserta(a))))
+            self.linhas[k].poe(ok if m else ok or None, txt, acao and (rot[acao], lambda a=acao: self.tenta(lambda: self.conserta(a))))
         if m and m.erro:
             self.linhas["camera"].poe(None, T("Parada"), None)
             self.linhas["pose"].poe(None, T("Parada"), None)
@@ -938,7 +988,7 @@ class Janela(QMainWindow):
             self.linhas["camera"].poe(None, T("Está escuro. Acenda uma luz na sua frente") if luz == "escuro" else T("Luz forte atrás de você. Feche a cortina ou vire a câmera"), None)
         else:
             self.linhas["camera"].poe(True, T("Profundidade medida por duas câmeras") if m.medida else T("Profundidade estimada por uma câmera"), None)
-        self.linhas["pose"].poe(m.corpo.pronto, T("Calibrada") if m.corpo.pronto else T("Falta calibrar"), None)
+        self.linhas["pose"].poe(m.corpo.pronto or None, T("Calibrada") if m.corpo.pronto else T("Falta calibrar"), None)
 
     def leve(self):
         self.cfg["modelo"] = "lite"
@@ -952,6 +1002,7 @@ class Janela(QMainWindow):
         self.quer_ver.set()
         self.passo.stop()
         self.hide()
+        self.painel_vr.fecha()
         if self.trocando:
             self.trocando[0].join(8)
             self.sessao = self.trocando[1].get("nova")
@@ -962,10 +1013,24 @@ class Janela(QMainWindow):
 
 def registra(txt):
     try:
-        with open(mocap.AQUI / "mocap.log", "a", encoding="utf8") as f:
+        with open(mocap.DADOS / "mocap.log", "a", encoding="utf8") as f:
             f.write(txt.rstrip() + "\n")
     except OSError:
         pass
+
+
+def confere():
+    """Usado pelo instalador: a IA carrega, a janela abre e a pasta de dados aceita escrita? Sem câmera e sem mexer na configuração."""
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    app = QApplication(sys.argv[:1])
+    veste(app)
+    d = mocap.Detector("full", True)
+    d(np.zeros((360, 640, 3), np.uint8), np.array([[500., 0, 320], [0, 500, 180], [0, 0, 1]]), np.zeros(5))
+    d.fecha()
+    import openvr
+    assert openvr.VRApplication_Overlay and LINGUAS["en"]["programa"] and len(cartaz("a", "b", False)) == LARGURA * ALTURA * 4
+    registra(f"Conferido: {mocap.VERSAO}")
+    return 0 if (mocap.DADOS / "mocap.log").exists() else 1
 
 
 def main():
@@ -979,11 +1044,11 @@ def main():
     try:
         trava.bind(("127.0.0.1", 39599))
     except OSError:
-        QMessageBox(QMessageBox.NoIcon, "Mocap VRChat", T("O Mocap já está aberto em outra janela.")).exec()
+        QMessageBox(QMessageBox.NoIcon, "VBT-Motion", T("O VBT-Motion já está aberto em outra janela.")).exec()
         return 1
     try:
-        if (mocap.AQUI / "mocap.log").stat().st_size > 1_000_000:
-            (mocap.AQUI / "mocap.log").unlink()
+        if (mocap.DADOS / "mocap.log").stat().st_size > 1_000_000:
+            (mocap.DADOS / "mocap.log").unlink()
     except OSError:
         pass
 
@@ -997,7 +1062,7 @@ def main():
     codigo = app.exec()
     if j.de_novo:
         trava.close()
-        subprocess.Popen([sys.executable, *sys.argv])
+        subprocess.Popen([sys.executable, *sys.argv[getattr(sys, "frozen", False):]])
     return codigo
 
 
