@@ -45,6 +45,6 @@ No Linux: `sh instalar.sh` e depois `.venv/bin/python app/teste.py`.
 - Erro sempre explica o próximo passo.
 - Nenhuma imagem sai do PC.
 - Nada de modelo de IA com licença que proíba uso comercial: impediria a GPL.
-- O que não foi testado em aparelho é dito no `LEIA-ME.md`.
+- O que não foi testado em aparelho é dito no `LEIA-ME.md` e no `docs/GUIDE.md`, que é a tradução dele.
 
 Ao contribuir, você aceita publicar sob a GPL-3.0.

@@ -1,5 +1,7 @@
 # VBT-Motion
 
+*[In English](docs/GUIDE.md)*
+
 Captura de movimento com o que você já tem: uma webcam ou um celular. Corpo, mãos, dedos e rosto no VRChat e em outros jogos do SteamVR, em avatar de VTuber, no Blender ou em qualquer programa que leia VMC ou BVH. Dá para somar uma segunda câmera, trackers SlimeVR, celulares velhos, VR Box ou um Quest. De graça, de código aberto (GPL-3.0), sem conta e sem mandar nenhuma imagem para fora do seu PC.
 
 > **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, joystick, interruptores adaptados, avisos dentro do SteamVR, Linux com VRChat, calibração sem tabuleiro, virar e andar com o corpo e jogos além do VRChat. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
@@ -50,7 +52,7 @@ Quando o Windows perguntar sobre o firewall, libere em **redes privadas**. Celul
 
 **Antes de comprar webcam para jogar sem headset:** use *Mocap, Testar sem câmera*. Se o boneco não mexer visão, mãos e dedos dentro do jogo, a webcam não resolve.
 
-Enquanto você joga, avisos curtos aparecem dentro do SteamVR quando importam, como a contagem da calibração ou a câmera sem imagem, e somem sozinhos. Desligue em *Configurações, Avisos*.
+Enquanto você joga, avisos curtos aparecem dentro do SteamVR quando importam, como a contagem da calibração ou a câmera sem imagem, e somem sozinhos. Desligue em *Configurações, Mostrar avisos dentro do jogo*.
 
 Teclas: `C` calibra, `P` pausa, `R` recentra, `F11` tela cheia para ler de longe, `F1` controles.
 
@@ -257,7 +259,7 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 - Dedos cobertos ou de lado para a câmera falham. Em parada brusca a mão pode passar um pouco do ponto.
 - De costas para a câmera a posição piora. Sensores ajudam.
 - Uma pessoa por vez na imagem.
-- No Linux é preciso um headset.
+- No Linux é preciso um headset para jogar.
 
 ## Privacidade
 

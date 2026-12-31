@@ -2,7 +2,7 @@
 
 **Full-body motion capture with the webcam or phone you already own. For VRChat and other SteamVR games, VTubing, Blender, or anything that reads VMC or BVH. Free, open source, and yours to change.**
 
-**[Download for Windows](https://github.com/richard1410/VBT-Motion/releases/latest)** | [Linux](#on-linux) | [Report a problem](https://github.com/richard1410/VBT-Motion/issues) | [Português](LEIA-ME.md)
+**[Download for Windows](https://github.com/richard1410/VBT-Motion/releases/latest)** | [Linux](#on-linux) | [Full guide](docs/GUIDE.md) | [Report a problem](https://github.com/richard1410/VBT-Motion/issues) | [Português](LEIA-ME.md)
 
 ![The app in test mode: a stick figure waves and bends its fingers, and two drawn hands on the side copy every finger](docs/demo.gif)
 
@@ -47,7 +47,7 @@ Partly. We'd rather tell you now than have you find out after an evening of setu
 
 If you own one, **you can help a lot** just by trying it and [telling us what happened](https://github.com/richard1410/VBT-Motion/issues). "It didn't work" is a useful answer too.
 
-The app speaks **English and Brazilian Portuguese** and follows your computer's language. The full guide is still only in Portuguese. If your language is missing, [you can add it](#bring-your-language).
+The app speaks **English and Brazilian Portuguese** and follows your computer's language. If your language is missing, [you can add it](#bring-your-language).
 
 ## Get started on Windows
 
@@ -170,11 +170,11 @@ Being able to read the buttons shouldn't depend on where you were born either. Y
 2. Change `"nome"` to your language's name, and translate the text on the **right** side of each line. Leave the left side and anything inside `{ }` as it is.
 3. In the app, click *Help > Open the settings, sounds and languages folder*. Make a folder called `idiomas` there, put your file in it and open the app again. Your language will be waiting in *Settings*, and the phone page uses it too.
 
-You don't have to finish. Anything missing shows up in English, so half a translation already helps someone. Send it as a pull request or, if you've never used Git, [attach the file to an issue](https://github.com/richard1410/VBT-Motion/issues) and we'll take it from there. Fixing one clumsy sentence counts too, and so does translating the [guide](LEIA-ME.md).
+You don't have to finish. Anything missing shows up in English, so half a translation already helps someone. Send it as a pull request or, if you've never used Git, [attach the file to an issue](https://github.com/richard1410/VBT-Motion/issues) and we'll take it from there. Fixing one clumsy sentence counts too, and so does translating the [guide](docs/GUIDE.md).
 
 ## Dig deeper
 
-- [Full guide](LEIA-ME.md): every setup, avatar parameters and troubleshooting *(Portuguese)*
+- [Full guide](docs/GUIDE.md): every setup, avatar parameters and troubleshooting *([Portuguese](LEIA-ME.md))*
 - [What changed](docs/MUDANCAS.md) in each version *(Portuguese)*
 - [How to contribute](CONTRIBUTING.md)
 
