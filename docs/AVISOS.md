@@ -15,7 +15,14 @@ Este programa é livre, sob a [GPL-3.0](../LICENSE). Vem sem garantia.
 | [OpenVR](https://github.com/ValveSoftware/openvr) e [pyopenvr](https://github.com/cmbruns/pyopenvr) | Avisos dentro do SteamVR | BSD-3 |
 | [Interface Sounds](https://kenney.nl/assets/interface-sounds), de Kenney | Efeitos sonoros da pasta `sons`, convertidos para WAV e com volume igualado | CC0 |
 | [Cate](https://opengameart.org/content/cate), de Cakeflaps | Música do instalador | CC0 |
-| [Mão genérica do WebXR](https://github.com/immersive-web/webxr-input-profiles), de Amazon e colaboradores | Malha da mão do instalador | MIT |
+| [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), do Braille Institute | Letra das telas, feita para quem enxerga pouco | OFL-1.1 |
+| [Phosphor Icons](https://phosphoricons.com) | Ícones | MIT |
+| [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), de Amazon e colaboradores | Mão do instalador e das poses; controles do Quest | MIT |
+| [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit), do USC Institute for Creative Technologies | Rosto das poses | MIT |
+| [Human Base Meshes](https://www.blender.org/download/demo-files/), do Blender Studio | Corpo humano das figuras | CC0 |
+| [Meta Quest 3](https://sketchfab.com/3d-models/meta-quest-3-65a813833dc04eeeb7d33bdca58c184c), de Elin, com adaptação de [PirateWill](https://modworkshop.net/mod/54859) | Figura do Quest, simplificada e em duas cores | CC BY 4.0 |
+| [Meadow 2](https://polyhaven.com/a/meadow_2), da Poly Haven | Paisagem que aparece nas telinhas | CC0 |
+| [Blender](https://www.blender.org) | Onde as figuras foram montadas; a macaquinha Suzanne é dele | GPL, não limita as imagens |
 | Fotos de gatos | Memes da internet, de autoria desconhecida. Não fazem parte da licença deste programa. Se uma é sua, [avise](https://github.com/richard1410/VBT-Motion/issues) | |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) e [PyInstaller](https://pyinstaller.org) | Montagem do instalador | Licenças próprias, livres para distribuir |
 

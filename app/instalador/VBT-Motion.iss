@@ -34,78 +34,112 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
-en.WelcomeLabel1=Hi! Let's get VBT-Motion ready
-en.WelcomeLabel2=It turns your webcam or phone into body, hand and face tracking for VRChat. It's free, and no picture ever leaves your PC.%n%nYou choose where everything goes. Nothing extra is downloaded unless you tick it.
-en.FinishedHeadingLabel=All set!
-pt.WelcomeLabel1=Oi! Vamos preparar o VBT-Motion
-pt.WelcomeLabel2=Ele transforma sua webcam ou celular em rastreamento de corpo, mãos e rosto para o VRChat. É grátis, e nenhuma imagem sai do seu PC.%n%nVocê escolhe onde tudo fica. Nada extra é baixado sem você marcar.
-pt.FinishedHeadingLabel=Tudo pronto!
+en.WelcomeLabel1=Hi! Let's get you moving
+en.WelcomeLabel2=%nYour webcam becomes the mocap suit.%n%nVRChat, other SteamVR games, VSeeFace, Warudo, Blender: you move, they follow.%n%nIt's free, and your video never leaves this PC.
+en.ClickNext=
+en.WizardSelectDir=Where do I put it?
+en.SelectDirDesc=This spot is fine, but it's your PC.
+en.SelectDirLabel3=
+en.SelectDirBrowseLabel=
+en.WizardReady=Ready?
+en.ReadyLabel1=Last look before we go.
+en.ReadyLabel2a=Click Install and turn the sound up.
+en.ReadyLabel2b=Click Install and turn the sound up.
+en.WizardInstalling=Installing
+en.InstallingLabel=Enjoy the show.
+en.FinishedHeadingLabel=Done! You can stretch now
+en.FinishedLabel=Plug in the camera and make some room.
+en.FinishedLabelNoIcons=Plug in the camera and make some room.
+en.ClickFinish=
+en.ExitSetupTitle=Leaving already?
+en.ExitSetupMessage=Nothing was installed yet. Leave anyway?
+pt.WelcomeLabel1=Oi! Bora se mexer
+pt.WelcomeLabel2=%nSua webcam vira a roupa de captura.%n%nVRChat, outros jogos do SteamVR, VSeeFace, Warudo, Blender: você se mexe, eles acompanham.%n%nÉ grátis, e o seu vídeo não sai deste PC.
+pt.ClickNext=
+pt.WizardSelectDir=Onde eu coloco?
+pt.SelectDirDesc=Aqui já tá bom, mas o PC é seu.
+pt.SelectDirLabel3=
+pt.SelectDirBrowseLabel=
+pt.WizardReady=Pronto?
+pt.ReadyLabel1=Última olhada antes de ir.
+pt.ReadyLabel2a=Clique em Instalar e aumente o som.
+pt.ReadyLabel2b=Clique em Instalar e aumente o som.
+pt.WizardInstalling=Instalando
+pt.InstallingLabel=Aproveite o show.
+pt.FinishedHeadingLabel=Prontinho! Pode alongar
+pt.FinishedLabel=Ligue a câmera e abra um espaço na sala.
+pt.FinishedLabelNoIcons=Ligue a câmera e abra um espaço na sala.
+pt.ClickFinish=
+pt.ExitSetupTitle=Já vai?
+pt.ExitSetupMessage=Ainda não instalei nada. Sair mesmo assim?
 
 [CustomMessages]
 en.MusicaLiga=Play music
 en.MusicaDesliga=Stop music
-en.Jeito=How do you want to play?
-en.JeitoSub=This only picks what the next screen suggests. You can change it later in the app.
-en.Jeito0=Without a headset, on the monitor
-en.Jeito1=With my phone in a VR Box
-en.Jeito2=With a headset connected to the PC
-en.Jeito3=With a Quest on its own
-en.Extras=Do you want help with the other programs?
-en.ExtrasSub=They are free and made by other people. Untick anything you'd rather install yourself.
-en.ExtrasTxt=VBT-Motion talks to VRChat through these:
-en.SteamVR=SteamVR. Steam opens and asks where to put it
-en.VRto3D=VRto3D, the virtual headset (3 MB download)
-en.VMT=VMT, the virtual hands and trackers (5 MB download)
-en.JaTem=already installed
-en.NaoPrecisa=not needed for the way you play
-en.Pasta=Where should the downloads go?
-en.PastaSub=The installers for the programs you ticked are saved here. You can delete them later.
-en.PastaTxt=Each one also asks where to install itself when it opens.
+en.Jeito=So, how do you play?
+en.JeitoSub=The app opens ready for it. You can switch anytime.
+en.Jeito0=On my monitor, no headset
+en.Jeito1=Phone in a VR Box
+en.Jeito2=Headset plugged into the PC
+en.Jeito3=Just a Quest, no PC game
+en.Jeito4=Not playing: VTubing, Blender and so on
+en.Extras=Bring these along?
+en.ExtrasSub=They connect your body to the game. All free.
+en.ExtrasTxt=
+en.SteamVR=SteamVR, through Steam
+en.VRto3D=VRto3D, a headset made of software (3 MB)
+en.VMT=VMT, your virtual hands and feet (5 MB)
+en.JaTem=got it already
+en.NaoPrecisa=you won't need it
+en.Pasta=Where do the downloads go?
+en.PastaSub=You can delete them once everything runs.
+en.PastaTxt=
 en.Baixando=Downloading
-en.BaixandoSub=Straight from each project's official page.
-en.Falhou=I couldn't download %1. VBT-Motion will still be installed, and the list on the right side of the app has a button to get it later.%n%nDetails: %2
-en.Festa=All installed. They're just finishing the dance.
+en.BaixandoSub=Straight from whoever made them.
+en.Falhou=%1 didn't download. No drama: VBT-Motion installs anyway and has a button to get it later.%n%n%2
+en.Festa=All installed. They just want to finish the dance.
 en.FestaPula=In a hurry? Click them.
-en.Resumo=Extra programs:
+en.Resumo=Coming along:
 en.AbreVRto3D=Install VRto3D now
 en.AbreVMT=Install VMT now
-en.AbreSteamVR=Install SteamVR now, through Steam
-en.AbreSteam=Get Steam first. It's needed for SteamVR
-en.Depois=SteamVR has to be there first. When it finishes, open VBT-Motion: the list on the right opens what you downloaded.
-en.FimFalha=One download didn't work. The app has a button to try again.
-en.ApagaDados=Do you also want to delete your settings, calibration and your own sounds?%n%nIf you plan to install again, keep them.
+en.AbreSteamVR=Install SteamVR now
+en.AbreSteam=Get Steam first, SteamVR lives there
+en.Depois=SteamVR goes first. Once it's in, open VBT-Motion and it picks up the rest from there.
+en.FimFalha=One download got away. There's a button in the app to try again.
+en.ApagaDados=Throw away your settings, calibration and sounds too?%n%nKeep them if you might come back.
 pt.MusicaLiga=Ligar a música
 pt.MusicaDesliga=Desligar a música
-pt.Jeito=Como você quer jogar?
-pt.JeitoSub=Isto só define o que a próxima tela sugere. Dá para mudar depois, no programa.
-pt.Jeito0=Sem headset, pelo monitor
-pt.Jeito1=Com o celular num VR Box
-pt.Jeito2=Com um headset ligado ao PC
-pt.Jeito3=Com um Quest sozinho
-pt.Extras=Quer ajuda com os outros programas?
-pt.ExtrasSub=São grátis e feitos por outras pessoas. Desmarque o que preferir instalar por conta própria.
-pt.ExtrasTxt=O VBT-Motion conversa com o VRChat por meio deles:
-pt.SteamVR=SteamVR. A Steam abre e pergunta onde colocar
-pt.VRto3D=VRto3D, o headset virtual (baixa 3 MB)
-pt.VMT=VMT, as mãos e os trackers virtuais (baixa 5 MB)
-pt.JaTem=já instalado
-pt.NaoPrecisa=não precisa para o seu jeito de jogar
-pt.Pasta=Onde guardar o que for baixado?
-pt.PastaSub=Os instaladores dos programas que você marcou ficam aqui. Pode apagar depois.
-pt.PastaTxt=Cada um também pergunta onde se instalar quando abrir.
+pt.Jeito=E aí, como você joga?
+pt.JeitoSub=O programa já abre do seu jeito. Dá pra trocar quando quiser.
+pt.Jeito0=No monitor, sem headset
+pt.Jeito1=Celular no VR Box
+pt.Jeito2=Headset ligado no PC
+pt.Jeito3=Só o Quest, sem jogo no PC
+pt.Jeito4=Não é pra jogar: VTuber, Blender e afins
+pt.Extras=Levo estes junto?
+pt.ExtrasSub=São eles que ligam o seu corpo ao jogo. Tudo grátis.
+pt.ExtrasTxt=
+pt.SteamVR=SteamVR, pela Steam
+pt.VRto3D=VRto3D, um headset de mentira (3 MB)
+pt.VMT=VMT, suas mãos e pés virtuais (5 MB)
+pt.JaTem=você já tem
+pt.NaoPrecisa=nem precisa
+pt.Pasta=Onde guardo os downloads?
+pt.PastaSub=Quando tudo estiver rodando, pode apagar.
+pt.PastaTxt=
 pt.Baixando=Baixando
-pt.BaixandoSub=Direto da página oficial de cada projeto.
-pt.Falhou=Não consegui baixar o %1. O VBT-Motion vai ser instalado mesmo assim, e a lista à direita do programa tem um botão para pegar depois.%n%nDetalhes: %2
-pt.Festa=Tudo instalado. Eles só estão terminando a dança.
+pt.BaixandoSub=Direto de quem fez.
+pt.Falhou=O %1 não baixou. Sem drama: o VBT-Motion instala mesmo assim e tem um botão pra pegar depois.%n%n%2
+pt.Festa=Já instalou. Eles só querem terminar a dança.
 pt.FestaPula=Com pressa? Clique neles.
-pt.Resumo=Outros programas:
+pt.Resumo=Vão junto:
 pt.AbreVRto3D=Instalar o VRto3D agora
 pt.AbreVMT=Instalar o VMT agora
-pt.AbreSteamVR=Instalar o SteamVR agora, pela Steam
-pt.AbreSteam=Baixar a Steam primeiro. O SteamVR precisa dela
-pt.Depois=O SteamVR precisa vir primeiro. Quando ele terminar, abra o VBT-Motion: a lista à direita abre o que você baixou.
-pt.FimFalha=Um dos downloads não deu certo. O programa tem um botão para tentar de novo.
-pt.ApagaDados=Quer apagar também suas configurações, calibração e sons próprios?%n%nSe pretende instalar de novo, guarde.
+pt.AbreSteamVR=Instalar o SteamVR agora
+pt.AbreSteam=Baixar a Steam primeiro, o SteamVR mora lá
+pt.Depois=O SteamVR vai primeiro. Quando ele terminar, abra o VBT-Motion, que de lá ele puxa o resto.
+pt.FimFalha=Um download escapou. No programa tem um botão pra tentar de novo.
+pt.ApagaDados=Jogo fora também suas configurações, calibração e sons?%n%nSe acha que volta, guarde.
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"; Check: JaInstalado
@@ -125,6 +159,7 @@ Source: "{tmp}\VMT-Setup.exe"; DestDir: "{code:PastaBaixados}"; Flags: external 
 
 [Registry]
 Root: HKCU; Subkey: "Software\VBT-Motion"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\VBT-Motion"; ValueType: dword; ValueName: "Jeito"; ValueData: "{code:QualJeito}"; Check: not WizardSilent
 Root: HKCU; Subkey: "Software\VBT-Motion"; ValueType: string; ValueName: "Baixados"; ValueData: "{code:PastaBaixados}"; Check: AlgumBaixado
 
 [Icons]
@@ -245,6 +280,12 @@ end;
 function JaInstalado: Boolean;
 begin
   Result := FileExists(ExpandConstant('{app}\VBT-Motion.exe'));
+end;
+
+{ O programa lê isto na primeira vez que abre. }
+function QualJeito(Param: String): String;
+begin
+  Result := IntToStr(Jeito.SelectedValueIndex);
 end;
 
 function PastaBaixados(Param: String): String;
@@ -413,7 +454,7 @@ var
 begin
   Sugerido := -1;
   Jeito := CreateInputOptionPage(wpWelcome, CustomMessage('Jeito'), CustomMessage('JeitoSub'), '', True, False);
-  for I := 0 to 3 do
+  for I := 0 to 4 do
     Jeito.Add(CustomMessage('Jeito' + IntToStr(I)));
   Jeito.SelectedValueIndex := 0;
   Extras := CreateInputOptionPage(wpSelectDir, CustomMessage('Extras'), CustomMessage('ExtrasSub'), CustomMessage('ExtrasTxt'), False, False);
@@ -461,7 +502,7 @@ begin
   Musica.Parent := WizardForm;
   Musica.Left := WizardForm.ClientWidth - WizardForm.CancelButton.Left - WizardForm.CancelButton.Width;
   Musica.Top := WizardForm.CancelButton.Top;
-  Musica.Width := ScaleX(135);
+  Musica.Width := ScaleX(150);
   Musica.Height := WizardForm.CancelButton.Height;
   Musica.Anchors := [akLeft, akBottom];
   Musica.Caption := CustomMessage('MusicaLiga');
@@ -492,7 +533,7 @@ end;
 
 function ShouldSkipPage(Pagina: Integer): Boolean;
 begin
-  Result := (Pagina = Pasta.ID) and not Quer(1) and not Quer(2);
+  Result := ((Pagina = Pasta.ID) and not Quer(1) and not Quer(2)) or ((Pagina = Extras.ID) and (Jeito.SelectedValueIndex > 2));
 end;
 
 function UpdateReadyMemo(Espaco, Linha, Usuario, Destino, Tipo, Partes, Grupo, Tarefas: String): String;

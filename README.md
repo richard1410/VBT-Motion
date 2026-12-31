@@ -1,6 +1,6 @@
 # VBT-Motion
 
-**Full-body tracking for VRChat with the webcam or phone you already own. Free, open source, and yours to change.**
+**Full-body motion capture with the webcam or phone you already own. For VRChat and other SteamVR games, VTubing, Blender, or anything that reads VMC or BVH. Free, open source, and yours to change.**
 
 **[Download for Windows](https://github.com/richard1410/VBT-Motion/releases/latest)** | [Linux](#on-linux) | [Report a problem](https://github.com/richard1410/VBT-Motion/issues) | [Português](LEIA-ME.md)
 
@@ -34,6 +34,7 @@ So we're building the thing we wished existed, and giving it away:
 | A Quest, playing on the Quest itself | Hips and feet, sent over Wi-Fi. Hands and fingers come from the Quest |
 | A Quest, Index or Vive connected to a PC | Hips and feet inside SteamVR. Hands come from your controllers, or from the Quest's own hand tracking |
 | A VR Box style phone holder | Your phone becomes the headset |
+| A VTuber avatar or a Blender scene, and no VR at all | Body, fingers and basic face expressions sent live over VMC, without SteamVR |
 | SlimeVR trackers, owoTrack or an old phone | Legs that keep tracking when the camera can't see them |
 
 ## Is it ready?
@@ -42,7 +43,7 @@ Partly. We'd rather tell you now than have you find out after an evening of setu
 
 **Used for real:** webcam tracking in VRChat on Windows, in version 4.
 
-**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, joysticks, adaptive switches, the messages inside SteamVR, VRChat on Linux, and calibrating two cameras by walking. The automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
+**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, joysticks, adaptive switches, the messages inside SteamVR, VRChat on Linux, turning and walking with your body, calibrating two cameras by walking, and games other than VRChat. The automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
 
 If you own one, **you can help a lot** just by trying it and [telling us what happened](https://github.com/richard1410/VBT-Motion/issues). "It didn't work" is a useful answer too.
 
@@ -58,11 +59,12 @@ The app speaks **English and Brazilian Portuguese** and follows your computer's 
    | No headset, or VR Box | Yes | Yes | Yes |
    | Headset connected to the PC | Yes | No | Yes |
    | Quest on its own | No | No | No |
+   | No game: VTubing, Blender | No | No | No |
 
 3. Open VBT-Motion, click the picture from your camera and type your height. Is the picture sideways? Click *Rotate picture*.
-4. Under *Mocap > Settings*, choose where you see the game.
+4. If you change setups later, tell the app under *Mocap > Settings*.
 5. Get in front of the camera and **raise both hands above your head**, or just click *Calibrate pose*. Playing seated? Click *Play seated* first. Then hold still until you hear a sound. Going up means it worked. Going down means try again, and the screen tells you why.
-6. In VRChat, choose **Calibrate FBT**.
+6. Calibrate your body in the game. In VRChat that's **Calibrate FBT**.
 
 **Windows says it doesn't recognise the app?** That's because a signing certificate costs money we don't have. Click *More info*, then *Run anyway*. The installer is built in the open by [GitHub itself](https://github.com/richard1410/VBT-Motion/actions/workflows/instalador.yml), from the code you see here.
 
@@ -70,13 +72,13 @@ While you play, short messages show up inside SteamVR when you need them, like t
 
 Got stuck? That's normal, there are a lot of moving parts here, and it isn't your fault. The list on the right side of the app shows what's missing, and often has a button that fixes it. If that doesn't help, [ask us](https://github.com/richard1410/VBT-Motion/issues). No question is too basic.
 
-**Before you spend money on a webcam**, open the app and click *Try without a camera*. If the dummy moves your view, hands and fingers in VRChat, your PC side is ready.
+**Before you spend money on a webcam**, open the app and click *Try without a camera*. If the dummy moves your view, hands and fingers in the game, your PC side is ready.
 
 ### On Linux
 
 [Download the code](https://github.com/richard1410/VBT-Motion/archive/refs/heads/main.zip), install Python 3.12 or 3.13, then run `sh instalar.sh`.
 
-It supports a standalone Quest, or a headset connected to the PC. Playing without a headset and VR Box mode are Windows only, because they need VMT and we haven't found a Linux version of it.
+It supports a standalone Quest, a headset connected to the PC, or no game at all, sending to other programs. Playing without a headset and VR Box mode are Windows only, because they need VMT and we haven't found a Linux version of it.
 
 If the window doesn't open on Ubuntu or Debian: `sudo apt install libxcb-cursor0 libegl1 libgl1`.
 
@@ -96,17 +98,25 @@ If the light is bad or somebody bumps the camera, the app tells you.
 
 ## Your hands are the controller
 
-![The gestures screen: a list of hand poses and facial expressions, each with a menu to choose its action](docs/gestures.png)
+![The gestures screen: a picture of each hand pose and facial expression. The one you pick shows up large, with a menu for its action](docs/gestures.png)
 
 Pinch to click. Make a fist to grab. Beyond that, 14 hand poses and 6 facial expressions can each do whatever you choose: jump, mute, open the menu, pause.
 
 Prefer buttons? Plug in an Xbox controller and the gestures step aside.
 
+## Turn around without losing the screen
+
+On a monitor, turning your body used to mean turning away from the game. Now you **twist your torso and keep your eyes on the screen**, and the view keeps turning until you face forward again. If you really spin around, the game just follows you.
+
+![The turning screen: your tracked body in front of a monitor. The shoulders are turned past the mark on the floor, the head still faces the screen, and the game view is turning left](docs/turning.png)
+
+You choose how far to twist and how fast it goes, and you see your own body in front of the monitor while you try it. Can't twist? Turn with your head instead. You can also walk by marching in place or leaning, so you don't need a controller across the room.
+
 ## Made for the body you have
 
 There's no "right" way to stand in front of the camera. Tell the app how you move, and it adapts to you.
 
-![The accessibility screen: options for movement, adaptive switches and comfort](docs/accessibility.png)
+![The accessibility screen: a tracked body shows what each option does, next to settings for reach, shaky hands, adaptive switches and text size](docs/accessibility.png)
 
 - **You use one hand.** Every button moves to it. If you don't have the other arm, your avatar's rests naturally and calibration never asks you to raise it.
 - **You sit, or use a wheelchair.** The camera only needs to see your head and shoulders.
@@ -128,13 +138,13 @@ We won't have thought of everything. If something here doesn't fit you, [tell us
 
 Scan a QR code and the phone becomes a motion sensor strapped to your leg, or the screen inside a VR Box. There's no app to install on it.
 
-![The devices screen: a tracker on the left foot, an old phone not in use, and owoTrack driving the avatar's tail](docs/devices.png)
+![The devices screen: a drawing of the body shows where each sensor is, with a tracker on the left foot, an old phone on the right shin and owoTrack driving the avatar's tail](docs/devices.png)
 
 Each sensor can go on any of 15 body parts. It can also drive something your body doesn't have, like your avatar's **tail, ears or wings**.
 
 ## Take your moves with you
 
-Dance, act, fall off a chair on purpose. *Mocap > Record motion* saves what your body and fingers did as a BVH file, which Blender and most animation programs can open. It can also send your movement live to VSeeFace, Warudo and Blender.
+Dance, act, fall off a chair on purpose. None of this needs a game. *Mocap > Record motion* saves what your body and fingers did as a BVH file, which Blender and most animation programs can open. It can also send your movement live over VMC to VSeeFace, Warudo and Blender. In *Settings*, choose *No game* and SteamVR stays out of the way.
 
 ## How it works
 
@@ -146,7 +156,7 @@ flowchart LR
     C --> D[SteamVR]
     C --> E[Quest over Wi-Fi]
     C --> F[VTuber apps<br>and Blender]
-    D --> G[VRChat]
+    D --> G[VRChat and<br>other games]
     E --> G
 ```
 

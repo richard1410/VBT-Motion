@@ -352,6 +352,132 @@ def t_meia_volta():
         if ant is not None:
             assert np.linalg.norm(cv2.Rodrigues(R @ ant.T)[0]) < .1
         ant = R
+    assert np.linalg.norm(cv2.Rodrigues(R)[0]) < .1  # deu a volta inteira: a visão termina de frente, com o corpo
+
+
+def t_conforto():
+    """Virar com o tronco de olho na tela, girar de verdade, girar com a cabeça, marchar e inclinar."""
+    from conforto import Conforto
+    P = n.boneco(parado=True)
+    tronco = np.r_[11:17, 23:n.N]
+
+    def joga(corpo_g=0., cabeca_g=0., seg=2., mexe=None, **cfg):
+        c = novo_corpo(giro_cabeca=1., **cfg)
+        x = Conforto(c.cfg)
+        for k in range(int(seg * 30) + 1):
+            Q = P.copy()
+            meio = Q[[11, 12]].mean(0)
+            Q[tronco] = (P[tronco] - meio) @ n.rot("y", np.radians(corpo_g)).T + meio
+            Q[:11] = (P[:11] - meio) @ n.rot("y", np.radians(cabeca_g)).T + meio
+            if mexe:
+                mexe(Q, k / 30)
+            d = c(Q @ CA[0].T + CA[1], np.ones(n.N), k / 30)
+            antes = d["cabeca"][0].copy(), d["maos"][0]["pos"] - d["cabeca"][0], np.linalg.norm(d["trackers"]["pe_e"][0] - d["cabeca"][0])
+            x(d, c, k / 30)
+        virou = np.degrees(n.euler(x.R)[0])
+        assert np.allclose(d["cabeca"][0], antes[0], atol=.03) and np.allclose(d["maos"][0]["pos"] - d["cabeca"][0], x.R @ antes[1])  # vira no lugar, tudo junto
+        assert abs(np.linalg.norm(d["trackers"]["pe_e"][0] - d["cabeca"][0]) - antes[2]) < 1e-6
+        return virou, d["maos"][0]["eixo"]
+    assert 60 < joga(45)[0] < 160 and -160 < joga(-45)[0] < -60  # para o lado do ombro
+    assert abs(joga(15)[0]) < 1 and abs(joga(45, 45)[0]) < 1 and abs(joga(45, virar="nao")[0]) < 1
+    assert joga(0, 45, virar="cabeca")[0] > 60 and abs(joga(45, 0, virar="cabeca")[0]) < 1
+
+    def perna(Q, l, a):  # coxa sobe `a` radianos para a frente, canela na vertical
+        novo = Q[23 + l] + np.linalg.norm(Q[25 + l] - Q[23 + l]) * np.array([0, -np.cos(a), -np.sin(a)])
+        Q[[25 + l, 27 + l, 29 + l, 31 + l]] += novo - Q[25 + l]
+
+    def marcha(Q, t):
+        for l in (0, 1):
+            perna(Q, l, max(0, np.sin(2 * np.pi * 1.2 * t + l * np.pi)))
+
+    def uma(Q, t):
+        perna(Q, 0, 1.)
+
+    def inclina(Q, t):
+        Q[:23, 2] -= .25 * min(t, 1)
+        Q[33:, 2] -= .25 * min(t, 1)
+    assert joga(mexe=marcha, andar="marchar")[1][1] >= .7 and joga(mexe=marcha)[1] == (0., 0.)
+    assert joga(mexe=uma, andar="marchar")[1] == (0., 0.)
+    e = joga(mexe=inclina, andar="inclinar")[1]
+    assert e[1] > .5 and abs(e[0]) < .2, e
+
+
+def t_mascote():
+    """Deitado na tela larga, de pé na tela alta, sem encostar no texto nem na imagem; sem canto, não aparece."""
+    from PySide6.QtCore import QRectF as R
+
+    from mascote import canto
+    larga, alta = R(0, 0, 1920, 1000), R(0, 0, 1080, 1860)
+    for tela, texto, img, deitado in ((larga, R(700, 860, 520, 140), R(200, 0, 1520, 860), True), (alta, R(300, 1700, 480, 160), R(0, 550, 1080, 607), False),
+                                      (alta, R(10, 1700, 1060, 160), R(0, 550, 1080, 607), False)):
+        r, d = canto(tela, texto, [img])
+        assert d == deitado and tela.contains(r) and not r.intersects(texto) and not r.intersects(img)
+    assert canto(larga, R(10, 860, 1900, 140), [R(0, 0, 1920, 860)]) is None
+
+
+def t_figuras():
+    """Toda figura que as telas pedem existe, todo exemplo se desenha, e a cena de carregar aparece uma vez só e dá para pular."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QPushButton, QVBoxLayout
+
+    import cena
+    import dialogos
+    import janela
+    import visual
+    _app = QApplication.instance() or QApplication([])
+    nomes = [*gestos.NOMES, *(f"onde_{o[3]}" for o in janela.ONDE), *(g[0] for g in janela.GESTOS + janela.GESTOS_COMPLETOS), *(f"veste_{i}" for i in range(1, 5))]
+    assert not [x for x in nomes if janela.figura(x, 40).isNull()]
+    guarda = mocap.CFG, mocap.Procura, mocap.verifica
+    mocap.CFG, mocap.verifica = Path(tempfile.mkdtemp()) / "c.json", lambda *a: {}
+    mocap.Procura = type("Falsa", (), dict(achadas=[], fim=True, fecha=lambda s: None, situacao=lambda s: ("espera", "", ""), __init__=lambda s, *a: None))
+    try:
+        j = janela.Janela()
+        e = cena.Exemplo(j)
+        e.resize(400, 500)
+        for x in ("maos", "modo", "tremor", "alcance", "brusco", "parado", "tempo", "interruptor", "descanso", "luz", "letras"):
+            e.mostra(x)
+            e.grab()
+            assert e.diz, x
+        dialogos.Vestindo.visto = False
+        g = dialogos.Gestos(j)
+        g.vestindo.grab()
+        g.vestindo.keyPressEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_Space, Qt.NoModifier))
+        g2 = dialogos.Gestos(j)
+        assert g.vestindo is None and g2.vestindo is None
+        for x in (j, g, g2):
+            x.passo.stop()
+        q = QDialog()  # tela alta demais: cabe no monitor e o botão do rodapé continua à vista
+        v, pe, b = QVBoxLayout(q), QHBoxLayout(), QPushButton("x")
+        for _ in range(60):
+            v.addWidget(QPushButton("linha"))
+        pe.addWidget(b)
+        v.addLayout(pe)
+        visual.cabe(q)
+        q.show()
+        _app.processEvents()
+        assert q.height() <= q.screen().availableGeometry().height() - 40 and b.mapTo(q, b.rect().bottomRight()).y() < q.height()
+        q.close()
+        m = mocap.Motor.__new__(mocap.Motor)  # sem abrir câmera: só o que a tela de sensores lê
+        m.cel, m.sensores = None, sensores.Sensores(j.cfg, porta=0, porta_vmc=0)
+        m.sensores.celular("a", "Tracker", np.eye(3), mocap.relogio())
+        j.cfg["sensores"]["a"], guardada, j.sessao = "pe_e", j.sessao, m
+        d = dialogos.Dispositivos(j)
+        d.show()
+        for _ in range(3):
+            _app.processEvents()
+            j.sessao = m
+            d.atualiza()
+        assert d.linhas["a"].isVisible() and d.linhas["a"].parte.currentData() == "pe_e" and d.cena.usados["pe_e"][0] == "Tracker"
+        d.passo.stop()
+        d.hide()
+        m.sensores.fecha()
+        j.sessao = guardada
+        j.close()
+    finally:
+        mocap.CFG, mocap.Procura, mocap.verifica = guarda
 
 
 def t_modo_tronco():
@@ -393,7 +519,7 @@ def t_config():
     """Valor inválido volta sozinho ao padrão; arquivo ilegível é guardado e não impede de abrir."""
     assert not mocap.problemas(dict(mocap.PADRAO))
     for ruim in (dict(altura=175), dict(altura="1.75"), dict(cameras=[1, 1]), dict(cameras=[0, 1, 2]), dict(trackers=["cauda"]), dict(modelo="x"),
-                 dict(acoes={"paz": "voar"}), dict(sensores={"a": "custom:tem espaço"}), dict(quest_ip="8.8.8.8"), dict(quest_ip="casa"), dict(destino="x"),
+                 dict(acoes={"paz": "voar"}), dict(sensores={"a": "custom:tem espaço"}), dict(quest_ip="8.8.8.8"), dict(quest_ip="casa"), dict(destino="x"), dict(virar="pe"), dict(virar_de=5), dict(andar="voar"),
                  dict(ausentes=["braco_e", "braco_d"]), dict(alcance=0), dict(headset=1.5), dict(pai={"a": "pe_e"})):
         assert list(mocap.problemas({**mocap.PADRAO, **ruim})) == list(ruim)
     with tempfile.TemporaryDirectory() as d:
@@ -414,6 +540,12 @@ def t_config():
                 mocap.WINDOWS, mocap.CFG = win, Path(d) / "novo.json"
                 cfg = mocap.carrega_cfg()[0]
                 assert cfg["destino"] == destino and mocap.por_osc(cfg) != win
+            jeito, mocap.jeito_do_instalador = mocap.jeito_do_instalador, lambda: mocap.JEITOS[4]
+            assert mocap.carrega_cfg()[0]["destino"] == "vmc"  # o que a pessoa disse ao instalar vale só na primeira vez
+            mocap.grava(mocap.CFG, dict(destino="quest"))
+            assert mocap.carrega_cfg()[0]["destino"] == "quest"
+            mocap.jeito_do_instalador = jeito
+            assert all(not mocap.problemas({**mocap.PADRAO, **j}) for j in mocap.JEITOS)
             assert mocap.ip_vrchat({**cfg, "quest_ip": "192.168.0.9"}) == "127.0.0.1"
         finally:
             mocap.WINDOWS, mocap.CFG = guarda, velho
@@ -638,6 +770,9 @@ def t_entrada_windows():
         def CloseHandle(self, h):
             pass
 
+        def GetLastInputInfo(self, p):
+            p._obj[1] = est.get("hora", 0)
+
         def GetCursorPos(self, p):
             p._obj[0], p._obj[1] = est["mouse"]
     e.c, e.Estado, e.x = ctypes, Estado, Dll()
@@ -653,6 +788,12 @@ def t_entrada_windows():
     assert e.le()[1][1]["eixo"] == (1., 0.)
     est["pad"] = None
     assert e.le()[0] is None and not e.controle
+    for exe, vk, hora, rato, quer in (("VRChat.exe", {0x57}, 1, 0, [0, 1]), ("Discord.exe", set(), 1, 0, [1, 1]), ("Discord.exe", set(), 2, 9, [1, 1]), ("Discord.exe", set(), 3, 9, [0, 0])):
+        est.update(exe=exe, vk=vk, hora=hora, mouse=(rato, 0))  # andar no WASD; nada; mexeu o mouse; digitou
+        e.t_jan = e.t_esq = -9.
+        d = dict(maos=[{**n.NADA, "punho": 1., "abertura": np.ones(5)} for _ in (0, 1)])
+        e.aplica(d)
+        assert [m["punho"] for m in d["maos"]] == quer and not e.erro, (exe, hora, e.erro)
     e.k = None
     e.t_jan = -9.
     d = simples(np.zeros(3))
@@ -1120,7 +1261,9 @@ def t_vmc():
     s = sensores.Sensores({**CFG}, porta=0, porta_vmc=0)
     try:
         certo = saida.ossos_vmc(c)
-        for b in saida.pacotes_vmc(c, 1.):
+        pacotes = saida.pacotes_vmc(c, 1., dict(jawOpen=.5, eyeBlinkLeft=1.))
+        assert all(x in b"".join(pacotes) for x in (b"Blink_L", struct.pack(">f", .5))) and b"/VMC/Ext/Blend/Apply" in pacotes[-1]
+        for b in pacotes:
             assert len(b) < 4098
             s.vmc(b, 1.)
         for osso in ("Hips", "Head", "LeftUpperArm", "RightLowerArm", "LeftHand", "RightFoot"):
@@ -1434,8 +1577,8 @@ def t_idioma():
                 usados |= {a.value for a in x.args if isinstance(a, ast.Constant)}
             elif isinstance(x, ast.Constant) and isinstance(x.value, str):
                 soltos.add(x.value)
-    usados |= {x for t in (janela.CONTROLES, janela.GESTOS, janela.GESTOS_COMPLETOS) for linha in t for x in linha if re.search("[a-z]{2}", x)}
-    usados |= {x[0] for t in (janela.ONDE, gestos.ACOES.values(), sensores.PARTES.values()) for x in t} | {*gestos.NOMES.values(), *dialogos.PAIS.values(), *mocap.FALTA.values()}
+    usados |= {x for t in (janela.CONTROLES, [g[1:] for g in janela.GESTOS + janela.GESTOS_COMPLETOS], [c[:1] for c in dialogos.Vestindo.CENAS]) for linha in t for x in linha if re.search("[a-z]{2}", x)}
+    usados |= {x[0] for t in (janela.ONDE, gestos.ACOES.values(), sensores.PARTES.values()) for x in t} | {*gestos.NOMES.values(), *dialogos.PAIS.values(), *mocap.FALTA.values(), *mocap.VIRAR.values(), *mocap.ANDAR.values()}
     html, js = (mocap.AQUI / "celular.html").read_text("utf8").split("<main>")[1].split("<script>")
     cel = {x for x in re.findall(r">([^<>]+)<", html) if x.strip()} | set(re.findall(r'\bT\("(.+?)"\)', js))
     cel |= set(re.findall(r'\["(?:gatilho|punho|menu|pulo|virar)", "(.+?)"\]', js))
@@ -1480,7 +1623,7 @@ def t_telas_em_ingles():
     mocap.CFG.write_text(json.dumps(dict(idioma="en")))
     try:
         j = janela.Janela()
-        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras):
+        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar):
             j.abre(tela)
         j.configurar()
         j.controles()

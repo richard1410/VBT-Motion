@@ -18,6 +18,7 @@ import numpy as np
 import nucleo as n
 import saida as sai
 from celular import FOV, Celular
+from conforto import ANDAR, VIRAR, Conforto
 from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, NUMERO, Acoes
 from idioma import AQUI, DADOS, IDIOMAS, T, dec, escolhe
@@ -27,7 +28,7 @@ from sensores import PARTES, Sensores, nome_custom
 VERSAO = "5.1"
 CFG, CAL = DADOS / "config.json", DADOS / "calibracao.json"
 PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, quadrado_mm=38.0, modo="completo",
-              trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, inclinacao_mao=0.0, suavizacao_ms=40,
+              trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, virar="corpo", virar_de=25, virar_vel=90, andar="nao", andar_cm=12, inclinacao_mao=0.0, suavizacao_ms=40,
               contagem_s=6, gestos="simples", teclado=True, rosto=True, vrto3d_hmd_height=None,
               acoes=dict(hang_loose="radial"), segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
               interruptores={}, luz=False, avisos_vr=True, descanso_min=0, tamanho=100, giros={},
@@ -61,7 +62,7 @@ def grava(p, d):
 
 
 GESTOS = ("simples", "completos", "desligados")
-DESTINOS = ("steamvr", "headset_pc", "quest")  # sem headset; headset ligado ao PC; VRChat rodando no Quest
+DESTINOS = ("steamvr", "headset_pc", "quest", "vmc")  # sem headset; headset ligado ao PC; VRChat rodando no Quest; só outros programas
 WINDOWS = os.name == "nt"
 
 
@@ -87,7 +88,7 @@ def ip_vale(ip):
 def problemas(c):
     """{chave: o que está errado} da configuração."""
     num = lambda k, a, b: isinstance(c[k], (int, float)) and not isinstance(c[k], bool) and a <= c[k] <= b
-    faixas = dict(largura=(160, 7680), altura_img=(120, 4320), fps=(1, 240), altura=(.8, 2.5), quadrado_mm=(5, 300), giro_cabeca=(0, 2),
+    faixas = dict(largura=(160, 7680), altura_img=(120, 4320), fps=(1, 240), altura=(.8, 2.5), quadrado_mm=(5, 300), giro_cabeca=(0, 2), virar_de=(10, 60), virar_vel=(20, 240), andar_cm=(5, 30),
                   inclinacao_mao=(-180, 180), suavizacao_ms=(0, 200), contagem_s=(1, 60), segurar_s=(.1, 5), clique_parado_s=(0, 10), alcance=(.5, 4), tremor=(0, 100), brusco=(0, 10), descanso_min=(0, 240))
     erros = {k: f"precisa ser um número entre {a} e {b}" for k, (a, b) in faixas.items() if not num(k, a, b)}
     if not (isinstance(c["cameras"], list) and len(c["cameras"]) <= 2 and all(isinstance(x, (int, str)) for x in c["cameras"])
@@ -95,7 +96,7 @@ def problemas(c):
         erros["cameras"] = "precisa ter até 2 câmeras diferentes"
     if not isinstance(c["trackers"], list) or not all(isinstance(t, str) and t in n.GRUPOS for t in c["trackers"]):
         erros["trackers"] = f"só aceita {list(n.GRUPOS)}"
-    for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), gestos=GESTOS, idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
+    for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), gestos=GESTOS, virar=tuple(VIRAR), andar=tuple(ANDAR), idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
                      destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "avisos_vr"), (True, False))).items():
         if c[k] not in v:
             erros[k] = f"precisa ser um de {v}"
@@ -119,9 +120,25 @@ def problemas(c):
     return erros
 
 
+JEITOS = (dict(destino="steamvr"), dict(destino="steamvr", headset=True), dict(destino="headset_pc"), dict(destino="quest"), dict(destino="vmc"))
+
+
+def jeito_do_instalador():
+    """O que a pessoa respondeu ao instalar, para o programa já abrir do jeito dela."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\VBT-Motion") as k:
+            return JEITOS[winreg.QueryValueEx(k, "Jeito")[0]]
+    except (ImportError, OSError, IndexError, TypeError):  # Linux, ou veio pelo código
+        return {}
+
+
 def carrega_cfg():
     """(configuração utilizável, aviso): só o valor inválido volta ao padrão, o resto é mantido."""
+    nova = not CFG.exists()
     c, aviso = le(CFG, PADRAO)
+    if nova:
+        c.update(jeito_do_instalador())
     ruins = problemas(c)
     escolhe("" if "idioma" in ruins else c["idioma"])
     if ruins:
@@ -178,6 +195,8 @@ def ip_vrchat(cfg):
 def cria_saida(cfg, pede=lambda x: None):
     if por_osc(cfg):
         return sai.Transmissor(sai.SaidaQuest(ip_vrchat(cfg)), cfg, pede)
+    if cfg["destino"] == "vmc":
+        return sai.Transmissor(sai.SaidaNenhuma(), cfg, pede)
     if cfg["destino"] == "headset_pc":
         return sai.Transmissor(sai.SaidaHeadset(), cfg, pede)
     v = config_vrto3d()
@@ -390,7 +409,7 @@ def intrinsecos(cal, fonte, tam):
 
 def tampado(cfg):
     """Tem um headset na frente do rosto?"""
-    return cfg["headset"] or cfg["destino"] != "steamvr"
+    return n.tampada(cfg)
 
 
 class Vigia:
@@ -668,7 +687,10 @@ class Calibrador:
         alt = corpo.calibra(np.median(Ps, 0), medido)
         if medido and abs(alt / cfg["altura"] - 1) > .1:
             return True, T("Medi {medida} m de altura, mas você informou {altura} m. Confira o tamanho do quadrado do tabuleiro.", medida=dec(alt, 2), altura=dec(cfg["altura"], 2))
-        return True, T("Pose calibrada. Agora, no VRChat, use Calibrate FBT.") if cfg["modo"] == "completo" else T("Pose calibrada. Pode jogar.")
+        if cfg["destino"] == "vmc":
+            return True, T("Pose calibrada. No outro programa, ligue a recepção VMC na porta 39540.")
+        fim = T("Pose calibrada. Agora calibre o corpo no jogo. No VRChat é Calibrate FBT.") if cfg["modo"] == "completo" else T("Pose calibrada. Pode jogar.")
+        return True, fim + (" " + T("Para virar, gire o tronco e continue olhando a tela.") if cfg["virar"] == "corpo" and not tampado(cfg) else "")
 
 
 class Motor:
@@ -680,6 +702,7 @@ class Motor:
         self.entrada, self.rosto, self.neutros, self.t_rosto = None, None, [], 0.
         self.rs, self.corpo, self.d, self.erro, self.calib, self.sincr = [], n.Corpo(cfg), None, None, None, None
         self.sensores = self.cel = self.saida = None
+        self.conforto = Conforto(cfg)
         self.acoes, self.osc, self.gesto_ant, self.t_corpo = Acoes(cfg, self.pede, lambda: som("gesto")), None, {}, 0.
         self.grava, self.descanso = None, relogio()
         self.pausa, self.medida, self.conf, self.vmt, self.ultimo, self.P, self.ext = False, 0., None, "SEM RESPOSTA", 0., None, None
@@ -740,9 +763,10 @@ class Motor:
         yaw = self.corpo.giros.get("peito", 0.)
         if self.corpo.cabeca_fora:
             self.cel.recentra(yaw)
-        elif self.cfg["destino"] == "steamvr":
+        elif not tampado(self.cfg):
             self.corpo.recentra()
         saida.recentra(yaw)
+        self.conforto.zera(self.corpo)
 
     def _corpo(self, saida, P, conf, t, agora):
         """Uma leitura nova: corpo, gestos e tudo o que sai a partir deles."""
@@ -754,6 +778,7 @@ class Motor:
         self.t_corpo = t
         if self.pausa:
             return
+        self.conforto(d, corpo, t)
         self.d = d
         saida.novo(t, d)
         g = self.grava
@@ -761,8 +786,8 @@ class Motor:
             g(corpo, t)
         if self.sensores:
             self.sensores.custom(corpo, agora, self._parametro)
-        if self.cfg["vmc"]:
-            for b in sai.pacotes_vmc(corpo, t):
+        if self.cfg["vmc"] or self.cfg["destino"] == "vmc":
+            for b in sai.pacotes_vmc(corpo, t, self.rosto.v if self.rosto else {}):
                 self.osc.sendto(b, ("127.0.0.1", sai.VMC_SAIDA))
         for lado, p in zip("ED", self.acoes.poses):
             v, (ant, quando) = NUMERO.get(p, 0), self.gesto_ant.get(lado, (None, 0.))
@@ -928,6 +953,8 @@ class Motor:
                 return "pausa", T("Pausado"), T("O boneco parou de se mexer no SteamVR.")
             if self.grava:
                 return "teste", *self._gravando()
+            if self.cfg["destino"] == "vmc":
+                return "teste", T("Teste sem câmera"), T("Veja no outro programa se o avatar acena e mexe os dedos.")
             return "teste", T("Teste sem câmera"), (T("Veja no SteamVR se a visão, as mãos e os dedos se mexem.") if self.vmt == "OK"
                                                  else T("O SteamVR ainda não respondeu. Veja o que falta ao lado."))
         if not self.rs or not self.rs[0].tam or not any(r.cam.conectada for r in self.rs):

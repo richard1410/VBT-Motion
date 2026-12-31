@@ -26,6 +26,7 @@ No Linux: `sh instalar.sh` e depois `.venv/bin/python app/teste.py`.
 | `nucleo.py` | Contas: profundidade, corpo, dedos, filtro, calibração pela pessoa |
 | `mocap.py` | Câmeras, IA, calibração, motor, configuração |
 | `sensores.py` | SlimeVR, owoTrack e VMC de entrada, união com a câmera, partes do avatar |
+| `conforto.py` | Virar e andar com o corpo, sem perder o monitor de vista |
 | `gestos.py` | Poses, ações, clique parado, rosto como botão |
 | `celular.py`, `celular.html` | Página do celular: sensor, headset e joystick |
 | `saida.py` | SteamVR, Quest, OSC e VMC |
@@ -34,7 +35,9 @@ No Linux: `sh instalar.sh` e depois `.venv/bin/python app/teste.py`.
 | `painel_vr.py` | Avisos dentro do SteamVR |
 | `idioma.py`, `idiomas/` | Traduções |
 | `instalador/` | Instalador do Windows, montado pelo GitHub |
-| `janela.py`, `dialogos.py`, `visual.py` | Telas |
+| `janela.py`, `dialogos.py`, `visual.py`, `mascote.py` | Telas |
+| `cena.py` | Os desenhos em 3D que mostram o que cada ajuste faz |
+| `poses/`, `icones/`, `letra/` | Figuras, ícones e letra das telas |
 
 ## Regras
 

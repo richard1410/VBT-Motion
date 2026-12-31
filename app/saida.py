@@ -121,7 +121,7 @@ def pai_de(nome):
                                      ("Left" if nome.startswith("Left") else "Right") + "Hand" if nome != "Hips" else None)
 
 
-def pacotes_vmc(corpo, t):
+def pacotes_vmc(corpo, t, rosto={}):
     r = ossos_vmc(corpo)
     msgs = [osc("/VMC/Ext/OK", 1), osc("/VMC/Ext/T", float(t)), osc_txt("/VMC/Ext/Root/Pos", "root", 0., 0., 0., 0., 0., 0., 1.)]
     for nome, (p, R) in r.items():
@@ -129,6 +129,11 @@ def pacotes_vmc(corpo, t):
         P0, R0 = r[pai] if pai else (np.zeros(3), np.eye(3))
         q = quat(R0.T @ R)
         msgs.append(osc_txt("/VMC/Ext/Bone/Pos", nome, *map(float, F @ (R0.T @ (p - P0))), float(q[0]), float(q[1]), float(-q[2]), float(-q[3])))
+    if rosto:  # as expressões que todo avatar VRM tem
+        v = lambda *ks: float(np.mean([rosto.get(k, 0.) for k in ks]))
+        for nome, x in dict(A=v("jawOpen"), Blink_L=v("eyeBlinkLeft"), Blink_R=v("eyeBlinkRight"), Joy=v("mouthSmileLeft", "mouthSmileRight")).items():
+            msgs.append(osc_txt("/VMC/Ext/Blend/Val", nome, x))
+        msgs.append(osc("/VMC/Ext/Blend/Apply"))
     return [pacote(msgs[i:i + 14]) for i in range(0, len(msgs), 14)]
 
 
@@ -289,6 +294,16 @@ class SaidaQuest:
 
     def vmt(self):
         return "OK" if self.ok else "SEM RESPOSTA"
+
+
+class SaidaNenhuma:
+    """Só outros programas: o Motor já manda o VMC, e não há jogo para receber mais nada."""
+
+    def envia(self, d):
+        pass
+
+    def vmt(self):
+        return "OK"
 
 
 class Transmissor:

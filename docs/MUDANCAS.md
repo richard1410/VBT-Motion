@@ -4,13 +4,19 @@
 - **Acessibilidade:** interruptores adaptados, movimento brusco, alcance maior em um braço só, tela que pisca junto com o som, letras maiores e lembrete de descanso.
 - **Câmera de lado:** botão *Girar a imagem*. Celular em pé pega o corpo inteiro de mais perto.
 - **Avisos** quando a câmera sai do lugar, quando está escuro e quando há luz forte atrás de você.
+- **Virar sem perder a tela:** gire o tronco, continue olhando o monitor, e a visão vira. A tela de ajuste mostra o seu corpo na frente do monitor, na hora.
+- **Andar com o corpo:** marchando no lugar ou inclinando. Vem desligado.
+- **Sem jogo:** corpo, dedos e rosto direto para VSeeFace, Warudo e Blender, sem SteamVR, também no Linux.
+- Digitar em outra janela não clica mais no jogo.
+- Dar uma volta completa não deixa mais a visão de costas para o corpo.
 - **Gravar movimento** em BVH, para o Blender e outros programas.
 - **Instalador para Windows:** um `.exe`, sem Python e sem terminal. Você escolhe a pasta e o que baixar junto.
 - Vermelho agora só aparece no que parou de funcionar. O que falta fazer não tem mais cara de erro.
+- **Telas refeitas:** cada pose tem figura, e cada ajuste de acessibilidade mostra num desenho o que ele faz. A letra é a Atkinson Hyperlegible, feita para quem enxerga pouco.
 - **Avisos dentro do SteamVR:** aparecem por cima do jogo por alguns segundos e somem.
 - Guardar as configurações em arquivo e abrir em outro computador.
 
-Interruptores, câmera girada, avisos de luz e avisos no SteamVR ainda não foram testados em aparelho.
+Virar e andar com o corpo, interruptores, câmera girada, avisos de luz e avisos no SteamVR ainda não foram testados em aparelho.
 
 # Versão 5
 

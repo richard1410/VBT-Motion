@@ -31,6 +31,7 @@ jobs:
           pyinstaller --noconfirm --windowed --name VBT-Motion --icon app/mocap.ico --paths app
           --collect-all mediapipe --collect-binaries openvr
           --add-data "app/modelos;modelos" --add-data "app/sons;sons" --add-data "app/idiomas;idiomas"
+          --add-data "app/letra;letra" --add-data "app/icones;icones" --add-data "app/poses;poses"
           --add-data "app/celular.html;." --add-data "app/mocap.ico;." --add-data "app/gato.png;." app/abrir.py
       - name: Monta o instalador
         run: |

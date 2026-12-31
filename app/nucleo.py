@@ -450,13 +450,18 @@ CORTE = np.full((N, 1), 1.5)  # Hz do filtro parado: mãos respondem mais, tronc
 CORTE[ROSTO], CORTE[list(OMBRO + QUADRIL)], CORTE[list(JOELHO + TORNOZELO + CALCANHAR + PONTA)] = 1., 1., 1.2
 
 
+def tampada(cfg):
+    """Há um headset na frente dos olhos?"""
+    return cfg["headset"] or cfg["destino"] in ("headset_pc", "quest")
+
+
 class Corpo:
     def __init__(self, cfg):
         self.cfg, self.pronto, self.tronco = cfg, False, cfg["modo"] != "completo"
         self.ancora = list(OMBRO if self.tronco else QUADRIL)
         self.nomes = [x for g in cfg["trackers"] for x in GRUPOS[g]] if cfg["modo"] == "completo" else []
         self.sensores, self.giros, self.Bmao = None, {}, [None, None]
-        self.tampada, self.cabeca_fora = cfg["headset"] or cfg["destino"] != "steamvr", None  # headset cobre os olhos; cabeca_fora() dá a rotação dele
+        self.tampada, self.cabeca_fora = tampada(cfg), None  # headset cobre os olhos; cabeca_fora() dá a rotação dele
         self.firmeza = 1 - .8 * cfg["tremor"] / 100  # 1 = filtro normal
         self.gestos = [Gestos(2 + round(cfg["tremor"] / 25)) for _ in (0, 1)]
         self.reinicia_filtro()
@@ -564,7 +569,8 @@ class Corpo:
         self.Rcab = Rcab
         yaw, pitch, roll = euler(Rcab)
         self.yaw += (yaw - self.yaw + np.pi) % (2 * np.pi) - np.pi  # contínuo: dar meia-volta não faz a visão saltar
-        giro = rot("y", (self.yaw - self.yaw0) * self.cfg["giro_cabeca"]) @ rot("x", pitch) @ rot("z", roll)
+        y = self.yaw - self.yaw0  # o ajuste do giro some numa volta completa: senão a visão terminaria de costas para o corpo
+        giro = rot("y", y + (self.cfg["giro_cabeca"] - 1) * np.sin(y)) @ rot("x", pitch) @ rot("z", roll)
         self.giros = dict(cabeca=self.yaw, peito=euler(base(W[OMBRO[1]] - W[OMBRO[0]], [0, 1., 0]))[0], quadril=euler(base(W[QUADRIL[1]] - W[QUADRIL[0]], [0, 1., 0]))[0])
         olhos = W[[OLHO_E, OLHO_D]].mean(0)
         if self.tampada:  # os olhos que a IA inventa atrás do headset pulam: parte das orelhas

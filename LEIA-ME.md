@@ -1,8 +1,8 @@
 # VBT-Motion
 
-Corpo, mãos, dedos e rosto no VRChat com o que você já tem: uma webcam ou um celular. Dá para somar uma segunda câmera, trackers SlimeVR, celulares velhos, VR Box ou um Quest. De graça, de código aberto (GPL-3.0), sem conta e sem mandar nenhuma imagem para fora do seu PC.
+Captura de movimento com o que você já tem: uma webcam ou um celular. Corpo, mãos, dedos e rosto no VRChat e em outros jogos do SteamVR, em avatar de VTuber, no Blender ou em qualquer programa que leia VMC ou BVH. Dá para somar uma segunda câmera, trackers SlimeVR, celulares velhos, VR Box ou um Quest. De graça, de código aberto (GPL-3.0), sem conta e sem mandar nenhuma imagem para fora do seu PC.
 
-> **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, joystick, interruptores adaptados, avisos dentro do SteamVR, Linux com VRChat e calibração sem tabuleiro. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
+> **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, joystick, interruptores adaptados, avisos dentro do SteamVR, Linux com VRChat, calibração sem tabuleiro, virar e andar com o corpo e jogos além do VRChat. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
 
 ## Escolha o seu caso
 
@@ -14,6 +14,7 @@ Corpo, mãos, dedos e rosto no VRChat com o que você já tem: uma webcam ou um 
 | VR Box e um celular | O celular vira headset | [VR Box](#vr-box) |
 | Trackers SlimeVR ou celular velho | Pernas certas mesmo fora da câmera | [Sensores](#sensores-slimevr-owotrack-e-celular-velho) |
 | Duas câmeras | Profundidade medida, não estimada | [Duas câmeras](#duas-câmeras) |
+| Avatar de VTuber ou Blender, sem jogo | Corpo, dedos e expressões básicas ao vivo, sem SteamVR | [VTuber e animação](#vtuber-e-animação) |
 
 **Se for comprar algo**, nesta ordem: nada (teste com o celular que você tem), um tripé, uma webcam 1080p para somar ao celular, trackers SlimeVR para as pernas. 720p serve de perto e 1080p basta. 4K não atrapalha, mas não melhora: a IA reduz a imagem antes de olhar. Prefira luz boa a resolução.
 
@@ -25,7 +26,7 @@ Uma imagem plana não contém distância. Com **uma câmera** ela é estimada e 
 
 1. Baixe o **[VBT-Motion-Setup.exe](https://github.com/richard1410/VBT-Motion/releases/latest)** e abra. Você escolhe a pasta, e ele não pede senha de administrador.
 2. Diga como quer jogar. Ele oferece baixar os outros programas de que você precisa, todos grátis:
-   - **SteamVR**, pela Steam. O **Quest sozinho** não precisa de nenhum destes.
+   - **SteamVR**, pela Steam. O **Quest sozinho** e quem não vai jogar não precisam de nenhum destes.
    - **[VRto3D](https://github.com/oneup03/VRto3D/releases)**, que faz o papel do headset. Só para quem não tem headset.
    - **[VMT](https://github.com/gpsnmeajp/VirtualMotionTracker/releases)**, que cria as mãos e os trackers. Depois de instalar, abra o VMT Manager, clique em *Install*, reinicie o SteamVR, libere no firewall e **feche o VMT Manager**.
 3. Abra e feche o SteamVR uma vez.
@@ -42,12 +43,12 @@ Quando o Windows perguntar sobre o firewall, libere em **redes privadas**. Celul
 
 1. Celular como câmera: abra o Iriun no celular e no PC. Em tripé, câmera traseira, sem espelhar, corpo inteiro na imagem, boa luz. Em quarto pequeno, deixe o celular em pé e use *Girar a imagem* na escolha da câmera: o corpo cabe de mais perto.
 2. Abra o **VBT-Motion**, clique na imagem da sua câmera e informe sua altura.
-3. Em *Configurações, Onde você vê o jogo*, escolha monitor, VR Box, headset ligado ao PC ou Quest sozinho.
+3. O programa já abre do jeito que você escolheu ao instalar. Para trocar: *Configurações, Onde você vai usar*.
 4. Veja a lista à direita. O que tiver `!` diz o que falta, e quando dá para resolver dali aparece um botão.
 5. Vá para o seu lugar e **levante as duas mãos acima da cabeça**, ou use *Calibrar pose*. Fique reto até ouvir o som: subindo é calibrado, descendo é que não deu, e a tela diz por quê.
-6. No VRChat, use *Calibrate FBT*.
+6. Calibre o corpo no jogo. No VRChat é *Calibrate FBT*.
 
-**Antes de comprar webcam para jogar sem headset:** use *Mocap, Testar sem câmera*. Se o boneco não mexer visão, mãos e dedos dentro do VRChat, a webcam não resolve.
+**Antes de comprar webcam para jogar sem headset:** use *Mocap, Testar sem câmera*. Se o boneco não mexer visão, mãos e dedos dentro do jogo, a webcam não resolve.
 
 Enquanto você joga, avisos curtos aparecem dentro do SteamVR quando importam, como a contagem da calibração ou a câmera sem imagem, e somem sozinhos. Desligue em *Configurações, Avisos*.
 
@@ -62,7 +63,7 @@ O PC só olha a câmera. O jogo roda no Quest e recebe o corpo pelo Wi-Fi.
 
 1. Quest e PC no mesmo Wi-Fi.
 2. No Quest, dentro do VRChat: menu redondo, *Options, OSC, Enabled*.
-3. No programa: *Configurações, Onde você vê o jogo, Quest sozinho*. Clique em **Procurar**. Se não achar, digite o endereço que aparece no Quest em *Configurações, Wi-Fi*, na rede conectada.
+3. No programa: *Configurações, Onde você vai usar, Quest sozinho*. Clique em **Procurar**. Se não achar, digite o endereço que aparece no Quest em *Configurações, Wi-Fi*, na rede conectada.
 4. Fique onde a câmera vê você inteiro e calibre a pose no programa.
 5. No VRChat, use *Calibrate FBT*.
 
@@ -73,7 +74,7 @@ O jogo roda no PC e aparece no headset por Steam Link, Air Link ou Virtual Deskt
 
 1. Instale o SteamVR e o VMT. O VRto3D não é preciso; se já instalou, desligue-o em *SteamVR, Settings, Startup, Manage Add-ons*.
 2. Abra o SteamVR pelo headset.
-3. No programa: *Configurações, Onde você vê o jogo, Headset ligado ao PC*.
+3. No programa: *Configurações, Onde você vai usar, Headset ligado ao PC*.
 4. Calibre a pose no programa e depois no VRChat.
 
 O programa lê a posição do headset no SteamVR e encaixa os trackers nela. Não é preciso alinhar nada à mão.
@@ -94,7 +95,7 @@ Mãos do Quest junto com o corpo do VBT-Motion ainda não foram testadas em apar
 
 O celular mostra o jogo e acompanha a sua cabeça. A webcam vê onde você está. **O celular dentro do VR Box não pode ser a câmera ao mesmo tempo**: use uma webcam ou outro celular.
 
-1. *Configurações, Onde você vê o jogo, Celular no VR Box*. Na linha *Visão*, clique em *Corrigir* e reinicie o SteamVR.
+1. *Configurações, Onde você vai usar, Celular no VR Box*. Na linha *Visão*, clique em *Corrigir* e reinicie o SteamVR.
 2. *Mocap, Dispositivos*: aponte a câmera do celular para o QR.
 3. O navegador avisa que a página não é segura, porque o certificado foi criado pelo seu PC. Toque em *Avançado* e em *Continuar*.
 4. Escolha **Dentro do VR Box**, ajuste o tamanho e a distância até as duas imagens virarem uma, e entre no jogo.
@@ -175,7 +176,20 @@ Um **controle de Xbox** é o jeito mais fácil: ligue e jogue, os gestos param s
 
 Controle de PlayStation precisa do DS4Windows aberto.
 
+Enquanto você digita em outra janela, os gestos esperam: dedos no teclado não clicam no jogo.
+
 **Só com as mãos:** pinça do indicador clica e mão fechada agarra. Em *Mocap, Gestos* há 14 poses e 6 expressões do rosto, cada uma com a ação que você escolher. De fábrica, *hang loose* abre o menu redondo: segure a pose e mexa a mão para apontar.
+
+## Virar e andar, sem headset
+
+No monitor, virar o corpo faria você perder a tela de vista. Por isso basta **girar o tronco e continuar olhando para o monitor**: a visão vai virando até você voltar a ficar de frente. Se você girar de verdade, com a cabeça junto, o jogo só acompanha.
+
+Em *Mocap, Virar e andar* você vê o seu corpo na frente do monitor, ao vivo, e escolhe:
+
+- **Quanto girar** até começar a virar, e a **velocidade**. Virou sem querer ao esticar o braço? Aumente o primeiro.
+- **Virar com a cabeça**, para quem não consegue girar o tronco, ou só com teclado e controle.
+- **Giro da visão:** quanto a visão acompanha a cabeça.
+- **Andar** marchando no lugar, em pé, ou inclinando o corpo, também sentado. Vem desligado.
 
 ## Acessibilidade
 
@@ -203,7 +217,9 @@ Olhar e piscar funcionam em avatares com olhos configurados. Boca e sobrancelhas
 
 ## VTuber e animação
 
-*Configurações, Mandar também para* envia o corpo e os dedos por VMC para `127.0.0.1`, porta `39540`. VSeeFace, Warudo e o Blender com um complemento de VMC recebem. Funciona junto com o VRChat.
+Não vai jogar? Em *Configurações, Onde você vai usar*, escolha *Sem jogo*. Vão corpo, dedos, boca, piscadas e sorriso, e o SteamVR não é preciso. Também funciona no Linux.
+
+Para usar junto com o jogo, *Configurações, Mandar também para* envia o corpo e os dedos por VMC para `127.0.0.1`, porta `39540`. VSeeFace, Warudo e o Blender com um complemento de VMC recebem.
 
 *Mocap, Gravar movimento* guarda o corpo e os dedos em um arquivo BVH, que o Blender e a maioria dos programas de animação abrem. Precisa da pose calibrada.
 

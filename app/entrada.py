@@ -55,6 +55,7 @@ class Entrada:
         self.pede, self.presas = pede, set()
         self.cfg, self.controle, self.no_jogo = cfg, False, False
         self.x = self.u = self.k = None
+        self.ponteiro, self.t_ent, self.t_tecla, self.t_esq = None, None, -9., -9.
         self.pad, self.t_pad, self.t_jan, self.origem, self.erro = 0, -9., -9., None, None
         if os.name != "nt":
             return
@@ -118,6 +119,18 @@ class Entrada:
             self.origem = None
         return pad, tec
 
+    def _digitando(self):
+        """Teclou algo há pouco? O Windows só diz quando foi a última entrada, nunca qual tecla; se o ponteiro andou, era o mouse."""
+        c, p = self.c, (self.c.c_long * 2)()
+        ult = (c.c_uint32 * 2)(8, 0)  # LASTINPUTINFO: tamanho e hora
+        self.u.GetLastInputInfo(c.byref(ult))
+        self.u.GetCursorPos(c.byref(p))
+        andou, self.ponteiro = (p[0], p[1]) != self.ponteiro, (p[0], p[1])
+        if ult[1] != self.t_ent:
+            self.t_ent = ult[1]
+            self.t_tecla = -9. if andou else time.perf_counter()
+        return time.perf_counter() - self.t_tecla < .7
+
     def interruptores(self, d, apertada):
         """Tecla de interruptor -> ação de gesto. A de botão vale enquanto segura; pausar, calibrar e recentrar, uma vez por aperto."""
         agora = {k for k in self.cfg["interruptores"] if apertada(INTERRUPTORES[k][1])}
@@ -133,13 +146,20 @@ class Entrada:
     def aplica(self, d):
         try:
             pad, tec = self.le()
+            jogando = bool(self.u) and (self.no_jogo or self._janela())
+            digita = bool(self.u) and not jogando and self._digitando()
         except Exception as e:  # controle é opcional: não pode derrubar o rastreamento
             self.x = self.u = None
             self.controle = self.no_jogo = False
             self.erro = f"{type(e).__name__}: {e}"
             return
+        if tec and tec[0] != do_teclado([])[0]:
+            self.t_esq = time.perf_counter()
+        for l, m in enumerate(d["maos"]):  # dedos no teclado parecem pinça e punho: digitar numa conversa ou andar no WASD não pode clicar
+            if digita or l == 0 and time.perf_counter() - self.t_esq < .5:
+                m.update({k: v for k, v in NADA.items() if k != "eixo"})
         junta(d, pad, tec)
-        if self.u and self.cfg["interruptores"] and (self.no_jogo or self._janela()):
+        if jogando and self.cfg["interruptores"]:
             self.interruptores(d, lambda vk: self.u.GetAsyncKeyState(vk) & 0x8000)
 
 
