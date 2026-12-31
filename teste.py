@@ -1632,6 +1632,19 @@ def t_interruptores():
     assert "interruptores" in mocap.problemas({**mocap.PADRAO, "interruptores": dict(f9="radial")})
 
 
+
+def t_proximo_passo():
+    """Quem calibrou, ou não tem câmera, lê o que fazer agora."""
+    for modo, diz in (("completo", "Calibrate FBT"), ("tronco", "Pode jogar")):
+        cfg, cal = {**CFG, "modo": modo}, mocap.Calibrador(0, modo)
+        cal.am, cal.ini = [(n.boneco(parado=True), 0.)] * 20, cal.ini - 2
+        ok, msg = cal.fim(n.Corpo(cfg), cfg)
+        assert ok and diz in msg, msg
+    p = mocap.Procura({**mocap.PADRAO}, total=0)
+    p.th.join()
+    assert p.situacao()[0] == "camera" and "webcam" in p.situacao()[2]
+
+
 def t_importa():
     arq = Path(tempfile.mkdtemp()) / "x.json"
     arq.write_text(json.dumps(dict(cameras=[3], altura=1.6, tremor="muito", lixo=1, brusco=.7)))

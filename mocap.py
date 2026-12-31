@@ -656,7 +656,7 @@ class Calibrador:
         alt = corpo.calibra(np.median(Ps, 0), medido)
         if medido and abs(alt / cfg["altura"] - 1) > .1:
             return True, T("Medi {medida} m de altura, mas você informou {altura} m. Confira o tamanho do quadrado do tabuleiro.", medida=dec(alt, 2), altura=dec(cfg["altura"], 2))
-        return True, T("Pose calibrada.")
+        return True, T("Pose calibrada. Agora, no VRChat, use Calibrate FBT.") if cfg["modo"] == "completo" else T("Pose calibrada. Pode jogar.")
 
 
 class Motor:
@@ -920,7 +920,7 @@ class Motor:
         if not self.rs or not self.rs[0].tam or not any(r.cam.conectada for r in self.rs):
             caiu = self.rs and self.rs[0].tam
             if caiu or (self.rs and self.rs[0].cam.falhas):
-                return "camera", T("Câmera sem imagem"), T("Abra o Iriun no celular e no PC e confira o cabo. Reconecto sozinho.")
+                return "camera", T("Câmera sem imagem"), T("Confira o cabo da câmera. Com o Iriun, abra no celular e no PC. Reconecto sozinho.")
             return "espera", T("Abrindo a câmera"), T("Leva alguns segundos.")
         if self.calib:
             if self.calib.falta() > 0:
@@ -981,7 +981,7 @@ class Procura:
         if not self.fim:
             return "espera", T("Procurando câmeras"), T("Testando a entrada {i} de {total}.", i=self.atual + 1, total=self.total)
         if not self.achadas:
-            return "camera", T("Nenhuma câmera encontrada"), T("Abra o Iriun no celular e no PC e feche outros programas que usem a câmera.")
+            return "camera", T("Nenhuma câmera encontrada"), T("Ligue uma webcam, ou abra o Iriun no celular e no PC. Feche outros programas que usem a câmera.")
         return "escolher", T("Escolha a câmera"), T("Clique na imagem certa. Com duas, marque primeiro a que fica na sua frente.")
 
 

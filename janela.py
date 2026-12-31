@@ -924,7 +924,7 @@ class Janela(QMainWindow):
             self.linhas["pose"].poe(None, T("Parada"), None)
             return
         if not m or m.boneco:
-            self.linhas["camera"].poe(None, T("Escolha uma das imagens") if isinstance(self.sessao, mocap.Procura) else T("Fora de uso"), None)
+            self.linhas["camera"].poe(None, (T("Escolha uma das imagens") if self.sessao.achadas else T("Nenhuma encontrada") if self.sessao.fim else T("Procurando")) if isinstance(self.sessao, mocap.Procura) else T("Fora de uso"), None)
             self.linhas["pose"].poe(None, T("Não precisa neste teste") if m else T("Depois da câmera"), None)
             return
         fps = [r.fps for r in m.rs]
