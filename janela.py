@@ -1,0 +1,906 @@
+"""Janela do Mocap VRChat. Abrir: python janela.py"""
+import json
+import os
+import platform
+import socket
+import sys
+import threading
+import traceback
+import webbrowser
+
+import cv2
+import numpy as np
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
+                               QHBoxLayout, QLineEdit, QMainWindow, QMessageBox, QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
+
+import mocap
+import nucleo as n
+from dialogos import Acessibilidade, Dispositivos, DuasCameras, Gestos
+from saida import procura_quest
+from visual import APAGADO, BOTAO, DIR, ESQ, PALCO, RUIM, TEXTO, botao, fonte, pinta, rotulo, veste
+
+
+def imagem(q, larg, alt, espelho=False):
+    """Imagem do OpenCV já no tamanho, no lado e no formato da tela: o Qt só copia, em vez de converter a cada desenho."""
+    larg, alt = max(1, int(larg)), max(1, int(alt))
+    q = cv2.resize(q, (larg, alt), interpolation=cv2.INTER_AREA if larg < q.shape[1] / 1.5 else cv2.INTER_LINEAR)
+    q = cv2.cvtColor(cv2.flip(q, 1) if espelho else q, cv2.COLOR_BGR2BGRA)
+    i = QImage(q.data, larg, alt, larg * 4, QImage.Format_RGB32)
+    i.dono = q  # o QImage não copia: a memória precisa viver tanto quanto ele
+    return i
+
+
+def _ligacoes():
+    corpo = [((11, 12), TEXTO), ((23, 24), TEXTO)]
+    for l, cor in ((0, ESQ), (1, DIR)):
+        for a, b in ((11, 13), (13, 15), (11, 23), (23, 25), (25, 27), (27, 29), (27, 31), (29, 31)):
+            corpo.append(((a + l, b + l), cor))
+    maos = [((m + a, m + b), cor) for m, cor in zip(n.MAO, (ESQ, DIR))
+            for dedo in ((0, 1, 2, 3, 4), (0, 5, 6, 7, 8), (0, 9, 10, 11, 12), (0, 13, 14, 15, 16), (0, 17, 18, 19, 20)) for a, b in zip(dedo, dedo[1:])]
+    return [(*l, 2.4) for l in corpo] + [(*l, 1.6) for l in maos]
+
+
+LIGACOES = _ligacoes()
+
+
+class Palco(QWidget):
+    """A imagem das câmeras com o esqueleto por cima, espelhada como um espelho de verdade."""
+
+    def __init__(self):
+        super().__init__()
+        self.quadros, self.conta, self.espelho, self.titulo, self.detalhe, self.grave = [], None, True, "", "", False
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setMinimumSize(420, 260)
+
+    def mostra(self, quadros, conta=None, espelho=True):
+        self.quadros, self.conta, self.espelho = quadros, conta, espelho
+        self.update()
+
+    def diz(self, titulo, detalhe, grave):
+        self.titulo, self.detalhe, self.grave = titulo, detalhe, grave
+        self.setAccessibleName(f"{titulo}. {detalhe}")
+
+    def _legenda(self, p):
+        """O aviso fica escrito embaixo da imagem, como legenda de filme, e cresce com a janela para ler do outro lado da sala. -> altura usada"""
+        g = float(np.clip(self.height() * .05, 22, 60))
+        a, b = QRectF(24, 0, self.width() - 48, 9999), int(Qt.AlignHCenter | Qt.TextWordWrap)
+        fa, fb = fonte(g, QFont.DemiBold), fonte(g * .56)
+        p.setFont(fa)
+        ha = p.boundingRect(a, b, self.titulo).height()
+        p.setFont(fb)
+        hb = p.boundingRect(a, b, self.detalhe).height() if self.detalhe else 0
+        alto = ha + hb + g * .7
+        y = self.height() - alto + g * .3
+        if self.grave:
+            p.fillRect(QRectF(0, self.height() - alto, self.width(), alto), QColor(RUIM))
+        p.setPen(QColor(TEXTO))
+        p.setFont(fa)
+        p.drawText(QRectF(24, y, a.width(), ha), b, self.titulo)
+        p.setFont(fb)
+        p.drawText(QRectF(24, y + ha, a.width(), hb), b, self.detalhe)
+        return alto
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.fillRect(self.rect(), QColor(PALCO))
+        k, alto = len(self.quadros), self.height() - self._legenda(p)
+        for i, q in enumerate(self.quadros):
+            area = QRectF(i * self.width() / k, 0, self.width() / k, alto)
+            if q is None:
+                p.setPen(QColor(APAGADO))
+                p.setFont(fonte(14))
+                p.drawText(area, Qt.AlignCenter, f"Câmera {i + 1} sem imagem" if k > 1 else "")
+            else:
+                self._quadro(p, area, *q)
+        if self.conta:
+            f, c = fonte(alto * .55, QFont.Bold), QPainterPath()
+            c.addText(0, 0, f, str(self.conta))
+            c.translate(QPointF(self.width() / 2, alto / 2) - c.boundingRect().center())
+            p.strokePath(c, QPen(QColor(0, 0, 0, 170), 10, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.fillPath(c, QColor(TEXTO))
+
+    def _quadro(self, p, area, img, pts, extra):
+        prop = img.shape[1] / img.shape[0] if img is not None else 3.4 / 1.9
+        w = min(area.width(), area.height() * prop)
+        r = QRectF(0, 0, w, w / prop)
+        r.moveCenter(area.center())
+        if img is not None:
+            p.drawImage(round(r.x()), round(r.y()), imagem(img, r.width(), r.height(), self.espelho))
+        lugar = lambda u: QPointF(r.x() + (1 - u[0] if self.espelho else u[0]) * r.width(), r.y() + u[1] * r.height())
+        if isinstance(extra, list):  # calibração: cantos vistos agora e lugares já cobertos
+            p.setPen(QPen(QColor(APAGADO), 2))
+            for u in extra:
+                p.drawEllipse(lugar(u), 9, 9)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(ESQ))
+            for u in pts if pts is not None else []:
+                p.drawEllipse(lugar(u), 4, 4)
+            p.setBrush(Qt.NoBrush)
+        elif pts is not None:
+            esc = max(r.height() / 540, .6)
+            for (a, b), cor, esp in LIGACOES:
+                c = min(extra[a], extra[b])
+                if c > .2:
+                    cor = QColor(cor)
+                    cor.setAlphaF(1. if c > .5 else .4)  # apagado = a IA está adivinhando
+                    p.setPen(QPen(cor, esp * esc, Qt.SolidLine, Qt.RoundCap))
+                    p.drawLine(lugar(pts[a]), lugar(pts[b]))
+            p.setPen(QPen(QColor(PALCO), 1))  # marcadores, como os de um traje de captura
+            p.setBrush(QColor("#FFFFFF"))
+            for i in (0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32):
+                if extra[i] > .2:
+                    p.drawEllipse(lugar(pts[i]), 4 * esc, 4 * esc)
+            p.setBrush(Qt.NoBrush)
+
+
+def acao_da_mao(m, esquerda=False):
+    if m["punho"]:
+        return "Usando" if m["gatilho"] else "Agarrando"
+    x, y = m["eixo"]
+    if x or y:
+        return "Analógico"
+    return "Clique" if m["gatilho"] else "Menu" if m["menu"] else ("Mudo" if esquerda else "Pulo") if m["pulo"] else ""
+
+
+class Maos(QWidget):
+    """As duas mãos como o VRChat as recebe, vistas pelas costas, e o gesto reconhecido."""
+    DEDOS = ((-15, -6, -34, -21, 9), (-13, -26, -15, -58, 8), (-4.5, -28, -4.5, -64, 8), (4.5, -27, 5, -60, 8), (13, -23, 15, -48, 7))  # base x y, ponta x y, grossura
+
+    def __init__(self):
+        super().__init__()
+        self.d = None
+        self.setFixedHeight(128)
+        self.setAccessibleName("Dedos e gestos")
+
+    def mostra(self, d):
+        self.d = d
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        meia = self.width() / 2
+        for l, (nome, cor) in enumerate((("Esquerda", ESQ), ("Direita", DIR))):
+            m = self.d["maos"][l] if self.d else None
+            cor, x0, lado = QColor(cor if m else BOTAO), meia * (l + .5), 1 if l else -1
+            p.setPen(Qt.NoPen)
+            p.setBrush(cor)
+            p.drawRoundedRect(QRectF(x0 - 18, 54, 36, 34), 9, 9)
+            for k, (ax, ay, bx, by, g) in enumerate(self.DEDOS):
+                v = .3 + .7 * float(m["abertura"][k]) if m else .75
+                p.setPen(QPen(cor, g, Qt.SolidLine, Qt.RoundCap))
+                p.drawLine(QPointF(x0 + lado * ax, 84 + ay), QPointF(x0 + lado * (ax + (bx - ax) * v), 84 + ay + (by - ay) * v))
+            p.setPen(QColor(TEXTO if m else APAGADO))
+            p.setFont(fonte(13))
+            p.drawText(QRectF(x0 - meia / 2, 98, meia, 22), Qt.AlignHCenter, (m and acao_da_mao(m, not l)) or nome)
+
+
+class Linha(QWidget):
+    """Uma linha da lista: nome, estado e, quando dá para resolver dali, o botão. Problema pinta a linha inteira e ganha um !"""
+
+    def __init__(self, nome):
+        super().__init__()
+        self.nome, self.faz, self.estado, self.b = nome, None, rotulo(), botao("", lambda: self.faz and self.faz())
+        self.b.setFocusPolicy(Qt.TabFocus)
+        self.marca, titulo = rotulo(peso=QFont.Bold), rotulo(nome, peso=QFont.DemiBold)
+        self.marca.setFixedWidth(12)
+        titulo.setFixedWidth(94)
+        titulo.setWordWrap(False)
+        g = QGridLayout(self)
+        g.setContentsMargins(10, 5, 10, 5)
+        g.setHorizontalSpacing(4)
+        g.setVerticalSpacing(5)
+        g.addWidget(self.marca, 0, 0, Qt.AlignTop)
+        g.addWidget(titulo, 0, 1, Qt.AlignTop)
+        g.addWidget(self.estado, 0, 2, Qt.AlignTop)
+        g.addWidget(self.b, 1, 2, Qt.AlignLeft)
+        g.setColumnStretch(2, 1)
+        self.setAutoFillBackground(True)
+
+    def poe(self, ok, estado, acao=None):
+        if (ok, estado, acao and acao[0]) == getattr(self, "_ant", 0):
+            return
+        self._ant = (ok, estado, acao and acao[0])
+        pinta(self, **({"Window": RUIM} if ok is False else {}))
+        pinta(self.estado, WindowText=APAGADO if ok is None else TEXTO)
+        self.marca.setText("✓" if ok else "!" if ok is False else "")
+        self.estado.setText(estado)
+        self.setAccessibleName(f"{self.nome}: {estado}")
+        self.b.setVisible(bool(acao))
+        if acao:
+            self.b.setText(acao[0])
+            self.faz = acao[1]
+
+
+ONDE = (("No monitor, sem headset", "steamvr", False), ("Celular no VR Box", "steamvr", True),
+        ("Headset ligado ao PC: Quest, Index, Vive", "headset_pc", False), ("Quest sozinho, sem o jogo no PC", "quest", False))
+
+
+class Configuracoes(QDialog):
+    def __init__(self, dona):
+        super().__init__(dona)
+        self.setWindowTitle("Configurações")
+        c, self.dona = dona.cfg, dona
+        self.altura = QDoubleSpinBox(minimum=80, maximum=250, decimals=0, suffix=" cm", buttonSymbols=QDoubleSpinBox.NoButtons, value=c["altura"] * 100)
+        self.modo = QComboBox()
+        self.modo.addItems(["Em pé, corpo inteiro", "Sentado, só tronco e mãos"])
+        self.modo.setCurrentIndex(c["modo"] == "tronco")
+        self.onde = QComboBox()
+        for txt, *v in ONDE:
+            if mocap.WINDOWS or v[0] != "steamvr":
+                self.onde.addItem(txt, v)
+        self.onde.setCurrentIndex(max(0, next((i for i in range(self.onde.count()) if self.onde.itemData(i) == [c["destino"], c["headset"]]), 0)))
+        self.ip, linha_ip = QLineEdit(c["quest_ip"], placeholderText="192.168.0.12"), QHBoxLayout()
+        self.ip.setAccessibleName("Endereço do Quest")
+        self.acha, self.achou = botao("Procurar", self.procura), None
+        linha_ip.addWidget(self.ip, 1)
+        linha_ip.addWidget(self.acha)
+        self.modelo = QComboBox()
+        self.modelo.addItems(["Preciso", "Leve, para PC mais fraco"])
+        self.modelo.setCurrentIndex(c["modelo"] == "lite")
+        self.gestos = QComboBox()
+        self.gestos.addItems(["Simples: só clicar e agarrar", "Completos: também andar, menu e pular", "Desligados"])
+        self.gestos.setCurrentIndex(mocap.GESTOS.index(c["gestos"]))
+        self.teclado, self.rosto, junto = QCheckBox("Teclado e mouse"), QCheckBox("Rosto"), QHBoxLayout()
+        self.teclado.setChecked(c["teclado"])
+        self.teclado.setToolTip("Só valem com a janela do jogo na frente.")
+        self.rosto.setChecked(c["rosto"])
+        self.rosto.setToolTip("Olhos, boca e sobrancelhas. Precisa do OSC ligado no VRChat.")
+        junto.setSpacing(18)
+        junto.addWidget(self.teclado)
+        junto.addWidget(self.rosto)
+        self.vmc = QCheckBox("VSeeFace, Warudo e Blender (VMC)")
+        self.vmc.setChecked(c["vmc"])
+        self.vmc.setToolTip("Manda o corpo também para programas que recebem VMC, na porta 39540 deste PC.")
+        junto.addStretch()
+        self.quad = QDoubleSpinBox(minimum=5, maximum=300, decimals=1, suffix=" mm", buttonSymbols=QDoubleSpinBox.NoButtons, value=c["quadrado_mm"])
+        self.quad.setToolTip("Meça um quadrado do tabuleiro impresso com uma régua. Só importa com duas câmeras.")
+        self.extras = {k: QCheckBox(t) for k, t in dict(joelhos="Joelhos", cotovelos="Cotovelos", peito="Peito").items()}
+        for k, x in self.extras.items():
+            x.setChecked(k in c["trackers"])
+        extras = QHBoxLayout()
+        extras.setSpacing(18)
+        for x in self.extras.values():
+            extras.addWidget(x)
+        extras.addStretch()
+        f = QFormLayout()
+        f.setHorizontalSpacing(20)
+        f.setVerticalSpacing(12)
+        f.addRow("Sua altura", self.altura)
+        f.addRow("Como você joga", self.modo)
+        f.addRow("Onde você vê o jogo", self.onde)
+        f.addRow("Endereço do Quest", linha_ip)
+        f.addRow("Gestos da mão", self.gestos)
+        f.addRow("Usar também", junto)
+        f.addRow("Rastreamento", self.modelo)
+        f.addRow("Mandar também para", self.vmc)
+        f.addRow("Trackers extras", extras)
+        f.addRow("Quadrado do tabuleiro", self.quad)
+        self.sli, self.so_sem = {}, []
+        for k, nome, lim, esc, un, dica in (
+                ("suavizacao_ms", "Suavização", (0, 150), 1, " ms", "Mais alto fica mais liso e responde mais devagar."),
+                ("giro_cabeca", "Giro da visão", (20, 150), 100, "%", "Abaixo de 100% você vira menos a visão e não perde o monitor de vista."),
+                ("inclinacao_mao", "Inclinação da mão", (-90, 90), 1, "°", "Mude se o laser do VRChat apontar torto.")):
+            s, v = QSlider(Qt.Horizontal), rotulo()
+            s.setRange(*lim)
+            v.setFixedWidth(56)
+            s.setAccessibleName(nome)
+            s.setToolTip(dica)
+            s.valueChanged.connect(lambda x, k=k, esc=esc, v=v, un=un: (v.setText(f"{x}{un}"), self.dona.cfg.__setitem__(k, x / esc)))
+            s.setValue(int(round(c[k] * esc)))
+            v.setText(f"{s.value()}{un}")
+            h = QHBoxLayout()
+            h.setSpacing(12)
+            h.addWidget(s, 1)
+            h.addWidget(v)
+            f.addRow(nome, h)
+            self.sli[k] = s
+            if k != "suavizacao_ms":
+                self.so_sem.append(h)
+        self.antes = {k: c[k] for k in self.sli}
+        bs = QDialogButtonBox()
+        bs.addButton("Salvar", QDialogButtonBox.AcceptRole).setObjectName("principal")
+        bs.addButton("Cancelar", QDialogButtonBox.RejectRole)
+        bs.accepted.connect(self.aceita)
+
+        def arruma(*_):  # com um headset, mãos, visão e rosto são dele: essas linhas não fariam nada
+            destino, headset = self.onde.currentData()
+            f.setRowVisible(linha_ip, destino == "quest")
+            for x in (self.gestos, junto, *self.so_sem):
+                f.setRowVisible(x, destino == "steamvr" and not (headset and x is self.so_sem[0]))
+            self.rosto.setVisible(destino == "steamvr" and not headset)
+            self.adjustSize()
+        self.onde.currentIndexChanged.connect(arruma)
+        arruma()
+        bs.rejected.connect(self.reject)
+        v = QVBoxLayout(self)
+        v.addLayout(f)
+        v.addWidget(rotulo("O que tem barra de arrastar vale na hora: mexa e veja o avatar responder.", 13, "apagado"))
+        v.addWidget(bs)
+        self.setMinimumWidth(500)
+
+    def reject(self):
+        self.dona.cfg.update(self.antes)
+        super().reject()
+
+    def procura(self):
+        """O Quest se anuncia na rede quando o OSC do VRChat está ligado."""
+        self.acha.setEnabled(False)
+        self.acha.setText("Procurando")
+        res = []
+        th = threading.Thread(target=lambda: res.append(procura_quest()), daemon=True)
+        th.start()
+
+        def ve():
+            if th.is_alive():
+                return
+            passo.stop()
+            self.acha.setEnabled(True)
+            self.acha.setText("Procurar")
+            if res and res[0]:
+                self.ip.setText(res[0])
+            else:
+                self.dona.avisa("Não achei o Quest", "No Quest, com o VRChat aberto, ligue o OSC: menu redondo, Opções, OSC, Ativado. Os dois precisam estar no mesmo Wi-Fi.\n\n"
+                                "Se continuar sem achar, digite o endereço. Ele aparece no Quest em Configurações, Wi-Fi, na rede conectada.")
+        passo = QTimer(self, interval=100)
+        passo.timeout.connect(ve)
+        passo.start()
+
+    def aceita(self):
+        if self.onde.currentData()[0] == "quest" and not mocap.ip_vale(self.ip.text().strip()):
+            return self.dona.avisa("Falta o endereço do Quest", "Use o botão Procurar, ou digite um endereço da sua rede, como 192.168.0.12.")
+        self.accept()
+
+    def novos(self):
+        destino, headset = self.onde.currentData()
+        ip = self.ip.text().strip()
+        return dict(destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), altura=self.altura.value() / 100, modo=("completo", "tronco")[self.modo.currentIndex()], modelo=("full", "lite")[self.modelo.currentIndex()],
+                    gestos=mocap.GESTOS[self.gestos.currentIndex()], teclado=self.teclado.isChecked(), rosto=self.rosto.isChecked(),
+                    quadrado_mm=self.quad.value(), trackers=["quadril", "pes"] + [k for k, x in self.extras.items() if x.isChecked()])
+
+
+CONTROLES = (("Andar", "Analógico esquerdo", "W A S D"), ("Virar e mexer nos menus redondos", "Analógico direito", "Setas, Q e E, ou arrastar com o botão do meio"),
+             ("Clicar", "Gatilho", "Botão esquerdo"), ("Agarrar", "LB e RB", "Botão direito"), ("Abrir o menu", "B (mão direita) ou Y (esquerda)", "R"),
+             ("Pular", "A", "Espaço"), ("Mudo", "X", "V"), ("Mão esquerda", "Os botões da esquerda", "F clica, G agarra"))
+GESTOS = (("Pinça com o indicador", "Clicar"), ("Fechar a mão", "Agarrar"), ("Mão fechada: esticar e dobrar o indicador", "Usar o que está segurando"))
+GESTOS_COMPLETOS = (("Pinça com o médio e arrastar", "Andar (esquerda) ou virar (direita)"), ("Pinça com o anelar", "Menu"), ("Pinça com o mínimo, mão direita", "Pular"))
+LINKS = dict(site_vrto3d="https://github.com/oneup03/VRto3D/releases", site_vmt="https://github.com/gpsnmeajp/VirtualMotionTracker/releases")
+
+
+class Janela(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.cfg, aviso = mocap.carrega_cfg()
+        self.sessao, self.trocando, self.proxima, self.instal, self.fechando, self.erro_reg, self._sit = None, None, None, {}, False, "", None
+        self.quer_ver, self.volta = threading.Event(), 0
+        self.setWindowTitle("Mocap VRChat")
+        self.palco, self.maos = Palco(), Maos()
+        self.titulo, self.detalhe = rotulo(px=26, peso=QFont.DemiBold), rotulo(px=15)  # só na escolha de câmera; no resto o palco escreve a legenda
+        self.b1, self.b2 = botao("", lambda: self._f1(), "principal"), botao("", lambda: self._f2())
+        self._f1 = self._f2 = lambda: None
+        self.escolha = QWidget()  # miniaturas das câmeras, no lugar do palco
+        self.escolha.setAutoFillBackground(True)
+        pinta(self.escolha, Window=PALCO)
+        self.grade, linha, ve = QGridLayout(), QHBoxLayout(), QVBoxLayout(self.escolha)
+        self.grade.setSpacing(8)
+        self.altura = QDoubleSpinBox(minimum=80, maximum=250, decimals=0, suffix=" cm", buttonSymbols=QDoubleSpinBox.NoButtons, value=self.cfg["altura"] * 100)
+        self.altura.setAccessibleName("Sua altura")
+        self.pergunta = QWidget()
+        self.pergunta.setLayout(linha)
+        linha.setContentsMargins(0, 0, 0, 0)
+        linha.addWidget(rotulo("Sua altura"))
+        linha.addWidget(self.altura)
+        ve.setContentsMargins(24, 20, 24, 20)
+        ve.addWidget(self.titulo)
+        ve.addWidget(self.detalhe)
+        ve.addSpacing(14)
+        ve.addLayout(self.grade)
+        ve.addSpacing(10)
+        ve.addWidget(self.pergunta, 0, Qt.AlignLeft)
+        ve.addStretch()
+        self.grade.setAlignment(Qt.AlignLeft)
+        self.minis = []
+
+        self.b_controles = botao("Controles", self.controles)
+        self.b_controles.setFocusPolicy(Qt.TabFocus)
+        self.faixa = QWidget()
+        faixa = QHBoxLayout(self.faixa)
+        faixa.setContentsMargins(10, 8, 10, 8)
+        for b in (self.b1, self.b2):
+            b.setMinimumHeight(32)
+            faixa.addWidget(b)
+        faixa.addStretch()
+        faixa.addWidget(self.b_controles)
+        esq = QVBoxLayout()
+        esq.setSpacing(0)
+        esq.addWidget(self.palco, 1)
+        esq.addWidget(self.escolha, 1)
+        esq.addWidget(self.faixa)
+
+        self.linhas = {k: Linha(t) for k, t in dict(steamvr="SteamVR", cabeca="Visão", maos="Mãos e corpo", quest="VRChat", camera="Câmera", pose="Pose", sensores="Sensores", celular="Celular", rosto="Rosto", controle="Controles").items()}
+        lado = QVBoxLayout()
+        lado.setContentsMargins(0, 0, 0, 10)
+        lado.setSpacing(1)
+        for x in self.linhas.values():
+            lado.addWidget(x)
+        lado.addStretch(1)
+        lado.addWidget(self.maos)
+        self.painel = QWidget()
+        self.painel.setFixedWidth(286)
+        self.painel.setLayout(lado)
+        centro = QWidget()
+        h = QHBoxLayout(centro)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        h.addLayout(esq, 1)
+        h.addWidget(self.painel)
+        self.setCentralWidget(centro)
+        self._menus()
+        self.resize(1120, 700)
+        self.setMinimumSize(860, 620)
+
+        self.passo = QTimer(self, interval=33)
+        self.passo.timeout.connect(self.atualiza)
+        self.passo.start()
+        self.quer_ver.set()
+        threading.Thread(target=self._verifica, daemon=True).start()
+        self.voltar()
+        centro.setFocusPolicy(Qt.ClickFocus)  # sem isto o foco nasce num botão qualquer do painel
+        centro.setFocus()
+        if aviso:
+            QTimer.singleShot(300, lambda: self.avisa("Configuração", aviso))
+
+    def _menus(self):
+        def item(menu, txt, faz, tecla=None):
+            a = QAction(txt, self)
+            if tecla:
+                a.setShortcut(QKeySequence(tecla))
+            a.triggered.connect(lambda *_: faz())
+            menu.addAction(a)
+            return a
+        m = self.menuBar().addMenu("&Mocap")
+        self.a_pose = item(m, "Calibrar pose", self.calibrar, "C")
+        self.a_pausa = item(m, "Pausar ou voltar", lambda: self.pede("pausar"), "P")
+        self.a_centro = item(m, "Recentrar", lambda: self.pede("recentrar"), "R")
+        item(m, "Testar sem câmera", self.testar)
+        m.addSeparator()
+        item(m, "Tela cheia, para ver de longe", self.longe, "F11")
+        item(m, "Dispositivos", lambda: self.abre(Dispositivos), "Ctrl+D")
+        item(m, "Gestos", self.gestos, "Ctrl+G")
+        item(m, "Acessibilidade", lambda: self.abre(Acessibilidade), "Ctrl+B")
+        item(m, "Configurações", self.configurar, "Ctrl+,")
+        m.addSeparator()
+        item(m, "Sair", self.close, "Ctrl+Q")
+        m = self.menuBar().addMenu("&Câmeras")
+        item(m, "Escolher câmera", self.procurar)
+        m.addSeparator()
+        item(m, "Salvar tabuleiro para imprimir", self.tabuleiro)
+        self.a_calcam = item(m, "Calibrar as duas câmeras", lambda: self.abre(DuasCameras))
+        self.a_sinc = item(m, "Sincronizar as duas câmeras", lambda: self.pede("sincronizar"), "S")
+        m = self.menuBar().addMenu("&Ajuda")
+        item(m, "Controles", self.controles, "F1")
+        item(m, "Verificar instalação de novo", self.quer_ver.set)
+        item(m, "Copiar relatório de erro", self.relatorio)
+
+    # --- sessões: só uma por vez usa as câmeras
+    def troca(self, cria):
+        """Fecha a sessão atual e abre outra fora da tela, porque soltar uma câmera pode levar segundos."""
+        if self.fechando:
+            return
+        if self.trocando:  # clique durante a troca: atende assim que ela terminar
+            self.proxima = cria
+            return
+        velha, self.sessao, res = self.sessao, None, {}
+
+        def faz():
+            try:
+                if velha:
+                    velha.fecha()
+                res["nova"] = cria()
+            except Exception as e:
+                res["erro"] = f"{type(e).__name__}: {e}"
+        self.trocando = (threading.Thread(target=faz, daemon=True), res)
+        self.trocando[0].start()
+
+    def usar(self):
+        self.troca(lambda: mocap.Motor(self.cfg))
+
+    def testar(self):
+        self.troca(lambda: mocap.Motor(self.cfg, boneco=True))
+
+    def procurar(self):
+        self.marcadas = []
+        self.altura.setValue(self.cfg["altura"] * 100)
+        self.troca(lambda: mocap.Procura(self.cfg))
+
+    def voltar(self):
+        self.usar() if self.cfg["cameras"] else self.procurar()
+
+    def abre(self, tela):
+        """Uma tela de cada vez: pedir de novo traz a que já está aberta."""
+        q = self.findChild(tela) or tela(self)
+        q.show()
+        q.raise_()
+        q.activateWindow()
+
+    def pede(self, x):
+        if isinstance(self.sessao, mocap.Motor):
+            self.sessao.pede(x)
+
+    def calibrar(self):
+        self.pede("calibrar")
+
+    # --- ações
+    def salva(self):
+        try:
+            mocap.grava(mocap.CFG, self.cfg)
+        except OSError as e:
+            self.avisa("Não consegui salvar", mocap.explica(f"{e}"))
+
+    def avisa(self, titulo, txt):
+        q = QMessageBox(QMessageBox.NoIcon, titulo, txt, parent=self)
+        q.addButton("Entendi", QMessageBox.AcceptRole)
+        q.open()
+
+    def gestos(self):
+        self.abre(Gestos)
+
+    def controles(self):
+        q = QDialog(self)
+        q.setWindowTitle("Controles")
+        v, f = QVBoxLayout(q), QGridLayout()
+        f.setHorizontalSpacing(28)
+        f.setVerticalSpacing(9)
+        for i, linha in enumerate((("", "Controle de Xbox", "Teclado e mouse"), *CONTROLES)):
+            for k, t in enumerate(linha):
+                f.addWidget(rotulo(t, peso=QFont.DemiBold if not i or not k else QFont.Normal), i, k)
+        for k, larg in enumerate((160, 180, 220)):
+            f.setColumnMinimumWidth(k, larg)
+        v.addLayout(f)
+        v.addWidget(rotulo("Menu redondo: abra, aponte com o analógico direito ou arraste com o botão do meio, e clique.\n"
+                           "O teclado só vale com a janela do jogo na frente. Controle de PlayStation: abra antes o DS4Windows.", 13, "apagado"))
+        v.addSpacing(6)
+        v.addWidget(rotulo({"desligados": "Gestos da mão: desligados", "simples": "Gestos da mão"}.get(self.cfg["gestos"], "Gestos da mão, completos"), peso=QFont.DemiBold))
+        f = QFormLayout()
+        f.setHorizontalSpacing(28)
+        f.setVerticalSpacing(9)
+        for g, efeito in dict(desligados=(), simples=GESTOS, completos=GESTOS + GESTOS_COMPLETOS)[self.cfg["gestos"]]:
+            f.addRow(g, rotulo(efeito))
+        v.addLayout(f)
+        v.addWidget(rotulo("Com o controle de Xbox ligado, os gestos param sozinhos. Mude os gestos em Configurações.", 13, "apagado"))
+        q.setMinimumWidth(660)
+        q.show()
+
+    def configurar(self):
+        q = Configuracoes(self)
+        q.setAttribute(Qt.WA_DeleteOnClose)
+
+        def aceita():
+            novos = q.novos()
+            mudou = any(self.cfg[k] != v for k, v in novos.items() if k != "quadrado_mm")
+            self.cfg.update(novos)
+            self.salva()
+            if mudou and isinstance(self.sessao, mocap.Motor) and not self.sessao.boneco:
+                self.usar()
+        q.accepted.connect(aceita)
+        q.show()
+
+    def muda_modo(self):
+        self.cfg["modo"] = "tronco" if self.cfg["modo"] == "completo" else "completo"
+        self.salva()
+        self.usar()
+
+    def longe(self):
+        cheia = not self.isFullScreen()
+        self.painel.setVisible(not cheia)
+        self.menuBar().setMaximumHeight(0 if cheia else 16777215)  # escondido de verdade, o menu perderia os atalhos
+        self.showFullScreen() if cheia else self.showNormal()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape and self.isFullScreen():
+            self.longe()
+        super().keyPressEvent(e)
+
+    def tabuleiro(self):
+        arq = QFileDialog.getSaveFileName(self, "Salvar tabuleiro", "tabuleiro.pdf", "PDF (*.pdf)")[0]
+        if arq:
+            try:
+                mocap.salva_tabuleiro(arq)
+            except OSError as e:
+                return self.avisa("Não consegui salvar", mocap.explica(f"{e}"))
+            self.avisa("Tabuleiro salvo", "Imprima em A4, paisagem, em tamanho real (100%), e cole em algo rígido.\n\n"
+                                          "Meça um quadrado com a régua. Se não der 38 mm, informe o valor em Configurações.")
+
+    def relatorio(self):
+        log = mocap.AQUI / "mocap.log"
+        fim = log.read_text("utf-8", errors="replace")[-6000:] if log.exists() else ""
+        QApplication.clipboard().setText("\n".join([
+            f"Mocap VRChat, {platform.platform()}, Python {platform.python_version()}", json.dumps(self.cfg, ensure_ascii=False),
+            json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim]))
+        self.avisa("Relatório copiado", "Cole na conversa com Ctrl+V.")
+
+    def conserta(self, o_que):
+        if o_que == "abrir_steamvr":
+            webbrowser.open("steam://run/250820")
+        elif o_que == "conserta_vrto3d":
+            mocap.conserta_vrto3d(self.cfg)
+            self.avisa("VRto3D ajustado", "Feche e abra o SteamVR para valer. A configuração anterior está guardada em default_config.bak.")
+        else:
+            webbrowser.open(LINKS[o_que])
+        self.quer_ver.set()
+
+    def tenta(self, faz):
+        try:
+            faz()
+        except Exception as e:
+            registra(traceback.format_exc())
+            self.avisa("Não funcionou", mocap.explica(f"{type(e).__name__}: {e}"))
+
+    def _verifica(self):
+        while not self.fechando:
+            self.quer_ver.wait(8)
+            self.quer_ver.clear()
+            try:
+                self.instal = mocap.verifica(self.cfg)
+            except Exception:
+                registra(traceback.format_exc())
+
+    # --- tela
+    def atualiza(self):
+        if self.trocando and not self.trocando[0].is_alive():
+            res, self.trocando = self.trocando[1], None
+            self.sessao, self.erro_reg = res.get("nova"), res.get("erro", "")
+            if self.proxima:
+                cria, self.proxima = self.proxima, None
+                self.troca(cria)
+        s = self.sessao
+        if s is None:
+            sit = ("erro", "Não consegui abrir", mocap.explica(self.erro_reg)) if self.erro_reg else ("espera", "Um momento", "Preparando a câmera.")
+        else:
+            sit = s.situacao()
+        if sit != self._sit:
+            if sit[0] == "erro" and (not self._sit or self._sit[0] != "erro"):
+                registra(f"{sit[1]}: {getattr(s, 'erro', '') or self.erro_reg}")
+            self._sit = sit
+            self.titulo.setText(sit[1])
+            self.detalhe.setText(sit[2])
+            self.palco.diz(sit[1], sit[2], sit[0] in ("erro", "camera"))
+        self._botoes(sit[0], s)
+        self._miniaturas(s)
+        self.volta = (self.volta + 1) % 3
+        if self.isVisible() and not self.isMinimized() and (self.isActiveWindow() or not self.volta):  # atrás do jogo, 10 quadros por segundo bastam
+            motor = isinstance(s, mocap.Motor)
+            if not isinstance(s, mocap.Procura):
+                self.palco.mostra(s.quadros() if s else [], s.contagem() if motor else None, not (motor and s.boneco))
+            self.maos.mostra(s.d if motor and not s.pausa else None)
+            self._lista(s if motor else None)
+
+    def _botoes(self, e, s):
+        motor, um, dois = isinstance(s, mocap.Motor), None, None
+        if e == "erro":
+            um, dois = ("Tentar de novo", self.voltar), ("Copiar relatório", self.relatorio)
+        elif isinstance(s, mocap.Procura):
+            if s.fim:
+                um = ("Usar câmera" if len(self.marcadas) < 2 else "Usar as duas", self.confirma) if s.achadas else ("Procurar de novo", self.procurar)
+                dois = ("Cancelar", self.usar) if self.cfg["cameras"] else ("Testar sem câmera", self.testar)
+        elif isinstance(s, (mocap.CalibraCameras, mocap.CalibraPessoa)):
+            um = ("Usar", self.usar) if s.pronto else ("Cancelar", self.usar)
+            dois = ("Refazer", lambda: self.troca(lambda: type(s)(self.cfg))) if s.pronto else None
+        elif motor and s.boneco:
+            um = ("Terminar teste", self.voltar)
+        elif e == "camera":
+            um = ("Escolher outra câmera", self.procurar)
+        elif s and (s.calib or s.sincr):
+            um = ("Cancelar", lambda: self.pede("cancelar"))
+        elif e in ("calibrar", "ninguem", "aviso") and motor and not s.corpo.pronto:
+            um = ("Calibrar pose", self.calibrar)
+            dois = ("Jogar sentado" if self.cfg["modo"] == "completo" else "Jogar em pé", self.muda_modo)
+        elif e == "aviso":
+            um, dois = ("Jogar sentado", self.muda_modo), ("Calibrar pose", self.calibrar)
+        elif motor and s.corpo.pronto:
+            um = ("Voltar" if s.pausa else "Pausar", lambda: self.pede("pausar"))
+            dois = ("Calibrar pose", self.calibrar)
+        if self.focusWidget() in (self.b1, self.b2) and not um:
+            self.centralWidget().setFocus()
+        for b, x, attr in ((self.b1, um, "_f1"), (self.b2, dois, "_f2")):
+            b.setVisible(bool(x))
+            if x:
+                setattr(self, attr, x[1])
+                if b.text() != x[0]:
+                    b.setText(x[0])
+        if isinstance(s, mocap.Procura) and s.achadas:
+            self.b1.setEnabled(bool(self.marcadas))
+        else:
+            self.b1.setEnabled(True)
+        usando = motor and not s.boneco
+        self.a_pose.setEnabled(bool(usando))
+        self.a_pausa.setEnabled(motor)
+        self.a_centro.setEnabled(bool(usando and s.corpo.pronto))
+        self.a_calcam.setEnabled(len(self.cfg["cameras"]) == 2)
+        self.a_sinc.setEnabled(bool(usando and s.ext))
+
+    def _miniaturas(self, s):
+        proc = isinstance(s, mocap.Procura)
+        self.escolha.setVisible(proc)
+        self.palco.setVisible(not proc)
+        achadas = list(s.achadas) if proc else []
+        self.pergunta.setVisible(bool(achadas))
+        if len(achadas) < len(self.minis) or (self.minis and self.minis[0].de is not s):
+            for b in self.minis:
+                b.deleteLater()
+            self.minis = []
+        for a in achadas[len(self.minis):]:
+            h, w = a["img"].shape[:2]
+            b = QToolButton()
+            b.setText("Imagem escura, acenda uma luz" if a["escura"] else f"{w} x {h}, {a['fps']:.0f} fps")
+            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            b.setCheckable(True)
+            pinta(b, Button=PALCO)
+            b.setIcon(QIcon(QPixmap.fromImage(imagem(a["img"], 240, 240 * h / w))))
+            b.setIconSize(QSize(240, int(240 * h / w)))
+            b.setAccessibleName(f"Câmera {a['id']}")
+            b.de, b.id = s, a["id"]
+            b.toggled.connect(lambda sim, i=a["id"], b=b: (pinta(b, Button="#5285A6" if sim else PALCO), self._marca(i, sim)))
+            self.grade.addWidget(b, len(self.minis) // 3, len(self.minis) % 3)
+            self.minis.append(b)
+        if s and proc and s.fim and len(achadas) == 1 and not self.marcadas and not getattr(s, "sugeriu", False):
+            s.sugeriu = True
+            self.minis[0].setChecked(True)
+
+    def _marca(self, i, sim):
+        if sim:
+            self.marcadas.append(i)
+            if len(self.marcadas) > 2:  # a terceira substitui a segunda
+                next(b for b in self.minis if b.id == self.marcadas[1]).setChecked(False)
+        elif i in self.marcadas:
+            self.marcadas.remove(i)
+
+    def confirma(self):
+        self.cfg.update(cameras=list(self.marcadas), altura=self.altura.value() / 100)
+        self.salva()
+        self.usar()
+
+    def _extras(self, m):
+        """Rosto e controles: opcionais, por isso nunca aparecem como erro."""
+        x, e = m and m.rosto, m and m.entrada
+        if not self.cfg["rosto"]:
+            ok, t = None, "Desligado"
+        elif not x or mocap.relogio() - x.visto > 1:
+            ok, t = None, "Não estou vendo" if x and m.ultimo else "Depois da câmera"
+        elif x.avatar is None:
+            ok, t = True, "Vendo. Ligue o OSC no menu do VRChat"
+        else:
+            ok, t = True, "Olhos e expressões" if x.ends else "Só olhos: este avatar não tem boca rastreada"
+        self.linhas["rosto"].poe(ok, t, None)
+        if e and e.controle:
+            ok, t = True, "Controle de Xbox"
+        elif e and e.erro:
+            ok, t = False, "Não consegui ler controle nem teclado. Reabra o programa"
+        elif self.cfg["teclado"]:
+            ok, t = bool(e and e.no_jogo) or None, "Teclado e mouse" if e and e.no_jogo else "Teclado: clique na janela do jogo"
+        else:
+            ok, t = None, "Só gestos da mão" if self.cfg["gestos"] != "desligados" else "Nenhum ligado"
+        self.linhas["controle"].poe(ok, t, None)
+
+    def _destino(self, m):
+        """Só as linhas que importam para onde a pessoa joga."""
+        c = self.cfg
+        quest, headset = mocap.por_osc(c), mocap.tampado(c)
+        ve = dict(steamvr=not quest, cabeca=not quest, maos=not quest, quest=quest, rosto=not headset, controle=c["destino"] == "steamvr",
+                  celular=bool(m and m.cel), sensores=bool(m and m.sensores and m.sensores.lista()))
+        for k, x in ve.items():
+            self.linhas[k].setVisible(x)
+        self.maos.setVisible(c["destino"] == "steamvr")
+        self.b_controles.setVisible(c["destino"] == "steamvr")
+        if quest:
+            ok = bool(m and m.d and m.vmt == "OK")
+            onde = c["quest_ip"] if c["destino"] == "quest" else "este PC"
+            self.linhas["quest"].poe(ok or None, f"Enviando para {onde}. No jogo, ligue o OSC e calibre o corpo" if ok else "Calibre a pose para começar a enviar", None)
+        if ve["celular"]:
+            x = m.cel.headset() if c["headset"] else None
+            if x:
+                ok, t = (True, "Na cabeça" + (f", resposta em {x.ping:.0f} ms" if x.ping else "")) if m.cel.imagem else (False, "Na cabeça, sem imagem. Abra o SteamVR")
+            else:
+                ok, t = (False if c["headset"] else bool(m.cel.ligacoes) or None), m.cel.aviso or (f"{len(m.cel.ligacoes)} ligado" + "s" * (len(m.cel.ligacoes) > 1) if m.cel.ligacoes and not c["headset"]
+                                                                                                  else "Abra a página pelo QR")
+            self.linhas["celular"].poe(ok, t, None if ok else ("Mostrar QR", lambda: self.abre(Dispositivos)))
+        if ve["sensores"]:
+            uso = m.sensores.usando(mocap.relogio())
+            fraca = [a for a in uso.values() if a.bateria is not None and a.bateria < .15]
+            sem = [a for a in m.sensores.lista() if m.sensores.parte(a) and a not in uso.values()]
+            t = f"{len(uso)} funcionando" if uso else "Escolha onde cada um está"
+            t = f"{fraca[0].nome} com pouca bateria" if fraca else f"{t}, {len(sem)} sem sinal" if sem else t
+            self.linhas["sensores"].poe(bool(uso) and not fraca and not sem, t, ("Ver sensores", lambda: self.abre(Dispositivos)))
+
+    def _lista(self, m):
+        self._extras(m)
+        self._destino(m)
+        rot = dict(abrir_steamvr="Abrir SteamVR", conserta_vrto3d="Corrigir", site_vrto3d="Baixar VRto3D", site_vmt="Baixar VMT")
+        for k in ("steamvr", "cabeca", "maos"):
+            ok, txt, acao = self.instal.get(k, (None, "Verificando", None))
+            if m and m.vmt == "OK" and k in ("steamvr", "maos"):  # o driver respondeu: vale mais que qualquer arquivo
+                ok, txt, acao = True, "Conectado", None
+            elif k == "maos" and ok and self.instal["steamvr"][0]:
+                ok, txt = False, "O VMT não respondeu. Reinicie o SteamVR e veja o firewall"
+            if k == "cabeca" and self.cfg["destino"] == "headset_pc":  # a visão é a do headset de verdade
+                vendo = bool(m and m.t_hmd() < 2)
+                ok, txt, acao = vendo or None, "Usando o seu headset" if vendo else "Ligue o headset ao PC e abra o SteamVR", None
+            self.linhas[k].poe(ok, txt, acao and (rot[acao], lambda a=acao: self.tenta(lambda: self.conserta(a))))
+        if m and m.erro:
+            self.linhas["camera"].poe(None, "Parada", None)
+            self.linhas["pose"].poe(None, "Parada", None)
+            return
+        if not m or m.boneco:
+            self.linhas["camera"].poe(None, "Escolha uma das imagens" if isinstance(self.sessao, mocap.Procura) else "Fora de uso", None)
+            self.linhas["pose"].poe(None, "Não precisa neste teste" if m else "Depois da câmera", None)
+            return
+        fps = [r.fps for r in m.rs]
+        if not m.rs or not m.rs[0].cam.conectada:
+            self.linhas["camera"].poe(False, "Sem imagem", None)
+        elif len(m.rs) > 1 and not m.rs[1].cam.conectada:
+            self.linhas["camera"].poe(False, "A segunda câmera está sem imagem. Usando a primeira", None)
+        elif m.ultimo and 0 < min(fps) < 12 and self.cfg["modelo"] == "full" and mocap.relogio() - m.ultimo < .5:
+            self.linhas["camera"].poe(False, "Lenta demais para jogar bem", ("Usar modelo leve", self.leve))
+        else:
+            self.linhas["camera"].poe(True, "Profundidade medida por duas câmeras" if m.medida else "Profundidade estimada por uma câmera", None)
+        self.linhas["pose"].poe(m.corpo.pronto, "Calibrada" if m.corpo.pronto else "Falta calibrar", None)
+
+    def leve(self):
+        self.cfg["modelo"] = "lite"
+        self.salva()
+        self.usar()
+
+    def closeEvent(self, e):
+        """Só fecha depois de soltar os botões do avatar e a câmera."""
+        self.fechando = True
+        self.quer_ver.set()
+        self.passo.stop()
+        self.hide()
+        if self.trocando:
+            self.trocando[0].join(8)
+            self.sessao = self.trocando[1].get("nova")
+        if self.sessao:
+            self.sessao.fecha()
+        e.accept()
+
+
+def registra(txt):
+    try:
+        with open(mocap.AQUI / "mocap.log", "a", encoding="utf8") as f:
+            f.write(txt.rstrip() + "\n")
+    except OSError:
+        pass
+
+
+def main():
+    if sys.stdout is None:  # pythonw não tem terminal, e bibliotecas que escrevem nele quebrariam
+        sys.stdout = sys.stderr = open(os.devnull, "w")
+    app = QApplication(sys.argv)
+    veste(app)
+    trava = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        trava.bind(("127.0.0.1", 39599))
+    except OSError:
+        QMessageBox(QMessageBox.NoIcon, "Mocap VRChat", "O Mocap já está aberto em outra janela.").exec()
+        return 1
+    try:
+        if (mocap.AQUI / "mocap.log").stat().st_size > 1_000_000:
+            (mocap.AQUI / "mocap.log").unlink()
+    except OSError:
+        pass
+
+    def pegou(tipo, e, tb):  # erro na tela não derruba o rastreamento
+        registra("".join(traceback.format_exception(tipo, e, tb)))
+    sys.excepthook = pegou
+    threading.excepthook = lambda a: pegou(a.exc_type, a.exc_value, a.exc_traceback)
+    mocap.acorda_windows()
+    j = Janela()
+    j.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

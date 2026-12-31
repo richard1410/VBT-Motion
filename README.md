@@ -1,1 +1,165 @@
 # VBT-Motion
+
+**Full-body tracking for VRChat with the webcam or phone you already own. Free, open source, and yours to change.**
+
+![The app in test mode: a stick figure waves and bends its fingers, and two drawn hands on the side copy every finger](docs/demo.gif)
+
+*That's the built-in test dummy, so you can check your setup before buying anything. SteamVR's status is simulated in this recording.*
+
+## Why this exists
+
+This started with a phone, a PC and no headset.
+
+Maybe you know the feeling. You see people dancing in VRChat, sitting down next to each other, waving with their real hands, and you want to be there too. Then you look up what it costs. A headset. Trackers. Base stations. For a lot of us, that's simply not going to happen this year, or the next one.
+
+What's left is usually paid camera software: expensive, slow, and sometimes the only option you have. If you have a disability, even that may have been built without ever thinking of you.
+
+We think you deserve better than that. Your body is already enough to be there, whether you dance, sit, use a wheelchair, have one hand, or have hands that shake. And what you can afford shouldn't decide whether you get to move.
+
+So we're building the thing we wished existed, and giving it away:
+
+- **It works with what you have.** A webcam or a phone is enough. No headset needed: you can play on your monitor.
+- **It sees all of you.** Body, hands, fingers and face, with no trackers to buy.
+- **It's really free.** No trial, no subscription, no account.
+- **It's private.** Your camera shows your home and your body. That video never leaves your PC.
+
+## What do you have at home?
+
+| You have | You get |
+|---|---|
+| A webcam or a phone | Body, hands, fingers and face, playing on your monitor |
+| Two cameras | The same, with depth that is measured instead of estimated |
+| A Quest, playing on the Quest itself | Hips and feet, sent over Wi-Fi |
+| A Quest, Index or Vive connected to a PC | Hips and feet inside SteamVR |
+| A VR Box style phone holder | Your phone becomes the headset |
+| SlimeVR trackers, owoTrack or an old phone | Legs that keep tracking when the camera can't see them |
+
+## Is it ready?
+
+Partly. We'd rather tell you now than have you find out after an evening of setup.
+
+**Used for real:** webcam tracking in VRChat on Windows, in version 4.
+
+**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, joysticks, VRChat on Linux, and calibrating two cameras by walking. All 44 automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
+
+If you own one, **you can help a lot** just by trying it and [telling us what happened](https://github.com/richard1410/VBT-Motion/issues). "It didn't work" is a useful answer too.
+
+The app and its full guide are in **Brazilian Portuguese** for now. The steps below include the button names you'll see. Translations are very welcome.
+
+## Get started on Windows
+
+1. **[Download the project](https://github.com/richard1410/VBT-Motion/archive/refs/heads/main.zip)** and unzip it.
+2. Install [Python 3.12](https://www.python.org/downloads/).
+3. Install what your setup needs:
+
+   | Your setup | SteamVR | [VRto3D](https://github.com/oneup03/VRto3D/releases) (virtual headset) | [VMT](https://github.com/gpsnmeajp/VirtualMotionTracker/releases) (virtual hands and trackers) |
+   |---|---|---|---|
+   | No headset, or VR Box | Yes | Yes | Yes |
+   | Headset connected to the PC | Yes | No | Yes |
+   | Quest on its own | No | No | No |
+
+4. Double-click `instalar.bat`. It installs everything, tests itself, and puts a **Mocap VRChat** shortcut on your desktop.
+5. Open it, click the picture from your camera, and type your height.
+6. Under *Mocap > Configurações*, choose where you see the game.
+7. Get in front of the camera and **raise both hands above your head**, or just click *Calibrar pose*. Playing seated? Click *Jogar sentado* first. Then hold still until you hear a sound. Going up means it worked. Going down means try again, and the screen tells you why.
+8. In VRChat, choose **Calibrate FBT**.
+
+Got stuck? That's normal, there are a lot of moving parts here, and it isn't your fault. The list on the right side of the app shows what's missing, and often has a button that fixes it. If that doesn't help, [ask us](https://github.com/richard1410/VBT-Motion/issues). No question is too basic.
+
+**Before you spend money on a webcam**, open the app and click *Testar sem câmera* (test without a camera). If the dummy moves your view, hands and fingers in VRChat, your PC side is ready.
+
+<details>
+<summary><b>On Linux</b></summary>
+
+<br>
+
+Install Python 3.12 or 3.13, then run `sh instalar.sh`.
+
+It supports a standalone Quest, or a headset connected to the PC. Playing without a headset and VR Box mode are Windows only, because they need VMT and we haven't found a Linux version of it.
+
+If the window doesn't open on Ubuntu or Debian: `sudo apt install libxcb-cursor0 libegl1 libgl1`.
+
+</details>
+
+## Where to put the camera
+
+![Seen from above: camera 1 is in front of you, about 2.5 metres away. Camera 2 is optional, 60 degrees to your right](docs/setup.svg)
+
+**One camera is enough to play.** A flat picture doesn't contain distance, so the app estimates it from the size of your bones and hands. It's a good estimate, never a measurement.
+
+**Two cameras measure it.** After placing them, walk around slowly for 20 seconds and the app works out where they are.
+
+720p works up close and 1080p is plenty. Spend your effort on good light before you spend money on 4K.
+
+## Your hands are the controller
+
+![The gestures screen: a list of hand poses and facial expressions, each with a menu to choose its action](docs/gestures.png)
+
+Pinch to click. Make a fist to grab. Beyond that, 14 hand poses and 6 facial expressions can each do whatever you choose: jump, mute, open the menu, pause.
+
+Prefer buttons? Plug in an Xbox controller and the gestures step aside.
+
+## Made for the body you have
+
+There's no "right" way to stand in front of the camera. Tell the app how you move, and it adapts to you.
+
+![The accessibility screen: hands, position, tremor, arm reach, clicking by holding still, and time to get in place](docs/accessibility.png)
+
+- **You use one hand.** Every button moves to it. If you don't have the other arm, your avatar's rests naturally and calibration never asks you to raise it.
+- **You sit, or use a wheelchair.** The camera only needs to see your head and shoulders.
+- **Your hands shake.** Choose how much to steady them.
+- **Your arms don't reach far.** Your avatar's can go up to four times further.
+- **Pinching is hard or it hurts.** Click by holding your hand still.
+- **You don't use your hands.** Your mouth, eyebrows, cheeks and smile can click and open menus.
+- **You need more time.** Take up to 20 seconds to get in place. Nothing is rushing you.
+
+We won't have thought of everything. If something here doesn't fit you, [tell us](https://github.com/richard1410/VBT-Motion/issues). You know your body better than we ever will, and that's exactly the kind of help this project needs.
+
+## Give that old phone a job
+
+<img src="docs/phone.png" width="412" alt="The phone page asks how you will use this phone: strapped to your body, or inside the VR Box">
+
+Scan a QR code and the phone becomes a motion sensor strapped to your leg, or the screen inside a VR Box. There's no app to install on it.
+
+![The devices screen: a tracker on the left foot, an old phone not in use, and owoTrack driving the avatar's tail](docs/devices.png)
+
+Each sensor can go on any of 15 body parts. It can also drive something your body doesn't have, like your avatar's **tail, ears or wings**.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Webcam or phone] --> B[AI finds body,<br>hands and face]
+    B --> C[Depth, bones<br>and smoothing]
+    S[Sensors on<br>your body] --> C
+    C --> D[SteamVR]
+    C --> E[Quest over Wi-Fi]
+    C --> F[VTuber apps<br>and Blender]
+    D --> G[VRChat]
+    E --> G
+```
+
+The AI is Google's [MediaPipe](https://github.com/google-ai-edge/mediapipe), running on your own computer. About 94% of the time spent on each frame is already fast C++ code. The rest is Python, which keeps the project easy to read and change.
+
+## Dig deeper
+
+- [Full guide](LEIA-ME.md): every setup, avatar parameters and troubleshooting *(Portuguese)*
+- [The plan](PLANO.md): how it was designed, with 300 flaws we looked for and 300 ideas, and what became of each *(Portuguese)*
+- [What changed](MUDANCAS.md) in each version *(Portuguese)*
+- [How to contribute](CONTRIBUINDO.md) *(Portuguese, but issues in English are welcome)*
+
+## Help out
+
+You don't need to write code. The most useful things right now are:
+
+1. **Try it on real hardware** and say what happened, good or bad. The menu *Ajuda > Copiar relatório de erro* copies a report. Read it before posting, since it shows folder names from your PC.
+2. **Translate** the app or the guide.
+3. **Show it to someone** who gave up on full-body tracking because of the price, or who was told it wasn't made for them.
+
+Thank you for being here. We hope to see you in there.
+
+## Thanks
+
+This stands on the work of [MediaPipe](https://github.com/google-ai-edge/mediapipe), [OpenCV](https://github.com/opencv/opencv), [VRto3D](https://github.com/oneup03/VRto3D), [VMT](https://github.com/gpsnmeajp/VirtualMotionTracker), [SlimeVR](https://github.com/SlimeVR), [owoTrack](https://github.com/abb128/owoTrackVRSyncMobile) and [Kenney](https://kenney.nl/assets/interface-sounds), who gives away the sounds you hear. [Full credits](AVISOS.md).
+
+Released under the [GPL-3.0](LICENSE): use it, study it, change it and share it, as long as your version stays free too. It comes with no warranty, and it isn't affiliated with VRChat, Valve, Meta or SlimeVR.

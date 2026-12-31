@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+
+# Só do seu PC: câmera, corpo, chave privada da página do celular e relatórios
+config.json
+calibracao.json
+*.pem
+*.log
+*.ruim
+*.bak
+*.tmp

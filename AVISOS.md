@@ -1,0 +1,27 @@
+# Créditos
+
+Este programa é livre, sob a [GPL-3.0](LICENSE). Vem sem garantia.
+
+## Vai junto ou é instalado pelo instalador
+
+| Projeto | Uso | Licença |
+|---|---|---|
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) e seus modelos | IA de corpo, mãos e rosto | Apache-2.0 |
+| [OpenCV](https://github.com/opencv/opencv) | Câmeras e geometria | Apache-2.0 |
+| [NumPy](https://numpy.org) | Contas | BSD-3 |
+| [PySide6 / Qt](https://www.qt.io/qt-for-python) | Telas | LGPL-3.0 |
+| [cryptography](https://cryptography.io) | Certificado da página do celular | Apache-2.0 ou BSD-3 |
+| [Pillow](https://python-pillow.org) | Captura da janela do jogo | MIT-CMU |
+| [Interface Sounds](https://kenney.nl/assets/interface-sounds), de Kenney | Efeitos sonoros da pasta `sons`, convertidos para WAV e com volume igualado | CC0 |
+
+## Conversa com, sem incluir
+
+| Projeto | Uso | Licença |
+|---|---|---|
+| [VRto3D](https://github.com/oneup03/VRto3D) | Headset virtual | LGPL-3.0 |
+| [VMT](https://github.com/gpsnmeajp/VirtualMotionTracker) | Mãos e trackers no SteamVR | MIT |
+| [SlimeVR](https://github.com/SlimeVR) | O protocolo dos trackers foi reescrito a partir do código do servidor | MIT ou Apache-2.0 |
+| [owoTrack](https://github.com/abb128/owoTrackVRSyncMobile) | Celular como sensor | Veja o projeto |
+| [VMC Protocol](https://protocol.vmc.info) | Troca de movimento com programas de VTuber | Especificação aberta |
+
+VRChat, SteamVR, Meta Quest, SlimeVR, VR Box e Driver4VR são marcas dos seus donos. Este projeto não tem ligação com eles.

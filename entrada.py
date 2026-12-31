@@ -1,0 +1,141 @@
+"""Controle de Xbox e teclado/mouse do Windows virando botões e analógicos das mãos."""
+import os
+import time
+
+import numpy as np
+
+from nucleo import NADA
+
+# Tecla virtual do Windows -> o que faz. Botões: (mão, campo); movimento: (mão, eixo, sinal).
+TECLAS = {0x57: (0, 1, 1), 0x53: (0, 1, -1), 0x41: (0, 0, -1), 0x44: (0, 0, 1), 0x51: (1, 0, -1), 0x45: (1, 0, 1),  # W S A D, Q E
+          0x25: (1, 0, -1), 0x27: (1, 0, 1), 0x26: (1, 1, 1), 0x28: (1, 1, -1),  # setas: o analógico direito inteiro
+          0x01: (1, "gatilho"), 0x02: (1, "punho"), 0x20: (1, "pulo"), 0x46: (0, "gatilho"), 0x47: (0, "punho"),  # mouse, espaço, F, G
+          0x52: (1, "menu"), 0x56: (0, "pulo")}  # R menu, V mudo
+JOGO = {"vrchat.exe", "vrserver.exe", "vrcompositor.exe", "vrmonitor.exe"}  # a janela do VRto3D é do SteamVR
+
+
+def eixo(x, y, morta=.2):
+    """Zona morta radial, sem tranco ao sair dela."""
+    r = np.hypot(x, y)
+    k = 0. if r < morta else (min(r, 1.) - morta) / (1 - morta) / r
+    return float(x * k), float(y * k)
+
+
+def do_teclado(vks):
+    """Teclas apertadas -> [mão esquerda, mão direita]"""
+    m, e = [dict(NADA), dict(NADA)], np.zeros((2, 2))
+    for vk in vks:
+        a = TECLAS[vk]
+        if len(a) == 3:
+            e[a[0], a[1]] += a[2]
+        else:
+            m[a[0]][a[1]] = 1
+    for l in (0, 1):
+        m[l]["eixo"] = eixo(*e[l])
+    return m
+
+
+def do_mouse(dx, dy, curso=110):
+    r = max(np.hypot(dx, dy) / curso, 1.)
+    return eixo(dx / curso / r, -dy / curso / r)
+
+
+def do_controle(b, lt, rt, lx, ly, rx, ry):
+    """Estado do XInput -> [mão esquerda, mão direita]"""
+    f = lambda bit: int(bool(b & bit))
+    g = lambda v: 0. if v < 30 else v / 255
+    return [dict(gatilho=g(lt), punho=float(f(0x100)), menu=f(0x8000), pulo=f(0x4000), eixo=eixo(lx / 32767, ly / 32767)),  # LT LB Y X
+            dict(gatilho=g(rt), punho=float(f(0x200)), menu=f(0x2000), pulo=f(0x1000), eixo=eixo(rx / 32767, ry / 32767))]  # RT RB B A
+
+
+class Entrada:
+    def __init__(self, cfg):
+        self.cfg, self.controle, self.no_jogo = cfg, False, False
+        self.x = self.u = self.k = None
+        self.pad, self.t_pad, self.t_jan, self.origem, self.erro = 0, -9., -9., None, None
+        if os.name != "nt":
+            return
+        import ctypes
+        self.c, self.u, self.k = ctypes, ctypes.windll.user32, ctypes.windll.kernel32
+
+        class Estado(ctypes.Structure):
+            _fields_ = [("n", ctypes.c_uint32), ("b", ctypes.c_uint16), ("lt", ctypes.c_uint8), ("rt", ctypes.c_uint8),
+                        *((k, ctypes.c_int16) for k in ("lx", "ly", "rx", "ry"))]
+        self.Estado = Estado
+        self.k.OpenProcess.restype = self.u.GetForegroundWindow.restype = ctypes.c_void_p
+        for dll in ("xinput1_4", "xinput1_3", "xinput9_1_0"):
+            try:
+                self.x = ctypes.WinDLL(dll)
+                break
+            except OSError:
+                pass
+
+    def _controle(self, t):
+        if not self.controle and t - self.t_pad < 2:  # perguntar por controle ausente é lento
+            return None
+        self.t_pad, e = t, self.Estado()
+        for i in ([self.pad] if self.controle else range(4)):
+            if self.x.XInputGetState(i, self.c.byref(e)) == 0:
+                self.pad, self.controle = i, True
+                return do_controle(e.b, e.lt, e.rt, e.lx, e.ly, e.rx, e.ry)
+        self.controle = False
+        return None
+
+    def _janela(self):
+        """Só ouve o teclado com o jogo na frente: digitar no Discord não pode mover o avatar."""
+        c, pid, n = self.c, self.c.c_uint32(), self.c.c_uint32(512)
+        self.u.GetWindowThreadProcessId(c.c_void_p(self.u.GetForegroundWindow()), c.byref(pid))
+        h, nome = self.k.OpenProcess(0x1000, False, pid), c.create_unicode_buffer(512)
+        if not h:
+            return False
+        self.k.QueryFullProcessImageNameW(c.c_void_p(h), 0, nome, c.byref(n))
+        self.k.CloseHandle(c.c_void_p(h))
+        return nome.value.rsplit("\\", 1)[-1].lower() in JOGO
+
+    def le(self):
+        """(controle ou None, teclado ou None)"""
+        t = time.perf_counter()
+        pad = self._controle(t) if self.x else None
+        if not self.u or not self.cfg["teclado"]:
+            self.no_jogo = False
+            return pad, None
+        if t - self.t_jan > .1:
+            self.t_jan, self.no_jogo = t, self._janela()
+        if not self.no_jogo:
+            self.origem = None
+            return pad, None
+        tec = do_teclado([v for v in TECLAS if self.u.GetAsyncKeyState(v) & 0x8000])
+        if self.u.GetAsyncKeyState(0x04) & 0x8000:  # botão do meio segurado: arrastar o mouse vira o analógico, bom para os radiais
+            p = (self.c.c_long * 2)()
+            self.u.GetCursorPos(self.c.byref(p))
+            self.origem = self.origem or (p[0], p[1])
+            tec[1]["eixo"] = do_mouse(p[0] - self.origem[0], p[1] - self.origem[1])
+        else:
+            self.origem = None
+        return pad, tec
+
+    def aplica(self, d):
+        try:
+            pad, tec = self.le()
+        except Exception as e:  # controle é opcional: não pode derrubar o rastreamento
+            self.x = self.u = None
+            self.controle = self.no_jogo = False
+            self.erro = f"{type(e).__name__}: {e}"
+            return
+        junta(d, pad, tec)
+
+
+def junta(d, pad, tec):
+    for l, m in enumerate(d["maos"]):
+        if pad:  # segurando o controle, a câmera só veria punhos fechados e pinças falsas
+            m.update(NADA)
+            m["abertura"] = np.full(5, .85)
+        for f in filter(None, (pad, tec)):
+            for k in ("gatilho", "punho", "menu", "pulo"):
+                m[k] = max(m[k], f[l][k])
+            if any(f[l]["eixo"]):
+                m["eixo"] = f[l]["eixo"]
+            if f[l]["punho"]:
+                m["abertura"] = np.zeros(5)
+            elif f[l]["gatilho"]:
+                m["abertura"] = np.where(np.arange(5) == 1, 1 - f[l]["gatilho"], m["abertura"])

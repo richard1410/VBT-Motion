@@ -1,0 +1,1415 @@
+"""Autoteste sem câmera nem SteamVR: python teste.py"""
+import json
+import socket
+import ssl
+import struct
+import tempfile
+import threading
+import time
+import urllib.request
+from pathlib import Path
+import cv2
+import numpy as np
+import celular
+import gestos
+import mocap
+import nucleo as n
+import saida
+import sensores
+
+rng = np.random.default_rng(0)
+CFG = dict(mocap.PADRAO, giro_cabeca=1., gestos="completos", rosto=False)
+K = np.array([[1370., 0, 960], [0, 1370, 540], [0, 0, 1]])
+
+
+def camera(ang, dist=2.6, alt=1.2):
+    """Mundo -> câmera a `ang` graus do lado, olhando o usuário (que olha para -z)."""
+    a = np.radians(ang)
+    c = np.array([dist * np.sin(a), alt, -dist * np.cos(a)])
+    z = n.unit(np.array([0, .95, 0]) - c)
+    x = n.unit(np.cross(z, [0, 1, 0]))
+    R = np.stack([x, np.cross(z, x), z])
+    return R, -R @ c
+
+
+def ve(P, cam, ruido=0.):
+    """Leitura simulada de uma câmera: uv com ruído em px, pontos métricos centrados no quadril."""
+    C = P @ cam[0].T + cam[1]
+    px = C[:, :2] / C[:, 2:] * 1370 + (960, 540) + rng.normal(0, ruido, (len(P), 2))
+    return n.normaliza(px, K, np.zeros(5)), C - C[list(n.QUADRIL)].mean(0), np.full(len(P), .9)
+
+
+CA, CB = camera(-45), camera(45)
+EXT = dict(R=CB[0] @ CA[0].T, t=CB[1] - CB[0] @ CA[0].T @ CA[1])
+
+
+def decodifica(b):
+    """OSC -> (endereço, tags, args), como o oscpack do VMT lê."""
+    def s(i):
+        f = b.index(b"\0", i)
+        return b[i:f].decode(), f + 4 - f % 4
+    end, i = s(0)
+    tags, i = s(i)
+    assert len(b) == i + 4 * (len(tags) - 1)
+    return end, tags[1:], [struct.unpack_from(">" + c, b, i + 4 * k)[0] for k, c in enumerate(tags[1:])]
+
+
+def quat_R(x, y, z, w):
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def vrto3d(pct, altura):
+    """Cópia de OpenTrackThread + HmdQuaternion_FromEulerAngles + PoseUpdateThread do VRto3D."""
+    X, Y, Z, Yaw, Pitch, Roll = struct.unpack("<6d", pct)
+    r, p, y = np.radians([Roll, Pitch, -Yaw]) / 2
+    cr, sr, cp, sp, cy, sy = np.cos(r), np.sin(r), np.cos(p), np.sin(p), np.cos(y), np.sin(y)
+    q = (cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy, sr * cp * cy - cr * sp * sy, cr * cp * cy + sr * sp * sy)
+    return np.array([-X / 100, altura - Y / 100, Z / 100]), quat_R(*q)
+
+
+def novo_corpo(**kw):
+    c = n.Corpo({**CFG, **kw})
+    P = n.boneco(parado=True)
+    c.calibra(P @ CA[0].T + CA[1], True)
+    return c
+
+
+def t_protocolos():
+    for _ in range(50):
+        R = n.rot("y", rng.uniform(-3, 3)) @ n.rot("x", rng.uniform(-1.4, 1.4)) @ n.rot("z", rng.uniform(-3, 3))
+        p = rng.uniform(-2, 2, 3)
+        pos, Rr = vrto3d(saida.pacote_cabeca(p, R, 1.), 1.)
+        assert np.allclose(pos, p) and np.allclose(Rr, R, atol=1e-6)
+        assert np.allclose(quat_R(*n.quat(R)), R)
+    tipos = {"/VMT/Raw/Driver": "iifffffff" + "f", "/VMT/Skeleton/Scalar": "iifii", "/VMT/Skeleton/Apply": "if", "/VMT/Input/Trigger": "iiff",
+             "/VMT/Input/Trigger/Click": "iifi", "/VMT/Input/Button": "iifi", "/VMT/Input/Joystick": "iifff"}
+    d = novo_corpo()(n.boneco(1.) @ CA[0].T + CA[1], np.ones(n.N), 0.)
+    msgs = [decodifica(m) for m in saida.mensagens(d)]
+    assert all(tipos[e] == t for e, t, _ in msgs) and {e for e, *_ in msgs} == set(tipos)
+    assert [(a[0], a[1]) for e, _, a in msgs if "Raw" in e] == [(1, 5), (2, 6), (3, 7), (4, 7), (5, 7)]
+
+
+def t_profundidade():
+    """Triangulação com 2 px de ruído: erro mediano abaixo de 1 cm, também no eixo de profundidade."""
+    erros = []
+    for t in np.arange(0, 6, .1):
+        P = n.boneco(t)
+        X, conf, med = n.funde(ve(P, CA, 2), ve(P, CB, 2), EXT)
+        W = (X - CA[1]) @ CA[0]
+        assert med > .95
+        erros.append(np.abs(W - P)[:33])
+    e = np.median(np.concatenate(erros), 0)
+    assert e.max() < .01, e
+    return f"erro mediano x/y/z = {e[0] * 1000:.1f}/{e[1] * 1000:.1f}/{e[2] * 1000:.1f} mm"
+
+
+def t_oclusao():
+    """Pulso visto por uma câmera só: continua perto do lugar, sem voar."""
+    P = n.boneco(1.)
+    a, b = ve(P, CA), ve(P, CB)
+    b[2][n.PULSO[0]] = .1
+    b[0][n.PULSO[0]] += .3
+    X = n.funde(a, b, EXT)[0]
+    assert np.linalg.norm(((X - CA[1]) @ CA[0] - P)[n.PULSO[0]]) < .02
+
+
+def t_uma_camera():
+    P = n.boneco(parado=True)
+    c = n.Corpo(CFG)
+    uv, W, conf = ve(P, CA)
+    c.calibra(n.mono(uv, W * .8, conf), False)  # MediaPipe erra a escala: a altura corrige
+    d = c(n.mono(uv, W * .8, conf), conf, 0.)
+    assert abs(d["cabeca"][0][1] - 1.64) < .05, d["cabeca"][0]
+    assert np.allclose(d["cabeca"][1], np.eye(3), atol=1e-6)
+
+
+def t_sincronia():
+    for atraso in (.12, -.07):
+        ha = [(t, ve(n.boneco(t), CA, 1)) for t in np.arange(0, 6, 1 / 28)]
+        hb = [(t + atraso, ve(n.boneco(t), CB, 1)) for t in np.arange(.01, 6, 1 / 24)]
+        d = n.estima_atraso(ha, hb, EXT)
+        assert abs(d - atraso) < .021, (d, atraso)
+
+
+def t_direcoes():
+    """Olhar para a direita/cima e andar para a frente chegam ao SteamVR no sentido certo."""
+    c = novo_corpo()
+    P = n.boneco(parado=True)
+    centro = P[[n.ORELHA_E, n.ORELHA_D]].mean(0)
+    for eixo, ang in (("y", -.5), ("x", .4)):
+        Q = P.copy()
+        Q[:11] = (Q[:11] - centro) @ n.rot(eixo, ang).T + centro
+        c.reinicia_filtro()
+        R = vrto3d(saida.pacote_cabeca(*c(Q @ CA[0].T + CA[1], np.ones(n.N), 0.)["cabeca"], 1.), 1.)[1]
+        olhar = R @ [0, 0, -1]
+        assert olhar[0] > .4 if eixo == "y" else olhar[1] > .3, olhar
+    c.reinicia_filtro()
+    d = c(P @ CA[0].T + CA[1], np.ones(n.N), 0.)
+    for m, s in zip(d["maos"], (-1, 1)):  # dedos para a frente, polegar para cima, cada mão do seu lado
+        assert (m["R"] @ [0, 0, -1])[2] < -.9 and (m["R"] @ [0, 1, 0])[1] > .9 and m["pos"][0] * s > .1
+    pe_e, pe_d = d["trackers"]["pe_e"][0], d["trackers"]["pe_d"][0]
+    assert abs(pe_e[1] - .08) < .01 and pe_e[0] < 0 < pe_d[0]
+
+
+def t_gestos():
+    ab, fe = n.mao_sintetica(1, np.zeros(5)), n.mao_sintetica(1, np.ones(5))
+    assert n.abertura(ab).min() > .9 and n.abertura(fe).max() < .1, (n.abertura(ab), n.abertura(fe))
+    for l in (0, 1):
+        for dedo in range(5):
+            f = np.zeros(5)
+            f[dedo] = 1
+            assert n.abertura(n.mao_sintetica(l, f)).argmin() == dedo
+    um = np.ones(5)
+    g = n.Gestos()
+    pin = [n.mao_sintetica(1, np.zeros(5), k) for k in range(3)]
+    assert g(pin[0], um)["gatilho"] == 0 and g(pin[0], um)["gatilho"] == 1  # só na 2ª leitura
+    assert g(ab, um)["gatilho"] == 1 and g(ab, um)["gatilho"] == 0  # e solta só na 2ª
+    g(pin[1], um), g(pin[1], um)
+    assert g(pin[1] + [0, .15, 0], um)["eixo"] == (0., 1.)
+    assert g(pin[1] + [.5, .15, 0], um, np.array([.5, 0, 0]))["eixo"] == (0., 1.)  # corpo andou junto: nada muda
+    assert g(ab, um)["eixo"][1] == 0 and g(ab, um)["eixo"] == (0., 0.)
+    g(pin[2], um)
+    assert g(pin[2], um)["menu"] == 1
+    assert g(ab, np.array([0, 1., 0, 0, 0]))["punho"] == 0  # apontar não agarra
+    r = g(fe, n.abertura(fe))
+    assert r["punho"] == 1 and r["gatilho"] == 0
+    assert g(fe, np.array([0, 1., 0, 0, 0]))["gatilho"] == 0 and g(fe, np.zeros(5))["gatilho"] == 1  # segurar e usar
+
+
+def t_mao_perdida_solta_botoes():
+    c, P = novo_corpo(), n.boneco(parado=True)
+    P[54:75] = P[n.PULSO[1]] + n.mao_sintetica(1, np.zeros(5), 1)
+    conf, cam = np.ones(n.N), lambda P: P @ CA[0].T + CA[1]
+    for k in range(3):
+        c(cam(P), conf, k / 30)
+    Q = P.copy()
+    Q[[15, 16, 13, 14]] += [0, .1, 0]
+    Q[33:] += [0, .1, 0]
+    for k in range(3, 20):
+        d = c(cam(Q), conf, k / 30)
+    assert d["maos"][1]["eixo"][1] > .3
+    conf[54:75] = 0
+    assert c(cam(Q), conf, .7)["maos"][1]["eixo"][1] > .3  # falha curta não solta
+    assert c(cam(Q), conf, 1.2)["maos"][1]["eixo"] == (0., 0.)
+
+
+def t_tremor():
+    """Parado com 2 px de ruído: o filtro tem de reduzir o tremor; em movimento, atrasar pouco."""
+    c = novo_corpo()
+    bruto, filt = [], []
+    for k in range(150):
+        X, conf, _ = n.funde(ve(n.boneco(parado=True), CA, 2), ve(n.boneco(parado=True), CB, 2), EXT)
+        bruto.append(X[n.PULSO[0]])
+        filt.append(c(X, conf, k / 30)["maos"][0]["pos"])
+    b, f = (np.linalg.norm(np.std(v[30:], 0)) for v in (bruto, filt))
+    assert f < b * .8, (b, f)
+    o = n.OneEuro()  # vai e vem de mão: 2 m/s de pico
+    ts = np.arange(0, 6, 1 / 30)
+    x = .3 * np.sin(ts * 6.67)
+    y = np.array([o(np.array([[v, 0, 0]]), t)[0, 0] for v, t in zip(x, ts)])
+    at = min(np.arange(0, .2, .005), key=lambda a: np.sum((y[30:] - .3 * np.sin((ts[30:] - a) * 6.67)) ** 2))
+    assert at < .035, at
+    return f"tremor {b * 1000:.1f} -> {f * 1000:.1f} mm, atraso do filtro {at * 1000:.0f} ms"
+
+
+def t_calibracao():
+    """Tabuleiro desenhado em perspectiva para duas câmeras: recupera K e a posição relativa."""
+    q = .038
+    img = mocap.tabuleiro().generateImage((1400, 1000), marginSize=0, borderBits=1)
+    det = cv2.aruco.CharucoDetector(mocap.tabuleiro())
+    Ra, Rb = n.rot("y", -.35), n.rot("y", .35)
+    pa, pb = np.array([-.45, 0, 0]), np.array([.45, 0, 0])  # 40° entre as câmeras
+    vistas = []
+    for k in range(18):
+        Rq = n.rot("y", rng.uniform(-.35, .35)) @ n.rot("x", rng.uniform(-.5, .5)) @ n.rot("z", rng.uniform(-.4, .4))
+        cen = np.array([rng.uniform(-.2, .2), rng.uniform(-.15, .15), 1.2 + rng.uniform(-.2, .3)])
+        v = {}
+        for i, (Rc, pc) in enumerate(((Ra, pa), (Rb, pb))):
+            R, t = Rc @ Rq, Rc @ (cen - Rq @ np.array([3.5 * q, 2.5 * q, 0]) - pc)
+            H = K @ np.stack([R[:, 0] * q / 200, R[:, 1] * q / 200, t], 1)
+            quadro = cv2.warpPerspective(img, H, (1920, 1080), borderValue=128, flags=cv2.INTER_AREA)
+            a = mocap.acha(det, cv2.cvtColor(quadro, cv2.COLOR_GRAY2BGR))
+            if len(a) >= 8:
+                v[i] = a
+        vistas.append(v)
+    cal = mocap.resolve(vistas, [(1920, 1080)] * 2, q)
+    f = [c["K"][0][0] for c in cal["cameras"].values()]
+    R, t = np.array(cal["ext"]["R"]), np.array(cal["ext"]["t"])
+    ang = np.degrees(np.linalg.norm(cv2.Rodrigues(R @ (Rb @ Ra.T).T)[0]))
+    et = np.linalg.norm(t - Rb @ (pa - pb))
+    assert max(abs(np.array(f) - 1370)) < 15 and ang < .6 and et < .012, (f, ang, et)
+    return f"erro: {ang:.2f} graus, {et * 1000:.1f} mm"
+
+
+def simples(p, R=np.eye(3), **b):
+    return dict(cabeca=(p, R), trackers=dict(quadril=(p, R)), maos=[dict(pos=p, R=R, abertura=np.ones(5), **{**n.NADA, **b})] * 2)
+
+
+def t_suavidade():
+    """Detecção a 19 fps com ruído e 70 ms de atraso, saída a 90 Hz: bem mais lisa que os degraus e sem atrasar mais."""
+    gesto = lambda t: np.array([.25 * np.sin(5 * t), .1 * np.sin(3 * t), 0])
+    s, o, cap, fila, atual = n.Suavizador(), n.OneEuro(), 0., [], None
+    degrau, liso, real = [], [], []
+    for a in np.arange(0, 5, 1 / 90):
+        while cap <= a:
+            fila.append((cap + .07, cap, gesto(cap) + rng.normal(0, .0035, 3)))
+            cap += 1 / 19 + rng.normal(0, .004)
+        while fila and fila[0][0] <= a:
+            _, t, p = fila.pop(0)
+            atual = o(p[None], t)[0].copy()
+            s.novo(t, simples(atual))
+        if atual is not None:
+            degrau.append(atual), liso.append(s(a, .04)["cabeca"][0]), real.append(gesto(a))
+    degrau, liso, real = (np.array(x) for x in (degrau, liso, real))
+    tranco = lambda x: np.sqrt(np.mean(np.diff(x[60:], 2, axis=0) ** 2))
+    erro = lambda x: np.sqrt(np.mean(np.sum((x - real)[60:] ** 2, 1)))
+    assert tranco(liso) < tranco(degrau) / 4 and erro(liso) < erro(degrau), (tranco(degrau) / tranco(liso), erro(liso), erro(degrau))
+    return f"trancos {tranco(degrau) / tranco(liso):.1f}x menores, erro {erro(degrau) * 1000:.0f} -> {erro(liso) * 1000:.0f} mm"
+
+
+def t_suavizador_bordas():
+    """Gira pelo caminho curto, repousa quando a leitura para, botão passa na hora e solta() vence."""
+    s = n.Suavizador()
+    assert s(0., .04) is None
+    for k in range(20):
+        s.novo(k / 19, simples(np.array([k / 19, 0, 0]), n.rot("y", 3 + k * .05), gatilho=1.))
+        d = s(k / 19 + .01, .04)
+        assert abs(np.linalg.det(d["cabeca"][1]) - 1) < 1e-6 and d["maos"][0]["gatilho"] == 1
+    ang = np.degrees(np.linalg.norm(cv2.Rodrigues(d["cabeca"][1] @ n.rot("y", 3.95).T)[0]))
+    assert ang < 10, ang
+    for a in np.arange(1.01, 3, 1 / 90):
+        d = s(a, .04)
+    assert np.allclose(d["cabeca"][0], [1, 0, 0], atol=1e-3)
+    s.solta()
+    assert s(3., .04)["maos"][0]["gatilho"] == 0
+
+
+def t_transmissor():
+    class Falsa:
+        vmt, env = None, []
+
+        def envia(self, d):
+            self.env.append(d)
+    f = Falsa()
+    f.vmt = lambda: "OK"
+    tr = saida.Transmissor(f, CFG)
+    tr.novo(time.perf_counter(), simples(np.zeros(3), punho=1.))
+    time.sleep(.5)
+    k = len(f.env)
+    tr.para()
+    assert k > 25 and f.env[0]["maos"][0]["punho"] == 1 and f.env[-1]["maos"][0]["punho"] == 0, k
+    tudo = novo_corpo(trackers=list(n.GRUPOS))(n.boneco(1.) @ CA[0].T + CA[1], np.ones(n.N), 0.)
+    b, i, ends = saida.pacote(saida.mensagens(tudo)), 16, []  # pior caso cabe no buffer do VMT
+    assert b[:8] == b"#bundle\0" and len(tudo["trackers"]) == 8
+    while i < len(b):
+        k = struct.unpack_from(">i", b, i)[0]
+        ends.append(decodifica(b[i + 4:i + 4 + k])[0])
+        i += 4 + k
+    assert ends.count("/VMT/Raw/Driver") == 10
+    return f"pacote completo {len(b)} de 4098 bytes"
+
+
+def t_envio_real():
+    """Pelo socket de verdade: a cabeça chega na porta e com a altura pedidas."""
+    r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    r.bind(("127.0.0.1", 0))
+    r.settimeout(2)
+    saida.Saida(1.5, r.getsockname()[1]).envia(simples(np.array([.1, 1.6, -.2])))
+    assert np.allclose(vrto3d(r.recv(4096), 1.5)[0], [.1, 1.6, -.2])
+
+
+def t_erros_da_ia():
+    """Pernas trocadas, ponto que voa e membro invisível não chegam ao avatar."""
+    cam = lambda P: P @ CA[0].T + CA[1]
+    P = n.boneco(parado=True)
+    ref = novo_corpo()(cam(P), np.ones(n.N), 0.)
+    for caso in ("troca", "voo", "sumiu"):
+        c, Q, conf = novo_corpo(), P.copy(), np.ones(n.N)
+        for k in range(5):
+            c(cam(P), conf, k / 30)
+        if caso == "troca":
+            Q[np.r_[25:33]] = P[[26, 25, 28, 27, 30, 29, 32, 31]]
+        elif caso == "voo":
+            Q[27] += [.8, .5, 0]
+        else:
+            Q[25:33] += [.5, .4, 0]
+            conf[25:33] = .05
+        d = c(cam(Q), conf, 5 / 30)
+        for k in ("pe_e", "pe_d"):
+            assert np.linalg.norm(d["trackers"][k][0] - ref["trackers"][k][0]) < .03, (caso, k, d["trackers"][k][0])
+
+
+def t_meia_volta():
+    """Girar 360° com giro_cabeca 0.5 não pode fazer a visão saltar."""
+    c, P, ant = novo_corpo(giro_cabeca=.5), n.boneco(parado=True), None
+    for k in range(120):
+        R = c((P @ n.rot("y", 2 * np.pi * k / 119).T) @ CA[0].T + CA[1], np.ones(n.N), k / 30)["cabeca"][1]
+        if ant is not None:
+            assert np.linalg.norm(cv2.Rodrigues(R @ ant.T)[0]) < .1
+        ant = R
+
+
+def t_modo_tronco():
+    """Sentado ou com os pés fora do quadro: calibra só com o tronco e não manda trackers inventados."""
+    c = n.Corpo({**CFG, "modo": "tronco"})
+    uv, W, conf = ve(n.boneco(parado=True), CA)
+    conf[25:33] = .05
+    c.calibra(n.mono(uv, W * .9, conf), False)
+    d = c(n.mono(uv, W * .9, conf), conf, 0.)
+    assert not d["trackers"] and abs(d["cabeca"][0][1] - 1.64) < .08, d["cabeca"][0]
+
+
+def t_queda_de_camera():
+    """Uma câmera para: a outra assume no mesmo lugar, sem o avatar pular."""
+    class R:
+        def __init__(self):
+            self.h = []
+
+        def historico(self, k=None):
+            return self.h
+    a, b, agora = R(), R(), time.perf_counter()
+    P = n.boneco(parado=True)
+    L = mocap.Leitor([a, b], EXT, 0.)
+    for k in range(40):
+        t = agora - .3 + k * .005
+        for r, cam in ((a, CA), (b, CB)):
+            uv, W, c = ve(P, cam)
+            r.h = r.h[-5:] + [(t, (uv, W * .9, c))]
+        lt = L()
+    assert lt[3] > .9 and L() is None  # sem leitura nova não refaz a conta
+    a.h = []
+    b.h.append((agora, b.h[-1][1]))
+    t, X, _, med = L()
+    e = np.linalg.norm((X - CA[1]) @ CA[0] - P, axis=1)[list(n.QUADRIL + n.OMBRO)].max()
+    assert med == 0 and e < .05, e
+
+
+def t_config():
+    """Valor inválido volta sozinho ao padrão; arquivo ilegível é guardado e não impede de abrir."""
+    assert not mocap.problemas(dict(mocap.PADRAO))
+    for ruim in (dict(altura=175), dict(altura="1.75"), dict(cameras=[1, 1]), dict(cameras=[0, 1, 2]), dict(trackers=["cauda"]), dict(modelo="x"),
+                 dict(acoes={"paz": "voar"}), dict(sensores={"a": "custom:tem espaço"}), dict(quest_ip="8.8.8.8"), dict(quest_ip="casa"), dict(destino="x"),
+                 dict(ausentes=["braco_e", "braco_d"]), dict(alcance=0), dict(headset=1.5), dict(pai={"a": "pe_e"})):
+        assert list(mocap.problemas({**mocap.PADRAO, **ruim})) == list(ruim)
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "c.json"
+        mocap.grava(p, dict(a="ção"))
+        assert mocap.le(p, dict(b=1)) == (dict(a="ção", b=1), None)
+        p.write_text("{ruim", "utf8")
+        dados, aviso = mocap.le(p, dict(b=1))
+        assert dados == dict(b=1) and aviso and p.with_suffix(".ruim").exists()
+        velho, mocap.CFG = mocap.CFG, p
+        mocap.grava(p, dict(altura=175, cameras=[2]))
+        cfg, aviso = mocap.carrega_cfg()
+        mocap.CFG = velho
+        assert cfg["altura"] == 1.75 and cfg["cameras"] == [2] and "altura" in aviso
+        guarda = mocap.WINDOWS
+        try:
+            for win, destino in ((True, "steamvr"), (False, "headset_pc")):  # sem VMT no Linux, o padrão vira o que funciona lá
+                mocap.WINDOWS, mocap.CFG = win, Path(d) / "novo.json"
+                cfg = mocap.carrega_cfg()[0]
+                assert cfg["destino"] == destino and mocap.por_osc(cfg) != win
+            assert mocap.ip_vrchat({**cfg, "quest_ip": "192.168.0.9"}) == "127.0.0.1"
+        finally:
+            mocap.WINDOWS, mocap.CFG = guarda, velho
+    for nome in ("conta", "certo", "errado", "passo", "centro", "gesto"):
+        assert (mocap.AQUI / "sons" / f"{nome}.wav").read_bytes()[:4] == b"RIFF"
+
+
+def t_conserto_vrto3d():
+    """O botão Corrigir muda só o necessário e guarda o original."""
+    velho = mocap.pasta_steam
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "config/vrto3d/default_config.json"
+        p.parent.mkdir(parents=True)
+        mocap.pasta_steam = lambda: Path(d)
+        mocap.grava(p, dict(output_mode="SbS", hmd_height=1.2))
+        mocap.conserta_vrto3d()
+        mocap.conserta_vrto3d()
+        novo = mocap.config_vrto3d()
+        mocap.conserta_vrto3d({**CFG, "headset": True})
+        vrbox = mocap.config_vrto3d()
+        assert vrbox["output_mode"] == "SbS" and vrbox["fov"] == celular.FOV and vrbox["aspect_ratio"] == 1.
+        mocap.conserta_vrto3d()
+        assert mocap.config_vrto3d()["aspect_ratio"] == 1.77778 and mocap.config_vrto3d()["output_mode"] == "Mono"  # voltou ao monitor
+        mocap.pasta_steam = velho
+        assert novo["output_mode"] == "Mono" and novo["use_open_track"] and novo["hmd_height"] == 1.2
+        assert mocap.le(p.with_suffix(".bak"), {})[0] == dict(output_mode="SbS", hmd_height=1.2)
+
+
+def espera(cond, s=8.):
+    fim = time.perf_counter() + s
+    while not cond() and time.perf_counter() < fim:
+        time.sleep(.02)
+    assert cond()
+
+
+def t_motor():
+    """Boneco transmite, pausa solta; câmera ausente avisa; IA quebrada vira erro explicado, e tudo fecha."""
+    m = mocap.Motor(dict(CFG), boneco=True)
+    espera(lambda: m.d and m.quadros())
+    m.pede("pausar")
+    espera(lambda: m.situacao()[0] == "pausa")
+    m.fecha()
+    m = mocap.Motor({**CFG, "cameras": ["nao_existe.mp4"]})
+    espera(lambda: m.situacao()[0] == "camera")
+    m.fecha()
+    assert not m.th.is_alive() and m.erro is None
+
+    class Cam:
+        def __init__(self, nome, cfg):
+            self.nome, self.viva, self.conectada, self.falhas = nome, True, True, 0
+
+        def espera(self, depois=0., limite=0.):
+            time.sleep(.01)
+            return np.zeros((90, 160, 3), np.uint8), time.perf_counter()
+
+        def fecha(self):
+            self.viva = False
+    guarda = mocap.Camera, mocap.Detector
+    mocap.Camera, mocap.Detector = Cam, lambda *a: 1 / 0
+    try:
+        m = mocap.Motor({**CFG, "cameras": [0]})
+        espera(lambda: m.erro)
+        tom, titulo, texto = m.situacao()
+        assert tom == "erro" and "ZeroDivision" in m.erro and "ZeroDivision" not in texto
+        m.fecha()
+    finally:
+        mocap.Camera, mocap.Detector = guarda
+
+
+def t_maos_para_cima():
+    """De longe do teclado: mãos acima da cabeça começam a calibração; a câmera que volta reassume."""
+    class Falso:
+        def __init__(self, nome, cfg, cal):
+            self.cam = type("C", (), dict(nome=nome, conectada=True, falhas=0))()
+            self.tam, self.erro, self.vista, self.formas, self.sobe = (1920, 1080), None, None, None, False
+
+        def historico(self, k=None):
+            P = n.boneco(parado=True)
+            if self.sobe:
+                for l, k in enumerate(n.MAO):
+                    P[k:k + 21, 1] += 1.95 - P[n.PULSO[l], 1]
+                    P[n.PULSO[l], 1] = 1.95
+            return [(time.perf_counter(), ve(P, camera(0)))]
+
+        def fecha(self):
+            pass
+    guarda, mocap.Rastreador = mocap.Rastreador, Falso
+    cal, mocap.CAL = mocap.CAL, Path(tempfile.mkdtemp()) / "cal.json"
+    try:
+        m = mocap.Motor({**CFG, "cameras": [0], "contagem_s": 1})
+        espera(lambda: m.situacao()[0] == "calibrar")
+        time.sleep(1.6)
+        assert not m.calib  # braços baixos não disparam
+        m.rs[0].sobe = True
+        espera(lambda: m.calib)
+        m.rs[0].sobe = False
+        espera(lambda: m.situacao()[0] == "ativo")
+        m.rs[0].cam.conectada = False
+        assert m.situacao()[0] == "camera"
+        m.rs[0].cam.conectada = True
+        assert m.situacao()[0] == "ativo"
+        m.fecha()
+        assert "corpo" in mocap.le(mocap.CAL, {})[0]
+    finally:
+        mocap.Rastreador, mocap.CAL = guarda, cal
+
+
+def t_mao_esticada():
+    """Uma câmera, braço apontado para ela e a pose encolhendo esse eixo pela metade: a mão chega na frente mesmo assim."""
+    P0, cam = n.boneco(parado=True), camera(0)
+    P0[list(n.COTOVELO)] = P0[list(n.OMBRO)] + [[-.05, -.28, 0], [.05, -.28, 0]]
+    P0[list(n.PULSO)] = P0[list(n.COTOVELO)] + [0, -.25, -.02]
+    for l, k in enumerate(n.MAO):
+        P0[k:k + 21] = P0[n.PULSO[l]] + n.mao_sintetica(l, np.zeros(5))
+    P = P0.copy()
+    P[14], P[16] = P[12] + [0, -.02, -.28], P[12] + [0, -.02, -.53]
+    P[54:75] = P[16] + n.mao_sintetica(1, np.zeros(5))
+
+    class R:
+        pass
+    a, falta = R(), {}
+    for modo in ("completo", "tronco"):
+        L, c = mocap.Leitor([a], None, 0., modo == "tronco"), n.Corpo({**CFG, "modo": modo})
+        for k in range(60):
+            Q = P0 if k < 20 else P
+            uv, W, conf = ve(Q, cam, 1.)
+            falso = W.copy()
+            for i in (14, 16):
+                falso[i, 2] = W[12, 2] + .5 * (W[i, 2] - W[12, 2])
+            falso[54:75] = falso[16] + W[54:75] - W[54]
+            a.historico = lambda _=None, x=(time.perf_counter(), (uv, falso, conf)): [x]
+            t, X, conf, _ = L()
+            if k == 19:
+                c.calibra(X, False)
+            elif k > 19:
+                d = c(X, conf, k / 30)
+            time.sleep(.012)
+        falta[modo] = c.ultimo[12, 2] - c.ultimo[16, 2]
+        assert falta[modo] > .42, falta
+    return f"alcance real 0.53 m, medido {falta['completo']:.2f} m (sentado {falta['tronco']:.2f} m)"
+
+
+def t_sentado():
+    """Quadril e pernas invisíveis e inventados: calibra, segue o corpo e guarda o braço escondido em repouso."""
+    c, P = n.Corpo({**CFG, "modo": "tronco"}), n.boneco(parado=True)
+    cal = mocap.Calibrador(0, "tronco")
+
+    def le(P, some=()):
+        uv, W, conf = ve(P, camera(0, 1.1, 1.4))
+        W[23:33] += rng.normal(0, .15, (10, 3))
+        conf[23:33] = .1
+        conf[list(some)] = .05
+        return n.mono(uv, W, conf), conf
+    time.sleep(.01)
+    for _ in range(20):
+        cal.poe(*le(P), 0.)
+    cal.ini -= 2
+    ok, msg = cal.fim(c, c.cfg)
+    assert ok, msg
+    a = c(*le(P), 0.)
+    b = [c(*le(P + [.2, 0, 0]), k / 30) for k in range(1, 40)][-1]
+    anda = b["cabeca"][0] - a["cabeca"][0]
+    assert abs(anda[0] - .2) < .04 and abs(a["cabeca"][0][1] - 1.64) < .08 and not a["trackers"], (anda, a["cabeca"][0])
+    d = [c(*le(P, (13, 15, *range(33, 54))), 1.4 + k / 30) for k in range(60)][-1]
+    omb, mao = c.ultimo[11], d["maos"][0]["pos"]
+    assert mao[1] < omb[1] - .15 and np.linalg.norm(mao - omb) < .6, mao - omb
+
+
+def t_controles():
+    """Controle e teclado viram mãos do VMT; com controle na mão os gestos da câmera não valem."""
+    import entrada
+    e, d = entrada.do_controle(0x1000 | 0x100, 0, 255, 0, 32767, 0, 0)
+    assert e["punho"] == 1 and e["eixo"][1] > .99 and d["gatilho"] == 1 and d["pulo"] == 1 and d["eixo"] == (0., 0.)
+    e, d = entrada.do_teclado([0x57, 0x44, 0x01, 0x26])
+    assert abs(np.hypot(*e["eixo"]) - 1) < 1e-6 and d["gatilho"] == 1 and d["eixo"] == (0., 1.)
+    assert entrada.do_mouse(0, -300) == (0., 1.) and entrada.do_mouse(5, 5) == (0., 0.) and entrada.do_mouse(110, 0)[0] > .99
+    q = simples(np.zeros(3), punho=1., menu=1)
+    q["maos"] = [dict(m) for m in q["maos"]]
+    entrada.junta(q, entrada.do_controle(0, 0, 0, 0, 0, 0, 0), None)
+    assert q["maos"][0]["punho"] == 0 and q["maos"][0]["menu"] == 0
+    entrada.junta(q, None, entrada.do_teclado([0x02]))
+    assert q["maos"][1]["punho"] == 1 and q["maos"][1]["abertura"].max() == 0 and q["maos"][0]["punho"] == 0
+    g, pin = n.Gestos(), n.mao_sintetica(1, np.zeros(5), 1)
+    for _ in range(3):
+        r = g(pin, np.ones(5), modo="simples")
+    assert r["eixo"] == (0., 0.) and not r["menu"] and not r["pulo"]  # no simples, nenhuma pinça anda nem abre menu
+    assert g(pin, np.zeros(5), modo="desligados") == n.NADA
+
+
+def t_entrada_windows():
+    """O caminho do Windows com DLLs de mentira: controle, teclado só com o jogo na frente e falha que não derruba nada."""
+    import ctypes
+    import entrada
+    e, est = entrada.Entrada(dict(teclado=True)), dict(pad=None, exe="Discord.exe", vk={0x57}, mouse=(0, 0))
+
+    class Estado(ctypes.Structure):
+        _fields_ = [("n", ctypes.c_uint32), ("b", ctypes.c_uint16), ("lt", ctypes.c_uint8), ("rt", ctypes.c_uint8),
+                    *((k, ctypes.c_int16) for k in ("lx", "ly", "rx", "ry"))]
+
+    class Dll:
+        def XInputGetState(self, i, r):
+            if est["pad"] != i:
+                return 1167
+            r._obj.b, r._obj.rt = 0x1000, 255
+            return 0
+
+        def GetAsyncKeyState(self, v):
+            return -32768 if v in est["vk"] else 0
+
+        def GetForegroundWindow(self):
+            return 7
+
+        def GetWindowThreadProcessId(self, h, p):
+            p._obj.value = 9
+
+        def OpenProcess(self, *a):
+            return 5
+
+        def QueryFullProcessImageNameW(self, h, f, nome, tam):
+            nome.value = "C:\\x\\" + est["exe"]
+
+        def CloseHandle(self, h):
+            pass
+
+        def GetCursorPos(self, p):
+            p._obj[0], p._obj[1] = est["mouse"]
+    e.c, e.Estado, e.x = ctypes, Estado, Dll()
+    e.u = e.k = e.x
+    assert e.le() == (None, None) and not e.controle
+    est.update(exe="VRChat.exe", pad=2)
+    e.t_pad = e.t_jan = -9.
+    pad, tec = e.le()
+    assert e.controle and pad[1]["pulo"] and pad[1]["gatilho"] == 1 and tec[0]["eixo"] == (0., 1.)
+    est["vk"] = {4}
+    e.le()
+    est["mouse"] = (200, 0)
+    assert e.le()[1][1]["eixo"] == (1., 0.)
+    est["pad"] = None
+    assert e.le()[0] is None and not e.controle
+    e.k = None
+    e.t_jan = -9.
+    d = simples(np.zeros(3))
+    e.aplica(d)
+    assert e.erro and e.le() == (None, None)
+
+
+def t_rosto():
+    """Valores em float, em binário e pelo canal nativo, conferidos num receptor OSC."""
+    import rosto
+    par = lambda n, t: dict(name=n, input=dict(address="/avatar/parameters/" + n, type=t))
+    r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    r.bind(("127.0.0.1", 0))
+    r.settimeout(.3)
+    x = rosto.Rosto(r.getsockname()[1], 0)
+    velha, rosto.PASTA = rosto.PASTA, Path(tempfile.mkdtemp())
+    pasta = rosto.PASTA / "usr_1/Avatars"
+    pasta.mkdir(parents=True)
+    (pasta / "avtr_1.json").write_text("\ufeff" + mocap.json.dumps(dict(id="avtr_1", parameters=[
+        par("v2/JawOpen", "Float"), par("FT/v2/SmileSadLeft1", "Bool"), par("FT/v2/SmileSadLeft2", "Bool"), par("FT/v2/SmileSadLeftNegative", "Bool"),
+        par("LipTrackingActive", "Bool"), par("Roupa", "Int"), dict(name="so_saida")])), "utf-8")
+
+    def ouve():
+        achou = {}
+        try:
+            while True:
+                b = r.recv(2048)
+                f = b.index(b"\0")
+                i = f + 4 - f % 4
+                tag = b[i + 1:b.index(b"\0", i)].decode()
+                achou[b[:f].decode()] = tag == "T" if tag in "TF" else struct.unpack(">" + tag, b[-4 * len(tag):])
+        except TimeoutError:
+            return achou
+    x.neutro = dict(jawOpen=.2)
+    x.envia(dict(jawOpen=.6, mouthFrownLeft=.6, eyeBlinkLeft=1., eyeBlinkRight=1., eyeLookOutRight=.5, eyeLookInLeft=.5))
+    m, p = ouve(), "/avatar/parameters/"
+    assert abs(m[p + "v2/JawOpen"][0] - .5) < 1e-6 and m[p + "LipTrackingActive"] is True and "Roupa" not in str(m)
+    assert m[p + "FT/v2/SmileSadLeftNegative"] is True and m[p + "FT/v2/SmileSadLeft2"] is True and m[p + "FT/v2/SmileSadLeft1"] is False  # 0,6 x 4 = 2
+    assert m["/tracking/eye/EyesClosedAmount"] == (1.,) and m["/tracking/eye/CenterPitchYaw"][1] == 15.
+    x.solta()
+    m = ouve()
+    assert m[p + "v2/JawOpen"] == (0.,) and m[p + "LipTrackingActive"] is False
+    x.fecha()
+    rosto.PASTA = velha
+
+
+def t_ossos():
+    """Uma câmera com a IA encolhendo a profundidade para 40%: o comprimento dos ossos conserta braço esticado e sentar."""
+    cam, P0 = camera(0), n.boneco(parado=True)
+    L, saida_ = n.elos(P0), []
+    braco, sentado = P0.copy(), P0.copy()
+    braco[14] = braco[12] + [.02, -.05, -.27]
+    braco[16] = braco[14] + [0, .03, -.25]
+    for l in (0, 1):
+        sentado[25 + l] = sentado[23 + l] + [(l * 2 - 1) * .06, -.06, -.42]
+        sentado[27 + l] = sentado[25 + l] + [0, -.42, .03]
+    for nome, P, junta in (("braço esticado", braco, 16), ("sentado", sentado, 25), ("parado", P0, 16)):
+        e = []
+        for _ in range(60):
+            uv, W, c = ve(P, cam, 3)
+            meio = W[n.CORPO_BASE].mean(0)[2]
+            W[11:33, 2] = meio + .4 * (W[11:33, 2] - meio)
+            m = n.mono(uv, W, c)
+            T = P @ cam[0].T + cam[1]
+            e.append([np.linalg.norm((X[junta] - X[n.CORPO_BASE].mean(0)) - (T[junta] - T[n.CORPO_BASE].mean(0))) for X in (m, n.alonga(uv, m, c, L))])
+        a, b = np.mean(e, 0) * 1000
+        assert b < (.45 * a if nome != "parado" else a + 15), (nome, a, b)
+        saida_.append(f"{nome} {a:.0f} -> {b:.0f} mm")
+    escondido = n.alonga(uv, m, np.zeros(n.N), L)
+    assert np.allclose(escondido, m)  # sem ver nada, não inventa
+    return ", ".join(saida_)
+
+
+def anda(cams, atraso=0., ruido=3, vies=.01, passo=1., seg=20):
+    """Históricos de duas câmeras vendo a mesma pessoa andar; a segunda chega `atraso` segundos depois."""
+    vs = [rng.normal(0, vies, (n.N, 3)) for _ in cams]
+    hs = [[], []]
+    for t in np.arange(0, seg, 1 / 15):
+        for i, cam in enumerate(cams):
+            tt = t + i * .02 - (atraso if i else 0)
+            P = n.boneco(tt) @ n.rot("y", .5 * np.sin(tt * .7) * passo).T + passo * np.array([.45 * np.sin(tt * .5), 0, .45 * np.cos(tt * .4)])
+            uv, W, c = ve(P + vs[i], cam, ruido)
+            hs[i].append((t + i * .02, (uv, W, c)))
+    return hs
+
+
+def t_calibra_pessoa():
+    """As duas câmeras se acham vendo só a pessoa andar: ângulo, distância e atraso, sem tabuleiro."""
+    txt = []
+    for ang in (60, 90):
+        cams = camera(0), camera(ang)
+        R, t = cams[1][0] @ cams[0][0].T, cams[1][1] - cams[1][0] @ cams[0][0].T @ cams[0][1]
+        P = n.boneco(parado=True)
+        alt = (np.linalg.norm(P[[7, 8]].mean(0) - P[[27, 28]].mean(0)) + .08) / .93
+        ext = n.calibra_pessoa(*anda(cams, .08), alt)
+        giro = np.degrees(np.linalg.norm(cv2.Rodrigues(np.array(ext["R"]) @ R.T)[0]))
+        assert giro < 4 and abs(np.linalg.norm(ext["t"]) / np.linalg.norm(t) - 1) < .06 and abs(ext["atraso"] - .08) <= .02, (ang, giro, ext)
+        txt.append(f"{ang} graus: erro de {giro:.1f} graus e {abs(np.linalg.norm(ext['t']) - np.linalg.norm(t)) * 100:.0f} cm, atraso {ext['atraso'] * 1000:.0f} de 80 ms")
+    for hs, motivo in ((anda(cams, passo=.05), "pouco"), (anda((camera(0), camera(5))), ""), ([[], []], "")):
+        try:
+            n.calibra_pessoa(*hs, alt)
+            raise AssertionError("aceitou calibração impossível")
+        except ValueError as e:
+            assert motivo in str(e), e
+    return "; ".join(txt)
+
+
+def mao_em(nome, l=1):
+    dedos = gestos.POSES[nome]
+    m = n.mao_sintetica(l, 1. - np.array([1. if d is None else d for d in dedos]))
+    if nome == "ok":
+        m[4] = m[8] = m[5] + [0, 0, -.03]
+    elif dedos[0] == 0:  # polegar dobrado de verdade: a ponta descansa sobre os dedos, como nas fotos (0,4 a 0,55 da palma)
+        m[4] = (m[5] + m[9]) / 2 + [(1 if l == 0 else -1) * .03, 0, .02]
+    return m
+
+
+def t_poses():
+    """As 14 poses, nas duas mãos, com o braço em várias direções e 3 mm de tremor."""
+    certo = total = 0
+    for nome in gestos.POSES:
+        for l in (0, 1):
+            for _ in range(25):
+                m = mao_em(nome, l)
+                R = n.rot("z", rng.uniform(-.3, .3)) @ n.rot("y", rng.uniform(-1, 1))
+                m = (m + rng.normal(0, .003, m.shape)) @ (R @ n.rot("z", np.pi) if nome == "joinha_baixo" else R).T
+                certo += gestos.pose(m, n.abertura(m)) == nome
+                total += 1
+    assert certo / total > .93, certo / total
+    s = gestos.Segura()
+    r = [s("paz" if not .3 < t < .4 else None, t, .5) for t in np.arange(0, 1, .05)]
+    assert sum(x[1] for x in r) == 1 and r[-1] == ("paz", False) and r[5][0] is None  # falha curta não zera, e dispara uma vez
+    assert s("rock", 1.05, .5)[0] == "paz" and s("rock", 1.3, .5)[0] is None  # soltou: começa outra contagem
+    return f"{100 * certo / total:.0f}% certas"
+
+
+def corpo_com(cfg, **pose):
+    """Corpo calibrado mais uma função que o avança com as mãos dadas."""
+    c = n.Corpo({**CFG, **cfg})
+    c.calibra(n.boneco(parado=True) @ CA[0].T + CA[1], True)
+
+    def passo(t, maos=(None, None), desloca=((0, 0, 0), (0, 0, 0))):
+        P = n.boneco(parado=True)
+        for l, m in enumerate(maos):
+            P[n.PULSO[l]] = P[n.OMBRO[l]] + [0, -.1, -.35] + np.array(desloca[l])
+            P[n.COTOVELO[l]] = P[n.OMBRO[l]] + [0, -.25, -.12]
+            P[n.MAO[l]:n.MAO[l] + 21] = P[n.PULSO[l]] + (m if m is not None else n.mao_sintetica(l, np.zeros(5)))
+        conf = np.ones(n.N)
+        return c(P @ CA[0].T + CA[1], conf, t)
+    return c, passo
+
+
+def t_acoes():
+    """Pose segurada vira botão; menu redondo pela mão; rosto; clique parado; uma mão só."""
+    cfg = {**CFG, "gestos": "simples", "acoes": dict(hang_loose="radial", paz="pulo", rock="pausar", boca="clique")}
+    c, passo = corpo_com(cfg)
+    pedidos, mao = [], mao_em
+    a = gestos.Acoes(cfg, pedidos.append)
+
+    def roda(t0, dur, maos, formas=None, desloca=lambda t: ((0, 0, 0), (0, 0, 0))):
+        for t in np.arange(t0, t0 + dur, 1 / 30):
+            d = passo(t, maos, desloca(t - t0))
+            a(d, c, formas, t)
+        return d
+    d = roda(0, .4, (None, mao("paz")))
+    assert d["maos"][1]["pulo"] == 0
+    assert roda(.4, .3, (None, mao("paz")))["maos"][1]["pulo"] == 1
+    roda(1, 1, (None, mao("rock")))
+    assert pedidos == ["pausar"], pedidos
+    roda(2, .6, (None, None))
+    d = roda(3, .8, (None, mao("hang_loose")))
+    assert d["maos"][1]["menu"] == 1 and d["maos"][1]["eixo"] == (0., 0.)
+    d = roda(3.8, .5, (None, mao("hang_loose")))
+    assert d["maos"][1]["menu"] == 0
+    d = roda(4.3, .6, (None, mao("hang_loose")), desloca=lambda t: ((0, 0, 0), (.15 * min(t / .3, 1), 0, 0)))
+    assert d["maos"][1]["eixo"][0] > .8 and abs(d["maos"][1]["eixo"][1]) < .2, d["maos"][1]
+    roda(5, .5, (None, None))
+    assert roda(6, .8, (None, None), dict(jawOpen=.9))["maos"][1]["gatilho"] == 1
+    assert roda(7, .8, (None, None), dict(jawOpen=.4))["maos"][1]["gatilho"] == 0  # falar não clica
+    # clique parado: uma vez, e só de novo depois de mexer
+    cfg = {**CFG, "gestos": "desligados", "acoes": {}, "clique_parado_s": 1.}
+    c, passo = corpo_com(cfg)
+    a, cliques = gestos.Acoes(cfg), []
+    for t in np.arange(0, 5, 1 / 30):
+        d = passo(t, (None, None), ((0, 0, 0), (.15 * (t > 3), 0, 0)))
+        a(d, c, None, t)
+        cliques.append(d["maos"][1]["gatilho"])
+    assert np.sum(np.diff(cliques) > 0) == 2, np.sum(np.diff(cliques) > 0)
+    d = dict(maos=[dict(n.NADA, eixo=(0., 0.)), dict(n.NADA, eixo=(.3, .9))])
+    gestos.uma_mao(d, ["braco_e"])
+    assert d["maos"][0]["eixo"] == (0., .9) and d["maos"][1]["eixo"] == (.3, 0.)
+
+
+def t_acessibilidade():
+    """Alcance maior, braço ausente quieto e estabilização de tremor."""
+    c, passo = corpo_com({"alcance": 2.})
+    c1, passo1 = corpo_com({})
+    for t in np.arange(0, 2, 1 / 30):
+        a, b = passo(t), passo1(t)
+    rep = c.neutro_P[16] - c.neutro_P[12]
+    mexeu = c1.ultimo[16] - c1.ultimo[12] - rep
+    assert np.allclose(a["maos"][1]["pos"] - b["maos"][1]["pos"], mexeu, atol=.01)
+    c, _ = corpo_com({"ausentes": ["braco_e"]})
+    P, pos = n.boneco(parado=True), []
+    for t in np.arange(0, 4, 1 / 30):
+        Q = P.copy()
+        Q[[13, 15]] += rng.normal(0, .15, (2, 3))  # a IA inventando um braço
+        pos.append(c(Q @ CA[0].T + CA[1], np.ones(n.N), t)["maos"][0]["pos"])
+    assert np.std(pos[60:], 0).max() < .005, np.std(pos[60:], 0)
+
+    def treme(nivel):
+        c, _ = corpo_com({"tremor": nivel})
+        z = []
+        for t in np.arange(0, 4, 1 / 30):
+            Q = P.copy()
+            Q[[14, 16]] += .02 * np.sin(2 * np.pi * 5 * t)  # tremor de 5 Hz e 2 cm
+            z.append(c(Q @ CA[0].T + CA[1], np.ones(n.N), t)["maos"][1]["pos"][1])
+        return np.ptp(z[60:]) * 1000
+    a, b = treme(0), treme(100)
+    assert b < .5 * a, (a, b)
+    return f"tremor de 40 mm: {a:.0f} mm normal, {b:.0f} mm com estabilização"
+
+
+class Slime:
+    """Tracker SlimeVR de mentira: monta os bytes como o firmware."""
+
+    def __init__(self, s, mac=b"\xaa\xbb\xcc\x01\x02\x03", end=("192.168.0.50", 5000)):
+        self.s, self.mac, self.end, self.num = s, mac, end, 0
+
+    def manda(self, tipo, dados, t=0.):
+        self.num += 1
+        return self.s.slime(struct.pack(">iq", tipo, self.num) + dados, self.end, t)
+
+    def liga(self):
+        self.num = 0
+        return self.manda(3, struct.pack(">7i", 1, 2, 3, 0, 0, 0, 19) + b"\x050.5.0" + self.mac)
+
+
+def t_sensores_protocolo():
+    """Pacotes do SlimeVR byte a byte, owoTrack, VMC e lixo."""
+    pedidos = []
+    s = sensores.Sensores({**CFG}, pedidos.append, 0, 0)
+    try:
+        a = Slime(s)
+        assert a.manda(17, b"\0" * 19) == []  # sem se apresentar não entra
+        r = a.liga()
+        assert len(r[0]) == 64 and r[0][0] == 3 and r[0][1:13] == b"Hey OVR =D 5"
+        assert a.manda(15, struct.pack(">BBBHBBB", 0, 1, 14, 0, 1, 7, 0)) == [struct.pack(">iBB", 15, 0, 1)]
+        q = n.quat(n.rot("z", .5))
+        a.manda(17, struct.pack(">BB4fB", 0, 1, *q, 0), 1.)
+        ap = s.ap["aabbcc010203/0"]
+        assert ap.sugerida == "coxa_e" and s.parte(ap) == "coxa_e" and np.allclose(ap.R, n.rot("x", -np.pi / 2) @ n.rot("z", .5), atol=1e-6)
+        assert ap.nome == "Tracker 0203"
+        rot23 = struct.pack(">B4h3h", 1, *(np.array(q) * 32767).astype(int), 0, 0, 0)
+        a.manda(101, bytes([len(rot23) + 1, 23]) + rot23 + bytes([9, 12]) + struct.pack(">2f", 3.9, .8), 1.1)
+        assert np.allclose(s.ap["aabbcc010203/1"].R, ap.R, atol=1e-3) and abs(ap.bateria - .8) < 1e-6
+        a.manda(100, struct.pack(">Hi", 4 + 16, 1) + struct.pack(">4f", 0, 0, 0, 1), 1.2)
+        assert np.allclose(ap.R, n.rot("x", -np.pi / 2))
+        velho = ap.R.copy()
+        a.num = 1
+        a.manda(17, struct.pack(">BB4fB", 0, 1, *q, 0), 1.3)
+        assert np.allclose(ap.R, velho)  # fora de ordem
+        a.num = 50
+        assert a.manda(10, struct.pack(">i", 77))[0][-4:] == struct.pack(">i", 77)
+        a.manda(13, b"\0\1", 5.)
+        a.manda(26, struct.pack(">Bf", 0, .4), 5.)
+        a.manda(21, b"\2"), a.manda(21, b"\5")
+        assert ap.toque == 5. and abs(ap.flex - .4) < 1e-6 and pedidos == ["recentrar", "pausar"]
+        ap.S0 = np.eye(3)
+        a.liga()
+        assert ap.S0 is None  # religou: referência nova
+        for _ in range(3000):
+            lixo = struct.pack(">iq", int(rng.integers(0, 30) if rng.random() < .7 else rng.integers(98, 103)), int(rng.integers(0, 1 << 40))) + rng.bytes(int(rng.integers(0, 60)))
+            try:
+                s.slime(lixo, a.end, 6.)
+            except (ValueError, struct.error, IndexError):
+                pass
+        assert all(x.R is None or np.isfinite(x.R).all() for x in s.lista())
+        # VMC: rotação local vira global subindo a árvore
+        gira = lambda nome, R: saida.osc_txt("/VMC/Ext/Bone/Pos", nome, 0., 0., 0., *(lambda q: (q[0], q[1], -q[2], -q[3]))(tuple(map(float, n.quat(R)))))
+        A, B = n.rot("y", .7), n.rot("x", .4)
+        s.vmc(saida.pacote([gira("Hips", A), gira("LeftUpperLeg", B)], 65000), 7.)
+        assert np.allclose(s.ap["vmc/LeftUpperLeg"].R, A @ B, atol=1e-5) and s.ap["vmc/LeftUpperLeg"].sugerida == "coxa_e"
+        for i in range(200):
+            Slime(s, bytes([1, 1, 1, 1, 1, i]), ("192.168.1.9", i)).liga()
+            s.slime(struct.pack(">iq4f", 1, 9, 0, 0, 0, 1), ("192.168.1.9", i), 8.)
+        assert len(s.ap) <= sensores.MAXIMO and len(s.donos) <= sensores.MAXIMO
+    finally:
+        s.fecha()
+
+
+def t_sensores_rede():
+    """Pela rede de verdade: apresenta, recebe a batida e o movimento chega."""
+    s = sensores.Sensores({**CFG}, porta=0, porta_vmc=0)
+    c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    c.settimeout(2)
+    try:
+        porta = s.portas[0][1].getsockname()[1]
+        c.sendto(struct.pack(">iq7i", 3, 1, 1, 2, 3, 0, 0, 0, 19) + b"\x010" + b"\1\2\3\4\5\6", ("127.0.0.1", porta))
+        assert c.recv(100)[1:4] == b"Hey" and struct.unpack(">iq", c.recv(100)) == (1, 0)
+        c.sendto(struct.pack(">iqBB4fB", 17, 2, 0, 1, 0, 0, 0, 1, 0), ("127.0.0.1", porta))
+        espera(lambda: s.lista())
+        ocupada = sensores.Sensores({**CFG}, porta=porta, porta_vmc=0)
+        assert ocupada.aberta["slime"] is False and ocupada.aberta["vmc"]  # SlimeVR Server aberto: segue por VMC
+        ocupada.fecha()
+    finally:
+        s.fecha()
+        c.close()
+
+
+def t_sensores_fusao():
+    """Sensores tortos e virados para qualquer lado: a câmera descobre como estão, corrige o escorregamento, e eles seguram a perna escondida."""
+    cfg = {**CFG, "sensores": {"a": "coxa_d", "b": "canela_d"}}
+    s = sensores.Sensores(cfg, porta=0, porta_vmc=0)
+    try:
+        c = n.Corpo(cfg)
+        P0 = n.boneco(parado=True)
+        c.calibra(P0 @ CA[0].T + CA[1], True)
+        c.sensores = s
+        mont = {k: (rng.uniform(-3, 3), n.rot("x", rng.uniform(-3, 3)) @ n.rot("z", rng.uniform(-3, 3))) for k in "ab"}
+        erros = {"visto": [], "escondido": [], "sem": []}
+        so_camera = n.Corpo(CFG)
+        so_camera.calibra(P0 @ CA[0].T + CA[1], True)
+        for t in np.arange(0, 40, 1 / 30):
+            coxa = n.rot("x", .55 * (1 - np.cos(t * 1.3))) @ n.rot("z", .3 * np.sin(t * .9))
+            canela = coxa @ n.rot("x", -(1 - np.cos(t * 1.3)))
+            P = P0.copy()
+            P[26] = P[24] + coxa @ (P0[26] - P0[24])
+            P[28] = P[26] + canela @ (P0[28] - P0[26])
+            P[[30, 32]] = P[28] + (P0[[30, 32]] - P0[28])
+            for k, R in (("a", coxa), ("b", canela)):
+                yaw0, M = mont[k]
+                s.celular(k, k, n.rot("y", yaw0 + np.radians(1.) * t) @ R @ M, t)  # escorrega 1 grau por segundo: dez vezes pior que um BMI270
+            Q, conf = P + rng.normal(0, .012, P.shape), np.ones(n.N)
+            sumiu = t > 25 and t % 5 < 2
+            if sumiu:
+                conf[[26, 28, 30, 32]] = .05
+                Q[[26, 28, 30, 32]] += rng.normal(0, .3, (4, 3))
+            real = s.usando
+            s.usando = lambda agora, real=real, t=t: real(t)
+            c(Q @ CA[0].T + CA[1], conf, t)
+            s.usando = real
+            so_camera(Q @ CA[0].T + CA[1], conf, t)
+            if t > 12:
+                e = np.linalg.norm(c.ultimo[28] - c.ultimo[24] - (P[28] - P[24]))
+                erros["escondido" if sumiu else "visto"].append(e)
+                if sumiu:
+                    erros["sem"].append(np.linalg.norm(so_camera.ultimo[28] - so_camera.ultimo[24] - (P[28] - P[24])))
+        assert s.ap["a"].casado and s.ap["b"].casado
+        v, e, sem = (np.median(erros[k]) * 1000 for k in ("visto", "escondido", "sem"))
+        assert v < 60 and e < 90 and e < .5 * sem, (v, e, sem)
+        return f"pé visto {v:.0f} mm; escondido {e:.0f} mm, contra {sem:.0f} mm só com a câmera"
+    finally:
+        s.fecha()
+
+
+def t_partes_custom():
+    """Cauda: ângulo relativo ao quadril, toque, flexão, nome seguro e reenvio."""
+    cfg = {**CFG, "sensores": {"r": "custom:Cauda"}, "pai": {"r": "quadril"}}
+    s, m = sensores.Sensores(cfg, porta=0, porta_vmc=0), {}
+    try:
+        class C:
+            giros = dict(quadril=0.)
+        M, manda = n.rot("x", 1.) @ n.rot("y", .4), lambda k, v: m.__setitem__(k, v)
+        s.celular("r", "r", M, 0.)
+        s.custom(C, 0., manda)
+        assert m == dict(Cauda_X=0., Cauda_Y=0., Cauda_Z=0., Cauda_Toque=False)
+        m.clear()
+        s.custom(C, .1, manda)
+        assert not m  # nada mudou, nada vai
+        C.giros = dict(quadril=1.)
+        s.celular("r", "r", n.rot("y", 1.) @ M, .2)
+        s.custom(C, .2, manda)
+        assert all(abs(v) < .01 for v in m.values()), m  # o corpo virou inteiro: a cauda não mexeu
+        s.celular("r", "r", n.rot("y", 1.) @ M @ n.rot("z", np.radians(45)), .3)
+        s.ap["r"].toque, s.ap["r"].flex = .3, .7
+        s.custom(C, .35, manda)
+        assert abs(m["Cauda_Z"] - .5) < 1e-6 and m["Cauda_Toque"] is True and m["Cauda_Flex"] == .7
+        m.clear()
+        s.ap["r"].t = 1.6
+        s.custom(C, 1.6, manda)
+        assert len(m) == 5  # reenvio
+        for ruim in ("minha cauda", "Orelhã", "", "GestureLeft", "x" * 40, "a/b"):
+            try:
+                sensores.nome_custom(ruim)
+                raise AssertionError(ruim)
+            except ValueError:
+                pass
+    finally:
+        s.fecha()
+
+
+def abre_pacote(b):
+    return sensores.le_osc(b)
+
+
+def t_quest():
+    """Quest sozinho: trackers nos eixos do Unity, ângulos na ordem do VRChat, giro avulso e tamanho que cabe no Wi-Fi."""
+    d = novo_corpo(trackers=list(n.GRUPOS))(n.boneco(1.) @ CA[0].T + CA[1], np.ones(n.N), 0.)
+    m = dict(abre_pacote(saida.pacote(saida.trackers_osc(d), 1400)))
+    assert len(m) == 17
+    p, R = d["trackers"]["pe_d"]
+    x, y, z = np.radians(m["/tracking/trackers/3/rotation"])
+    # Unity aplica Z, depois X, depois Y; espelhar z tem de devolver a rotação original
+    assert np.allclose(saida.F @ (n.rot("y", y) @ n.rot("x", x) @ n.rot("z", z)) @ saida.F, R, atol=1e-5)
+    assert np.allclose(m["/tracking/trackers/3/position"], p * [1, 1, -1], atol=1e-6)
+    r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    r.bind(("127.0.0.1", 0))
+    r.settimeout(1)
+    q = saida.SaidaQuest("127.0.0.1", r.getsockname()[1])
+    q.recentra(.5)
+    chegou = []
+    for _ in range(130):
+        q.envia(d)
+        if q.k % 2 == 0:
+            chegou += [(time.perf_counter(), v) for e, v in abre_pacote(r.recv(2000)) if e == "/tracking/trackers/head/rotation"]
+        time.sleep(1 / 90)
+    r.close()
+    q.s.close()
+    assert len(chegou) == 3 and chegou[1][0] - chegou[0][0] > .35 and abs(chegou[0][1][1] + np.degrees(.5)) < 1e-4
+
+
+def t_headset_pc():
+    """Quest no SteamVR: os trackers encaixam no mundo do headset, qualquer que seja o giro e a origem dele, e com a câmera errando a distância."""
+    s = saida.SaidaHeadset()
+    try:
+        giro, orig = 2.1, np.array([1.3, .1, -.7])
+        Y = n.rot("y", giro)
+        erros = []
+        for i in range(1200):
+            t = i / 30
+            cab = np.array([.6 * np.sin(t * .5), 1.65, .5 * np.sin(t * .83)])
+            pe = cab + [.1, -1.55, .05]
+            s._headset(["HMD", *(Y @ cab + orig), *n.quat(Y)])
+            erra = np.array([0, 0, .15 * np.sin(t * .2)])  # uma câmera só erra a distância do corpo inteiro junto
+            Yv, tv = s.encaixa(cab + erra + rng.normal(0, .01, 3), t)
+            erros.append(np.linalg.norm(Yv @ (pe + erra) + tv - (Y @ pe + orig)))
+        assert np.median(erros[-300:]) < .04, np.median(erros[-300:])
+        s.recentra(0.)
+        assert abs(s.psi - giro) < 1e-3
+        return f"pé a {1000 * np.median(erros[-300:]):.0f} mm do lugar certo no mundo do headset"
+    finally:
+        s.s.close()
+        if s.r:
+            s.r.close()
+
+
+def t_vmc():
+    """O que mandamos por VMC, lido de volta pelo nosso próprio receptor, dá a mesma pose; em T, tudo zero."""
+    c, passo = corpo_com({})
+    passo(0.)
+    P = c.ultimo.copy()
+    for l, s in ((0, -1), (1, 1)):
+        P[n.COTOVELO[l]], P[n.PULSO[l]] = P[n.OMBRO[l]] + [s * .3, 0, 0], P[n.OMBRO[l]] + [s * .55, 0, 0]
+        c.Rmao[l] = np.stack([[0, s, 0], [0, 0, -1], [-s, 0, 0]], 1).astype(float)
+        P[n.JOELHO[l]] = P[n.QUADRIL[l]] - [0, .4, 0]
+        P[n.TORNOZELO[l]] = P[n.QUADRIL[l]] - [0, .8, 0]
+        P[[n.CALCANHAR[l], n.PONTA[l]]] = P[n.TORNOZELO[l]] + np.array([[0, -.05, .05], [0, -.05, -.15]])
+    c.ultimo, c.Rcab, c.neutro = P, np.eye(3), n._bases(P)
+    for nome, (_, R) in saida.ossos_vmc(c).items():
+        assert np.allclose(R, np.eye(3), atol=.06), (nome, R)
+    c, passo = corpo_com({})
+    for t in range(5):
+        passo(t / 30, (n.mao_sintetica(0, np.ones(5)), None))
+    s = sensores.Sensores({**CFG}, porta=0, porta_vmc=0)
+    try:
+        certo = saida.ossos_vmc(c)
+        for b in saida.pacotes_vmc(c, 1.):
+            assert len(b) < 4098
+            s.vmc(b, 1.)
+        for osso in ("Hips", "Head", "LeftUpperArm", "RightLowerArm", "LeftHand", "RightFoot"):
+            assert np.allclose(s.ap["vmc/" + osso].R, certo[osso][1], atol=1e-4), osso
+        assert len(s.ossos) == 51  # 20 do corpo, 30 dos dedos e a raiz
+    finally:
+        s.fecha()
+
+
+class PaginaFalsa:
+    """Cliente WebSocket mínimo, no lugar do navegador."""
+
+    def __init__(self, porta, origem=None, ctx=None):
+        self.s = socket.create_connection(("127.0.0.1", porta), 3)
+        if ctx:
+            self.s = ctx.wrap_socket(self.s)
+        host = f"127.0.0.1:{porta}"
+        self.s.sendall(f"GET /ws HTTP/1.1\r\nHost: {host}\r\nOrigin: {origem or 'http://' + host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n".encode())
+        self.f = self.s.makefile("rb")
+        self.linha = self.f.readline().decode()
+        self.cab = {}
+        while (x := self.f.readline().strip()):
+            k, v = x.decode().split(": ", 1)
+            self.cab[k] = v
+
+    def manda(self, x):
+        b, op = (x, 2) if isinstance(x, bytes) else (json.dumps(x).encode(), 1)
+        cab = bytes([128 | op, 128 | len(b)]) if len(b) < 126 else bytes([128 | op, 254]) + struct.pack(">H", len(b)) if len(b) < 65536 else bytes([128 | op, 255]) + struct.pack(">Q", len(b))
+        self.s.sendall(cab + b"\1\2\3\4" + bytes(c ^ (1 + i % 4) for i, c in enumerate(b)))
+
+    def le(self):
+        a = self.f.read(2)
+        if len(a) < 2 or a[0] & 15 == 8:
+            return None
+        k = a[1] if a[1] < 126 else struct.unpack(">H", self.f.read(2))[0] if a[1] == 126 else struct.unpack(">Q", self.f.read(8))[0]
+        b = self.f.read(k)
+        return json.loads(b) if a[0] & 15 == 1 else b
+
+    def entra(self, chave, papel="sensor", id="abcdef0123456789"):
+        self.manda(dict(chave=chave, papel=papel, id=id))
+        return self.le()
+
+    def gira(self, R):
+        """R: rotação no nosso mundo; vai como o navegador manda, com z para cima."""
+        self.manda(b"\1" + struct.pack("<4f", *n.quat(sensores.EIXOS.T @ R)))
+
+
+def t_celular():
+    """Página, chave, origem, sensor no corpo, headset com recentrar, joystick, imagem no ritmo do celular e lixo."""
+    pedidos, vezes = [], []
+
+    def tela():
+        vezes.append(1)
+        return np.full((108, 192, 3), (200, 30, 10), np.uint8)
+    s = sensores.Sensores({**CFG}, porta=0, porta_vmc=0)
+    c = celular.Celular(s, pedidos.append, 0, 0, tela, Path(tempfile.mkdtemp()))
+    try:
+        assert len(c.servidores) == 2 and not c.aviso
+        p, ps = (x.server_address[1] for x in c.servidores)
+        with urllib.request.urlopen(f"http://127.0.0.1:{p}/") as r:
+            assert b"Mocap VRChat" in r.read() and r.headers["X-Frame-Options"] == "DENY"
+        assert cv2.QRCodeDetector().detectAndDecode(cv2.copyMakeBorder(cv2.resize(c.qr(), None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST), 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255))[0] == c.url()
+        assert " 403 " in PaginaFalsa(p, "https://site-ruim.com").linha
+        a = PaginaFalsa(p)
+        assert a.cab["Sec-WebSocket-Accept"] == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="  # exemplo da RFC 6455
+        assert a.entra("errada") == {"erro": "chave"} and a.le() is None
+        ctx = ssl.create_default_context(cafile=None)
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # certificado nosso, só neste teste local
+        a = PaginaFalsa(ps, f"https://127.0.0.1:{ps}", ctx)
+        assert a.entra(c.chave)["ok"]
+        R = n.rot("y", .7) @ n.rot("x", .3)
+        a.gira(R)
+        espera(lambda: s.lista())
+        assert np.allclose(s.lista()[0].R, R, atol=1e-5) and not vezes  # sem headset ninguém captura a tela
+        h = PaginaFalsa(p)
+        assert h.entra(c.chave, "headset", "f" * 16)["fov"] == celular.FOV
+        h.gira(n.rot("y", 1.) @ n.rot("x", .2))
+        espera(lambda: c.cabeca() is not None)
+        assert np.allclose(c.cabeca(), n.rot("x", .2), atol=1e-5)
+        h.gira(n.rot("y", 1.5) @ n.rot("x", .2))
+        espera(lambda: abs(n.euler(c.cabeca() if c.cabeca() is not None else np.eye(3))[0] - .5) < 1e-4)
+        q1 = [h.le(), h.le()]
+        assert all(b[0] == 1 and cv2.imdecode(np.frombuffer(b[17:], np.uint8), 1).shape == (108, 192, 3) for b in q1)
+        antes = len(vezes)
+        for _ in range(10):
+            h.gira(np.eye(3))
+            time.sleep(.03)
+        assert len(vezes) == antes  # dois quadros sem confirmação: não empilha
+        h.manda({"ack": 1})
+        assert h.le()[0] == 1
+        h.manda({"recentrar": 1})
+        h.manda({"j": [.5, -2], "b": {"gatilho": 1, "nada": 1}})
+        espera(lambda: c.mandos())
+        assert c.mandos()[0]["eixo"] == (.5, -1.) and c.mandos()[1]["gatilho"] == 1 and np.allclose(c.cabeca(), np.eye(3), atol=1e-5)
+        h.manda({"j": [.5, 0], "b": {"virar": 1}})
+        espera(lambda: c.mandos() and c.mandos()[1]["eixo"] == (.5, 0.))
+        time.sleep(.35)
+        assert c.mandos() is None  # silêncio: solta tudo
+        h.manda({"j": ["x", None]})
+        while h.le() is not None:
+            pass
+        espera(lambda: len(c.ligacoes) == 1)
+        a.manda(b"x" * 70000)
+        espera(lambda: not c.ligacoes)
+        feito = []
+        r = lambda cmd, **k: (feito.append(cmd), type("R", (), dict(returncode=len(feito) > 2))())[1]
+        assert c.cabo(r) == "" and feito[0][1] == "reverse" and c.chave in feito[1][-1] and "depuração USB" in c.cabo(r)
+
+        def sem_adb(*a, **k):
+            raise FileNotFoundError
+        assert "adb" in c.cabo(sem_adb)
+    finally:
+        c.fecha()
+        s.fecha()
+
+
+class RastreadorFalso:
+    """Uma pessoa parada na frente da câmera, sem câmera e sem IA."""
+    P = None
+
+    def __init__(self, nome, cfg, cal):
+        self.cam = type("C", (), dict(nome=nome, conectada=True, falhas=0))()
+        self.tam, self.erro, self.vista, self.formas, self.K, self.dist, self.fps = (1920, 1080), None, None, None, K, np.zeros(5), 30.
+        self.antigo, self.ini = [], time.perf_counter()
+
+    def historico(self, k=None):
+        P = n.boneco(parado=True) if self.P is None else self.P
+        return [*self.antigo, (time.perf_counter(), ve(P, camera(0)))]
+
+    def quadro(self):
+        return None
+
+    def fecha(self):
+        pass
+
+
+def escuta():
+    r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    r.bind(("127.0.0.1", 0))
+    r.settimeout(3)
+    return r, r.getsockname()[1]
+
+
+def t_procura_quest():
+    """Acha o VRChat de outro aparelho pelo anúncio na rede e ignora o que roda neste PC."""
+    r, guarda = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), saida.meus_ips
+    try:
+        r.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        r.bind(("", 5353))
+        r.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("224.0.0.251") + bytes(4))
+        eu = guarda()
+    except OSError:
+        r.close()
+        return "pulado: esta rede não deixa testar"  # o autoteste da instalação não pode falhar por causa do roteador
+
+    def responde():
+        try:
+            while True:
+                b, a = r.recvfrom(2000)
+                if b"_oscjson" in b and b[2:4] == bytes(2):
+                    r.sendto(bytes(2) + b"\x84\0" + b[4:] + b"\x13VRChat-Client-AB12CD", a)
+        except OSError:
+            pass
+    threading.Thread(target=responde, daemon=True).start()
+    try:
+        assert saida.procura_quest(.8) not in eu
+        saida.meus_ips = lambda: set()
+        ip = saida.procura_quest()
+        return "" if ip in eu else "pulado: esta rede não devolve a pergunta"
+    finally:
+        saida.meus_ips = guarda
+        r.close()
+
+
+def t_motor_quest():
+    """O caminho inteiro sem SteamVR: câmera -> corpo -> trackers OSC, gesto e parte custom chegando na porta do VRChat, e VMC."""
+    guarda = mocap.Rastreador, mocap.CAL, saida.VRCHAT, saida.VMC_SAIDA, saida.SaidaQuest.__init__.__defaults__
+    (r, porta), (v, porta_v) = escuta(), escuta()
+    mocap.Rastreador, mocap.CAL = RastreadorFalso, Path(tempfile.mkdtemp()) / "cal.json"
+    saida.VRCHAT, saida.VMC_SAIDA, saida.SaidaQuest.__init__.__defaults__ = porta, porta_v, (porta,)
+    m = None
+    try:
+        m = mocap.Motor({**CFG, "cameras": [0], "contagem_s": 1, "destino": "quest", "quest_ip": "127.0.0.1", "rosto": True, "vmc": True,
+                         "sensores": {"x": "custom:Cauda", "y": "coxa_d"}, "trackers": ["quadril", "pes"]})
+        espera(lambda: m.situacao()[0] == "calibrar")
+        assert m.rosto is None  # o headset tampa o rosto
+        m.pede("calibrar")
+        espera(lambda: m.situacao()[0] == "ativo")
+        R, vistos, fim = n.rot("x", .4), {}, time.perf_counter() + 2.5
+        while time.perf_counter() < fim:
+            m.sensores.celular("x", "x", R, time.perf_counter())
+            m.sensores.celular("y", "y", np.eye(3), time.perf_counter())
+            vistos |= dict(abre_pacote(r.recv(3000)))
+        assert {"/tracking/trackers/1/position", "/tracking/trackers/3/rotation", "/tracking/trackers/head/position", "/tracking/trackers/head/rotation",
+                "/avatar/parameters/MocapGestoE", "/avatar/parameters/MocapGestoD", "/avatar/parameters/Cauda_X", "/avatar/parameters/Cauda_Toque"} <= set(vistos), sorted(vistos)
+        assert abs(vistos["/tracking/trackers/head/rotation"][1]) < 1 and "/VMC/Ext/Bone/Pos" in dict(abre_pacote(v.recv(5000)))
+        y = vistos["/tracking/trackers/1/position"][1]
+        assert abs(y - n.boneco(parado=True)[list(n.QUADRIL)].mean(0)[1]) < .05
+    finally:
+        if m:
+            m.fecha()
+            assert m.erro is None, m.erro
+        mocap.Rastreador, mocap.CAL, saida.VRCHAT, saida.VMC_SAIDA, saida.SaidaQuest.__init__.__defaults__ = guarda
+        r.close()
+        v.close()
+
+
+def t_motor_vrbox():
+    """Celular na cabeça: a rotação dele vai direto para o VRto3D, a posição vem da câmera e o joystick aperta os botões."""
+    guarda = mocap.Rastreador, mocap.CAL, mocap.config_vrto3d, mocap.Celular
+    (r, porta), pasta = escuta(), Path(tempfile.mkdtemp())
+    mocap.Rastreador, mocap.CAL, mocap.config_vrto3d = RastreadorFalso, pasta / "cal.json", lambda: dict(open_track_port=porta)
+    mocap.Celular = lambda s, pede: guarda[3](s, pede, 0, 0, lambda: None, pasta)
+    m = None
+    try:
+        m = mocap.Motor({**CFG, "cameras": [0], "contagem_s": 1, "headset": True, "rosto": True})
+        espera(lambda: m.situacao()[0] == "calibrar")
+        h = PaginaFalsa(m.cel.servidores[0].server_address[1])
+        h.entra(m.cel.chave, "headset")
+
+        def segue(R, s=.3):
+            fim = time.perf_counter() + s
+            while time.perf_counter() < fim:
+                h.gira(R)
+                time.sleep(.02)
+            while True:  # só o mais novo interessa
+                b = r.recv(100)
+                r.setblocking(False)
+                try:
+                    while True:
+                        b = r.recv(100)
+                except BlockingIOError:
+                    r.settimeout(3)
+                    return struct.unpack("<6d", b)
+        segue(n.rot("y", 2.))
+        assert abs(segue(n.rot("y", 2.) @ n.rot("x", .3))[4] - np.degrees(.3)) < .1  # antes de calibrar já dá para olhar em volta
+        m.pede("calibrar")
+        for _ in range(12):
+            segue(n.rot("y", 2.))
+        assert m.corpo.pronto and m.d
+        h.manda({"j": [0, 1], "b": {"gatilho": 1}})
+        x = segue(n.rot("y", 2.5))
+        assert abs(x[3] + np.degrees(.5)) < 2.5, x  # 0,5 rad depois de recentrar, sem o "giro da visão" do monitor
+        assert abs(x[1] + 100 * (n.boneco(parado=True)[n.OLHO_E, 1] - 1)) < 6, x
+        assert m.cel.mandos()[1]["gatilho"] == 1
+    finally:
+        if m:
+            m.fecha()
+            assert m.erro is None, m.erro
+        mocap.Rastreador, mocap.CAL, mocap.config_vrto3d, mocap.Celular = guarda
+        r.close()
+
+
+def t_sessao_pessoa():
+    """A sessão sem tabuleiro grava uma calibração que o motor aceita, e explica quando a pessoa andou pouco."""
+    cams = camera(0), camera(60)
+    hs, agora = anda(cams, .05), time.perf_counter
+    ini = agora() - 21
+
+    class Falso(RastreadorFalso):
+        passo = None
+
+        def __init__(self, nome, cfg, cal):
+            super().__init__(nome, cfg, cal)
+            i = int(nome)
+            self.antigo = [(t + ini, x) for t, x in (hs if self.passo is None else self.passo)[i]]
+
+        def historico(self, k=None):
+            return [*self.antigo, (agora(), self.antigo[-1][1])]
+    guarda = mocap.Rastreador, mocap.CAL, mocap.CalibraPessoa.META
+    mocap.Rastreador, mocap.CAL, mocap.CalibraPessoa.META = Falso, Path(tempfile.mkdtemp()) / "cal.json", .3
+    P = n.boneco(parado=True)
+    cfg = {**CFG, "cameras": [0, 1], "altura": (np.linalg.norm(P[[7, 8]].mean(0) - P[[27, 28]].mean(0)) + .08) / .93}
+    try:
+        s = mocap.CalibraPessoa(cfg)
+        espera(lambda: s.pronto or s.erro or s.nota, 40)
+        assert s.pronto, (s.erro, s.nota)
+        s.fecha()
+        cal = mocap.le(mocap.CAL, {})[0]
+        ext, aviso = mocap.ext_de(cal, cfg, s.rs)
+        assert ext and not aviso and abs(ext["angulo"] - 60) < 4 and abs(cal["atraso"] - .05) < .03
+        assert abs(cal["cameras"]["0"]["K"][0][0] / 1370 - 1) < .06
+        Falso.passo = anda(cams, passo=.03)
+        s = mocap.CalibraPessoa(cfg)
+        espera(lambda: s.nota or s.erro or s.pronto, 40)
+        assert "pouco" in s.nota and s.situacao()[1] == "Ande mais um pouco"
+        s.fecha()
+    finally:
+        mocap.Rastreador, mocap.CAL, mocap.CalibraPessoa.META = guarda
+
+
+if __name__ == "__main__":
+    for nome, f in list(globals().items()):
+        if nome.startswith("t_"):
+            print("OK ", nome[2:], f() or "", flush=True)
