@@ -1,5 +1,5 @@
-"""O celular pela página web, sem aplicativo: sensor preso no corpo, headset de VR Box e o joystick que vem com ele.
-Só atende quem tem a chave do QR, que muda a cada vez que o programa abre."""
+"""O celular, pelo aplicativo ou pela página web: sensor preso no corpo, headset de VR Box com joystick e, no aplicativo, câmera.
+Só atende quem leu o QR, que muda a cada vez que o programa abre, ou um aplicativo que já o leu antes."""
 import base64
 import hashlib
 import hmac
@@ -30,7 +30,11 @@ AQUI = Path(__file__).parent
 PORTA_USB, PORTA = 8765, 8766
 FOV = 96.  # graus por olho, na horizontal e na vertical; o VRto3D é ajustado para o mesmo valor
 ATRASO_IMAGEM = .045  # entre a rotação chegar ao jogo e aparecer na tela capturada
-MAIOR, CONEXOES = 65536, 8
+MAIOR, QUADRO, CONEXOES = 65536, 8 << 20, 8  # maior mensagem de cada papel: só a câmera manda coisa grande
+PAPEIS = ("sensor", "headset", "camera")
+APP = "io.github.richard1410.vbtmotion"
+ARQUIVOS = {"/letra.ttf": ("letra/AtkinsonHyperlegibleNext-Regular.ttf", "font/ttf"), **{f"/fig/{k}.webp": (f"poses/celular_{k}.webp", "image/webp") for k in PAPEIS}}
+GIRA = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
 BOTOES = ("gatilho", "punho", "menu", "pulo")
 
 
@@ -84,6 +88,7 @@ class Ligacao:
         self.id, self.nome, self.papel, self.visto, self.ping = None, "", "", 0., None
         self.q, self.mandos, self.yaw0, self.voo = deque(maxlen=60), None, None, 0
         self.qualidade, self.enviado = 60, deque(maxlen=4)
+        self.video, self.quadro, self.n, self.giro, self.chegou = None, None, 0, 0, threading.Condition()
 
     def manda(self, dados, tipo=None):
         """Quadro WebSocket do servidor: texto (dict) ou binário (bytes)."""
@@ -103,10 +108,10 @@ class Ligacao:
             if not b & 128:
                 raise ConnectionError("sem máscara")
             k = struct.unpack(">H", self._pega(2))[0] if k == 126 else struct.unpack(">Q", self._pega(8))[0] if k == 127 else k
-            if k + len(junta) > MAIOR:
+            if k + len(junta) > (QUADRO if self.papel == "camera" else MAIOR):
                 raise ConnectionError("mensagem grande demais")
             m, d = self._pega(4), self._pega(k)
-            d = bytes(x ^ m[i & 3] for i, x in enumerate(d))
+            d = (np.frombuffer(d, np.uint8) ^ np.resize(np.frombuffer(m, np.uint8), k)).tobytes() if k else b""
             if op == 8:
                 raise ConnectionError("fechou")
             if op == 9:
@@ -127,18 +132,47 @@ class Ligacao:
         return time.perf_counter() - self.visto < .5
 
 
+class Fonte:
+    """A câmera de um celular com a cara de um cv2.VideoCapture."""
+
+    def __init__(self, cel, id):
+        self.cel, self.id, self.n = cel, id, 0
+
+    def read(self):
+        x = next((x for x in self.cel.cameras() if x.id == self.id), None)
+        if not x:
+            time.sleep(.08)
+            return False, None
+        with x.chegou:
+            if not x.chegou.wait_for(lambda: x.n != self.n and x.quadro is not None, .1):
+                return False, None
+            q, self.n, giro = x.quadro, x.n, x.giro
+        q = q.to_ndarray(format="bgr24")  # só aqui, e só o quadro mais novo: converter é o que mais custa
+        return True, cv2.rotate(q, GIRA[giro]) if giro else q
+
+    def release(self):
+        pass
+
+
 class Celular:
     def __init__(self, sensores=None, pede=lambda x: None, porta=PORTA, porta_usb=PORTA_USB, tela=tela_vrto3d, pasta=AQUI):
         self.sensores, self.pede, self.tela, self.chave, self.viva = sensores, pede, tela, secrets.token_urlsafe(16), True
         self.ligacoes, self.trava, self.aviso, self.imagem = [], threading.Lock(), None, None
         self.html, self.ip, self.servidores = pagina(), ip_local(), []
+        self.camera, self.digital, self.arq = (1920, 1080, 60), "", pasta / "celulares.json"
+        try:
+            self.pares = {str(k): str(v) for k, v in json.loads(self.arq.read_text("utf8")).items()}  # aparelho -> sha256 da senha que demos a ele
+        except (OSError, ValueError, AttributeError):
+            self.pares = {}
         for onde, p, seguro in (("127.0.0.1", porta_usb, False), ("0.0.0.0", porta, True)):
             try:
                 s = http.server.ThreadingHTTPServer((onde, p), type("P", (_Pagina,), dict(cel=self)))
                 s.daemon_threads = True
                 if seguro:
                     c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-                    c.load_cert_chain(certificado(self.ip, pasta / "celular.pem"))
+                    arq = certificado(self.ip, pasta / "celular.pem")
+                    c.load_cert_chain(arq)
+                    self.digital = base64.urlsafe_b64encode(hashlib.sha256(ssl.PEM_cert_to_DER_cert(re.search("-----BEGIN CERT.+", arq.read_text(), re.S)[0])).digest()).decode().rstrip("=")
                     s.socket = c.wrap_socket(s.socket, server_side=True, do_handshake_on_connect=False)  # na thread da conexão: ninguém trava os outros
             except ImportError:
                 self.aviso = T("Falta um componente para o celular. Rode o instalador de novo.")
@@ -153,25 +187,34 @@ class Celular:
         self.th.start()
 
     def url(self):
-        return f"https://{self.ip}:{self.servidores[-1].server_address[1]}/#{self.chave}" if self.servidores else ""
+        """Depois do ponto vai a digital do certificado: com ela o aplicativo sabe que fala com este PC, sem aviso nem pergunta."""
+        return f"https://{self.ip}:{self.servidores[-1].server_address[1]}/#{self.chave}.{self.digital}" if self.servidores else ""
+
+    def cameras(self):
+        """Os celulares que estão mandando imagem agora."""
+        return [x for x in list(self.ligacoes) if x.papel == "camera" and x.viva and x.quadro is not None]
+
+    def esquece(self):
+        """Nenhum aplicativo entra mais sem ler o QR."""
+        self.pares = {}
+        self.arq.unlink(missing_ok=True)
 
     def cabo(self, roda=subprocess.run):
-        """Abre a página no Android ligado por USB, sem Wi-Fi nem aviso de certificado. -> "" ou o que a pessoa precisa fazer."""
+        """Abre o aplicativo, ou a página, no Android ligado por USB. Sem Wi-Fi. -> "" ou o que a pessoa precisa fazer."""
         porta = self.servidores[0].server_address[1]
+
+        def adb(*x):
+            r = roda(["adb", *x], capture_output=True, text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return not r.returncode and "Error" not in f"{r.stdout}{r.stderr}"  # o am devolve 0 mesmo quando não acha quem abra
+        abre = "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"'http://localhost:{porta}/#{self.chave}'"
         try:
-            for x in (("reverse", f"tcp:{porta}", f"tcp:{porta}"), ("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"'http://localhost:{porta}/#{self.chave}'")):
-                r = roda(["adb", *x], capture_output=True, text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                if r.returncode:
-                    return T("O PC não conseguiu falar com o celular. Ligue a depuração USB nas opções do desenvolvedor, aceite o aviso que aparece na tela dele e tente de novo.")
+            if not adb("reverse", f"tcp:{porta}", f"tcp:{porta}") or not (adb(*abre, "-p", APP) or adb(*abre)):
+                return T("O PC não conseguiu falar com o celular. Ligue a depuração USB nas opções do desenvolvedor, aceite o aviso que aparece na tela dele e tente de novo.")
         except FileNotFoundError:
             return T("Falta o programa adb, do Google. No terminal, rode:  {comando}\nDepois reabra este programa.", comando="winget install Google.PlatformTools" if os.name == "nt" else "sudo apt install adb")
         except (OSError, subprocess.SubprocessError):
             return T("O celular não respondeu pelo cabo. Tire e ponha o cabo de novo.")
         return ""
-
-    def qr(self):
-        """QR da página, em cinza, um pixel por quadradinho."""
-        return cv2.QRCodeEncoder.create().encode(self.url())
 
     def fecha(self):
         self.viva = False
@@ -190,12 +233,27 @@ class Celular:
         """Uma página conectada, até ela sair."""
         tipo, b = x.le()
         oi = json.loads(b)
-        if not hmac.compare_digest(str(oi.get("chave", "")).encode(), self.chave.encode()):
+        x.id, resumo = str(oi.get("id", "")), lambda v: hashlib.sha256(str(v).encode()).hexdigest()
+        leu = hmac.compare_digest(str(oi.get("chave", "")).encode(), self.chave.encode())
+        if not leu and not hmac.compare_digest(resumo(oi.get("par", "")), self.pares.get(x.id, "")):
             x.manda({"erro": "chave"})
             return
-        x.id, x.papel = str(oi.get("id", "")), "headset" if oi.get("papel") == "headset" else "sensor"
         if not re.fullmatch(r"[a-z0-9]{8,32}", x.id):
             return
+        x.papel = oi["papel"] if oi.get("papel") in PAPEIS else "sensor"
+        if x.papel == "camera":
+            try:
+                import av
+            except ImportError:
+                x.manda({"erro": "camera"})
+                return
+            x.video = av.CodecContext.create("h264", "r")
+            x.video.thread_count = 1  # com mais, ele segura quadros para dividir o trabalho
+        oi_dele = {"ok": 1, "fov": FOV, "camera": self.camera}
+        if leu and oi.get("app"):  # da próxima vez, este aplicativo entra sem ler o QR
+            oi_dele["par"] = secrets.token_urlsafe(24)
+            self.pares = {**dict(list(self.pares.items())[-19:]), x.id: resumo(oi_dele["par"])}
+            self.arq.write_text(json.dumps(self.pares), "utf8")
         x.nome, x.visto = T("Celular {id}", id=x.id[:4].upper()), time.perf_counter()
         with self.trava:
             velhas = [y for y in self.ligacoes if y.id == x.id or x.papel == y.papel == "headset"]  # reabriu a página: vale a nova
@@ -207,7 +265,7 @@ class Celular:
                 y.sock.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-        x.manda({"ok": 1, "fov": FOV})
+        x.manda(oi_dele)
         while self.viva:
             tipo, b = x.le()
             self.recebe(x, tipo, b, time.perf_counter())
@@ -215,7 +273,17 @@ class Celular:
     def recebe(self, x, tipo, b, t):
         x.visto = t
         if tipo == 2:
-            if len(b) == 17 and b[0] == 1:
+            if x.video and b[:1] == b"\2":
+                import av
+                try:
+                    qs = x.video.decode(av.Packet(b[1:]))
+                except av.FFmpegError:  # começou no meio ou veio um pedaço ruim: o próximo quadro inteiro conserta
+                    return
+                if qs:
+                    with x.chegou:
+                        x.quadro, x.n = qs[-1], x.n + 1
+                        x.chegou.notify_all()
+            elif len(b) == 17 and b[0] == 1:
                 q = struct.unpack("<4f", b[1:])
                 R = EIXOS @ matriz(*q)
                 x.q.append((t, q, R))
@@ -237,6 +305,8 @@ class Celular:
             x.voo = max(0, x.voo - 1)
             if x.enviado:  # rede lenta: imagem pior chega antes, e atraso enjoa mais que imagem feia
                 x.qualidade = int(np.clip(x.qualidade + (2 if t - x.enviado.popleft() < .045 else -6), 25, 80))
+        if m.get("giro") in (0, *GIRA):
+            x.giro = m["giro"]
         if "p" in m:
             x.manda({"p": m["p"]})
         if "ms" in m:
@@ -333,6 +403,9 @@ class _Pagina(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0] == "/":
             return self._responde(200, self.cel.html, "text/html")
+        if self.path in ARQUIVOS:
+            arq, tipo = ARQUIVOS[self.path]
+            return self._responde(200, (AQUI / arq).read_bytes(), tipo)
         ch = self.headers.get("Sec-WebSocket-Key")
         if self.path != "/ws" or not ch:
             return self._responde(404)

@@ -1,0 +1,132 @@
+"""Prova o aplicativo num emulador ou celular ligado pelo adb, falando com o servidor de verdade: python celular/prova.py aplicativo.apk
+Com o APK de teste (assembleDebug) prova tudo; com o final, só o caminho do cabo, porque o resto escreve direto nos dados dele."""
+import hashlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).parent.parent
+sys.path.insert(0, str(RAIZ / "app"))
+import celular  # noqa: E402
+import sensores  # noqa: E402
+
+APP, FOTOS = celular.APP, Path(sys.argv[2] if len(sys.argv) > 2 else "fotos")
+FOTOS.mkdir(exist_ok=True)
+
+
+def adb(*x, certo=True):
+    r = subprocess.run(["adb", *x], capture_output=True, timeout=120)
+    if certo and r.returncode:
+        raise RuntimeError(f"adb {x}: {r.stderr.decode()}")
+    return r.stdout
+
+
+def espera(f, limite=40, nome=""):
+    fim = time.time() + limite
+    while time.time() < fim:
+        if (x := f()):
+            return x
+        time.sleep(.3)
+    foto("falhou")
+    print(adb("logcat", "-d", "-t", "400").decode("utf8", "replace"))
+    raise AssertionError(nome or "não aconteceu a tempo")
+
+
+def foto(nome):
+    (FOTOS / f"{nome}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def acha(txt):
+    adb("shell", "uiautomator", "dump", "/sdcard/t.xml", certo=False)
+    x = adb("shell", "cat", "/sdcard/t.xml", certo=False).decode("utf8", "replace")
+    m = re.search(rf'text="[^"]*{re.escape(txt)}[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+    return m and tuple(map(int, m.groups()))
+
+
+def toca(txt):
+    a, b, c, d = espera(lambda: acha(txt), nome=f"não achei '{txt}' na tela")
+    adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
+
+
+def abre(*x):
+    adb("shell", "am", "force-stop", APP)
+    adb("shell", "am", "start", "-W", *(x or ("-n", f"{APP}/.Tela")))
+
+
+pasta = Path(tempfile.mkdtemp())
+celular.ip_local = lambda: "10.0.2.2"  # é assim que o emulador chama este PC
+s = sensores.Sensores(dict(sensores={}, pai={}), porta=0, porta_vmc=0)
+c = celular.Celular(s, tela=lambda: None, pasta=pasta)
+assert not c.aviso, c.aviso
+par, id = "senha-de-prova", "a1b2c3d4e5f60718"
+c.pares = {id: hashlib.sha256(par.encode()).hexdigest()}
+c.camera = 1280, 720, 30
+papel = lambda p: next((x for x in c.ligacoes if x.papel == p), None)
+
+adb("install", "-r", "-g", sys.argv[1])
+
+# pelo cabo: o PC abre o aplicativo, a pessoa toca e vira câmera
+assert c.cabo() == ""
+toca("cabo" if acha("cabo") else "cable")
+espera(lambda: acha("VR Box"), nome="a página do PC não abriu pelo cabo")
+foto("escolha")
+toca("Câmera" if acha("Câmera") else "Camera")
+x = espera(lambda: papel("camera") and papel("camera").n > 30 and papel("camera"), nome="a imagem não chegou")
+n, t = x.n, time.time()
+time.sleep(3)
+print(f"câmera: {x.quadro.width} x {x.quadro.height}, {(x.n - n) / (time.time() - t):.0f} fps, giro {x.giro}")
+assert (x.quadro.width, x.quadro.height) == (1280, 720) and x.n - n > 20
+foto("camera")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+espera(lambda: not papel("camera"), nome="Voltar não parou a câmera")
+
+if "debug" not in sys.argv[1]:
+    c.fecha()
+    sys.exit(print("o APK final funciona"))
+
+# pelo Wi-Fi: certificado conferido pela digital, sem ler o QR de novo
+adb("shell", "am", "force-stop", APP)
+xml = f"<map><string name='pc'>{c.url().split('#')[0]}</string><string name='digital'>{c.digital}</string><string name='par'>{par}</string><string name='id'>{id}</string></map>"
+subprocess.run(["adb", "shell", f"run-as {APP} sh -c 'mkdir -p shared_prefs && cat > shared_prefs/pc.xml'"], input=xml.encode(), check=True, timeout=60)
+abre()
+espera(lambda: acha("mesmo PC") or acha("same PC"))
+foto("casa")
+toca("mesmo PC" if acha("mesmo PC") else "same PC")
+toca("Preso no corpo" if acha("Preso no corpo") else "Attached to")
+x = espera(lambda: papel("sensor") and papel("sensor").q and papel("sensor"), nome="a rotação não chegou")
+assert x.id == id
+foto("sensor")
+adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
+time.sleep(4)
+antes = x.q[-1][0]
+espera(lambda: x.q[-1][0] > antes + 2, 10, "com a tela apagada o sensor parou")
+print(f"sensor com a tela apagada: {1 / max((x.q[-1][0] - x.q[0][0]) / (len(x.q) - 1), 1e-6):.0f} leituras por segundo")
+x.sock.close()  # a rede caiu
+espera(lambda: papel("sensor") and papel("sensor") is not x and papel("sensor").q, nome="não reconectou sozinho")
+adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+adb("shell", "wm", "dismiss-keyguard", certo=False)
+
+# headset: tela cheia, deitado, com a rotação chegando pela página
+abre()
+toca("mesmo PC" if acha("mesmo PC") else "same PC")
+toca("Dentro do VR Box" if espera(lambda: acha("VR Box")) and acha("Dentro") else "Inside")
+toca("Entrar no jogo" if acha("Entrar no jogo") else "Enter the game")
+espera(lambda: papel("headset") and papel("headset").q, nome="o headset não conectou")
+time.sleep(2)
+foto("headset")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+espera(lambda: not papel("headset"), nome="Voltar não saiu do headset")
+
+# certificado de outro PC: não entra
+c.fecha()
+(pasta / "celular.pem").unlink()
+c = celular.Celular(s, tela=lambda: None, pasta=pasta)
+abre()
+toca("mesmo PC" if acha("mesmo PC") else "same PC")
+espera(lambda: acha("Não achei o PC") or acha("find the PC"), nome="aceitou um certificado que não é o do QR")
+foto("outro_pc")
+c.fecha()
+print("tudo certo")

@@ -17,12 +17,13 @@ import numpy as np
 
 import nucleo as n
 import saida as sai
-from celular import FOV, Celular
+from celular import FOV, GIRA, Celular, Fonte
 from conforto import ANDAR, VIRAR, Conforto
 from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, NUMERO, Acoes
 from idioma import AQUI, DADOS, IDIOMAS, T, dec, escolhe
 from rosto import Rosto
+from saida import ip_local
 from sensores import PARTES, Sensores, nome_custom
 
 VERSAO = "5.1"
@@ -226,7 +227,23 @@ def som(nome):
 
 # ---------- captura ----------
 
-GIRA = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
+
+
+CEL, TRAVA_CEL = None, threading.Lock()
+
+
+def servidor_celular(cfg):
+    """O servidor dos celulares, ou None. É um só enquanto o programa está aberto: trocar de tela ou de câmera não derruba o celular."""
+    global CEL
+    with TRAVA_CEL:
+        usa = cfg["celular"] or cfg["headset"] or any(str(c).startswith("celular/") for c in cfg["cameras"])
+        if CEL and (not usa or CEL.aviso or CEL.ip != ip_local()):  # mudou de rede ou a porta estava ocupada: começa de novo
+            CEL.fecha()
+            CEL = None
+        if usa:
+            CEL = CEL or Celular(pasta=DADOS)
+            CEL.camera = cfg["largura"], cfg["altura_img"], cfg["fps"]
+        return CEL
 
 
 class Camera:
@@ -240,6 +257,8 @@ class Camera:
         self.th.start()
 
     def _abre(self):
+        if str(self.nome).startswith("celular/"):
+            return CEL and Fonte(CEL, self.nome[8:])
         if not isinstance(self.nome, int):
             return cv2.VideoCapture(self.nome)
         for api in (cv2.CAP_DSHOW, cv2.CAP_MSMF) if os.name == "nt" else (cv2.CAP_ANY,):
@@ -725,8 +744,9 @@ class Motor:
             self.entrada, self.osc = saida.entrada, socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             if not self.boneco:
                 self.sensores = self.corpo.sensores = Sensores(cfg, self.pede)
-                if cfg["celular"] or cfg["headset"]:
-                    self.cel = Celular(self.sensores, self.pede, pasta=DADOS)
+                self.cel = servidor_celular(cfg)
+                if self.cel:
+                    self.cel.sensores, self.cel.pede = self.sensores, self.pede
                     saida.mandos = self.cel.mandos
                     if cfg["headset"] and cfg["destino"] == "steamvr":
                         saida.cabeca = self.corpo.cabeca_fora = self.cel.cabeca
@@ -742,7 +762,9 @@ class Motor:
                 saida.para()
             for r in self.rs:
                 r.fecha()
-            for x in filter(None, (self.rosto, self.cel, self.sensores)):
+            if self.cel:
+                self.cel.sensores, self.cel.pede = None, lambda x: None
+            for x in filter(None, (self.rosto, self.sensores)):
                 x.fecha()
             if self.osc:
                 self.osc.close()
@@ -960,7 +982,9 @@ class Motor:
         if not self.rs or not self.rs[0].tam or not any(r.cam.conectada for r in self.rs):
             caiu = self.rs and self.rs[0].tam
             if caiu or (self.rs and self.rs[0].cam.falhas):
-                return "camera", T("Câmera sem imagem"), T("Confira o cabo da câmera. Com o Iriun, abra no celular e no PC. Reconecto sozinho.")
+                sem = [r.cam for r in self.rs if not r.cam.conectada] or [self.rs[0].cam]
+                return "camera", T("Câmera sem imagem"), (T("Abra o VBT-Motion no celular e toque em Câmera. Reconecto sozinho.") if str(sem[0].nome).startswith("celular/")
+                                                         else T("Confira o cabo da câmera. Com o Iriun, abra no celular e no PC. Reconecto sozinho."))
             return "espera", T("Abrindo a câmera"), T("Leva alguns segundos.")
         if self.calib:
             if self.calib.falta() > 0:
@@ -994,21 +1018,29 @@ class Procura:
         self.th.start()
 
     def _loop(self, cfg):
+        servidor_celular(cfg)
         for i in range(self.total):
-            if not self.viva:
-                break
-            self.atual = i
-            c, lim = Camera(i, cfg), relogio() + 6
-            while c.t == 0 and not c.falhas and relogio() < lim and self.viva:
-                time.sleep(.02)
-            if c.t:
-                ini, k, ult = relogio(), 0, c.t
-                while relogio() - ini < 1.2 and self.viva:
-                    novo = c.espera(ult, .3)[1]
-                    k, ult = k + (novo > ult), novo
-                self.achadas.append(dict(id=i, img=c.quadro, fps=k / 1.2, escura=c.quadro.mean() < 60))
-            c.fecha()
+            if self.viva:
+                self.atual = i
+                self._prova(i, cfg)
         self.fim = True
+        while self.viva:  # o celular pode chegar a qualquer momento
+            for x in CEL.cameras() if CEL else ():
+                if f"celular/{x.id}" not in [a["id"] for a in self.achadas]:
+                    self._prova(f"celular/{x.id}", cfg)
+            time.sleep(.2)
+
+    def _prova(self, i, cfg):
+        c, lim = Camera(i, cfg), relogio() + 6
+        while c.t == 0 and not c.falhas and relogio() < lim and self.viva:
+            time.sleep(.02)
+        if c.t:
+            ini, k, ult = relogio(), 0, c.t
+            while relogio() - ini < 1.2 and self.viva:
+                novo = c.espera(ult, .3)[1]
+                k, ult = k + (novo > ult), novo
+            self.achadas.append(dict(id=i, img=c.quadro, fps=k / 1.2, escura=c.quadro.mean() < 60))
+        c.fecha()
 
     def fecha(self):
         self.viva = False
@@ -1021,7 +1053,7 @@ class Procura:
         if not self.fim:
             return "espera", T("Procurando câmeras"), T("Testando a entrada {i} de {total}.", i=self.atual + 1, total=self.total)
         if not self.achadas:
-            return "camera", T("Nenhuma câmera encontrada"), T("Ligue uma webcam, ou abra o Iriun no celular e no PC. Feche outros programas que usem a câmera.")
+            return "camera", T("Nenhuma câmera encontrada"), T("Ligue uma webcam ou use o celular. Feche outros programas que usem a câmera.")
         return "escolher", T("Escolha a câmera"), T("Clique na imagem certa. Com duas, marque primeiro a que fica na sua frente.")
 
 

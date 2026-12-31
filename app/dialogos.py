@@ -1,4 +1,5 @@
 """Telas de Dispositivos, Gestos, Virar e andar, Acessibilidade e o começo da calibração com duas câmeras."""
+import cv2
 import numpy as np
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
@@ -144,6 +145,76 @@ class LinhaSensor(QWidget):
             self.estado.setText(t)
 
 
+BAIXA = "https://github.com/richard1410/VBT-Motion/releases/latest/download/VBT-Motion.apk"
+PAPEL = dict(sensor="sensor", headset="headset", camera="câmera")
+
+
+def desenha_qr(txt, lado):
+    """QR nítido: cada quadradinho ocupa um número inteiro de pixels."""
+    q = np.pad(cv2.QRCodeEncoder.create().encode(txt), 2, constant_values=255).astype(np.uint8)
+    k = max(1, lado // len(q))
+    img = QImage(q.tobytes(), len(q), len(q), len(q), QImage.Format_Grayscale8)
+    return QPixmap.fromImage(img).scaled(k * len(q), k * len(q), Qt.KeepAspectRatio, Qt.FastTransformation)
+
+
+class CelularCamera(Tela):
+    """Dois QR: um instala o aplicativo, o outro liga o celular. Quando a imagem chega, ela já aparece na escolha de câmera."""
+
+    def __init__(self, dona):
+        super().__init__(dona, T("Usar o celular como câmera"))
+        self.cfg["celular"] = True
+        self.dona.salva()
+        self.url, self.cel = None, mocap.servidor_celular(self.cfg)
+        lados, self.qr = QHBoxLayout(), QLabel()
+        lados.setSpacing(28)
+        self.app = QLabel()
+        self.app.setPixmap(desenha_qr(BAIXA, 210))
+        self.app.setAccessibleName(T("QR para baixar o aplicativo: {link}", link=BAIXA))
+        self.qr.setAccessibleName(T("QR que liga o celular a este PC"))
+        for q, a, b in ((self.app, T("1. Instale o aplicativo"), T("Aponte a câmera do celular para este QR. É para Android 7 ou mais novo. Se ele perguntar, permita instalar pelo navegador.")),
+                        (self.qr, T("2. Leia este com o aplicativo"), T("Abra o VBT-Motion no celular, toque em Ler o QR do PC e escolha Câmera. O celular precisa estar no mesmo Wi-Fi."))):
+            c = QVBoxLayout()
+            c.setSpacing(8)
+            c.addWidget(rotulo(a, 16, peso=QFont.DemiBold))
+            c.addWidget(q)
+            c.addWidget(rotulo(b, 13))
+            c.addStretch()
+            lados.addLayout(c, 1)
+        self.v.addLayout(lados)
+        self.estado = rotulo(px=15)
+        self.v.addWidget(self.estado)
+        self.v.addStretch()
+        self.cabo = botao(T("Usar cabo USB"), self._cabo)
+        self.cabo.setToolTip(T("Mais estável que o Wi-Fi, e carrega o celular enquanto você joga."))
+        self.fim(self.cabo)
+        self.resize(620, 460)
+        self.passo = QTimer(self, interval=250)
+        self.passo.timeout.connect(self.atualiza)
+        self.passo.start()
+        self.atualiza()
+
+    def _cabo(self):
+        cabo(self, self.cel)
+
+    def atualiza(self):
+        self.cel = mocap.CEL or self.cel
+        if self.cel.url() != self.url:
+            self.url = self.cel.url()
+            if self.url:
+                self.qr.setPixmap(desenha_qr(self.url, 210))
+        x = next(iter(self.cel.cameras()), None)
+        self.estado.setText(self.cel.aviso or (T("{nome} mandando imagem de {w} x {h}. Pode fechar esta tela.", nome=x.nome, w=x.quadro.width, h=x.quadro.height) if x
+                                               else T("Esperando o celular. Se ele não conectar, libere o programa no firewall para redes privadas, ou use o cabo.")))
+
+
+def cabo(tela, cel):
+    tela.setCursor(Qt.WaitCursor)
+    falta = cel.cabo()
+    tela.unsetCursor()
+    if falta:
+        tela.dona.avisa(T("Ainda não deu pelo cabo"), falta)
+
+
 class Dispositivos(Tela):
     def __init__(self, dona):
         super().__init__(dona, T("Dispositivos"), CorpoSensores(dona), 400)
@@ -164,7 +235,7 @@ class Dispositivos(Tela):
         self.rola = rola
         self.v.addWidget(rola, 1)
         secao(self.v, T("Celular"))
-        self.usa = QCheckBox(T("Aceitar celulares como sensor, headset ou joystick"))
+        self.usa = QCheckBox(T("Aceitar celulares como câmera, sensor ou headset"))
         self.usa.setChecked(self.cfg["celular"] or self.cfg["headset"])
         self.usa.setEnabled(not self.cfg["headset"])
         self.usa.toggled.connect(self._celular)
@@ -189,15 +260,13 @@ class Dispositivos(Tela):
 
     def _celular(self, sim):
         self.muda("celular", sim)
+        if not sim and mocap.CEL:
+            mocap.CEL.esquece()
         self.dona.salva()
         self.dona.voltar()
 
     def _cabo(self):
-        self.setCursor(Qt.WaitCursor)
-        falta = self.dona.sessao.cel.cabo()
-        self.unsetCursor()
-        if falta:
-            self.dona.avisa(T("Ainda não deu pelo cabo"), falta)
+        cabo(self, self.dona.sessao.cel)
 
     def atualiza(self):
         s = self.dona.sessao
@@ -228,13 +297,12 @@ class Dispositivos(Tela):
         if c and c.url() != self.url:
             self.url = c.url()
             if self.url:
-                q = np.pad(c.qr(), 2, constant_values=255).astype(np.uint8)
-                img = QImage(q.tobytes(), q.shape[1], q.shape[0], q.shape[1], QImage.Format_Grayscale8)
-                self.qr.setPixmap(QPixmap.fromImage(img).scaled(150, 150, Qt.KeepAspectRatio, Qt.FastTransformation))
+                self.qr.setPixmap(desenha_qr(self.url, 190))
         if self.como.isVisible():
-            lig = [f"{x.nome}: {'headset' if x.papel == 'headset' else 'sensor'}" + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "") for x in list(c.ligacoes)] if c else []
-            self.como.setText((c.aviso if c else "") or "\n".join(lig) or T("Aponte a câmera do celular para o QR, com ele no mesmo Wi-Fi. O navegador vai dizer que a página não é segura, "
-                              "porque quem a criou foi este PC: toque em Avançado e em Continuar.\n\nSe não abrir, libere o programa no firewall para redes privadas."))
+            lig = [f"{x.nome}: {T(PAPEL[x.papel])}" + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "") for x in list(c.ligacoes)] if c else []
+            self.como.setText((c.aviso if c else "") or "\n".join(lig) or T("Com o aplicativo, toque em Ler o QR do PC. O celular precisa estar no mesmo Wi-Fi.\n\n"
+                              "Sem ele, aponte a câmera do celular para o QR. O navegador vai dizer que a página não é segura, porque quem a criou foi este PC: "
+                              "toque em Avançado e em Continuar.\n\nSe não abrir, libere o programa no firewall para redes privadas."))
 
 
 class Pose(QAbstractButton):
@@ -314,7 +382,7 @@ class Vestindo(QWidget):
             self.k, self.t0 = self.k + 1, mocap.relogio()
             if self.k == len(self.CENAS):
                 return self.sai()
-        self.update()
+            self.update()
 
     def sai(self):
         Vestindo.visto, self.tela.vestindo = True, None
@@ -330,23 +398,12 @@ class Vestindo(QWidget):
         self.sai()
 
     def paintEvent(self, _):
-        p, t, k = QPainter(self), mocap.relogio() - self.t0, min(self.k, 3)
+        p, k = QPainter(self), min(self.k, 3)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         p.fillRect(self.rect(), QColor(PALCO))
         m, meio = self.figs[k], self.width() / 2
         lado = min(400, self.height() - 110)
-        p.save()
-        p.translate(meio, 20 + lado)  # gira e balança pelos pés
-        if k == 0:
-            p.rotate(1.6 * np.sin(t * 9))
-        elif k == 1:  # a briga com o elástico
-            p.translate(3 * np.sin(t * 43), 0)
-            p.scale(1 - .012 * np.sin(t * 17), 1 + .02 * np.sin(t * 17))
-        elif k == 3:
-            e = 1 + .06 * np.exp(-t * 7) * np.cos(t * 22)
-            p.scale(e, e)
-        p.drawPixmap(QRectF(-lado / 2, -lado, lado, lado), m, QRectF(m.rect()))
-        p.restore()
+        p.drawPixmap(QRectF(meio - lado / 2, 20, lado, lado), m, QRectF(m.rect()))
         p.setPen(QColor(TEXTO))
         p.setFont(fonte(20, QFont.Bold))
         p.drawText(QRectF(0, self.height() - 80, self.width(), 30), Qt.AlignCenter, T("Preparando cena"))

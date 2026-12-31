@@ -16,3 +16,10 @@ dist/
 saida/
 *.spec
 app/instalador/figuras/
+
+# Aplicativo Android montado, telas da prova e quem já se conectou
+*.apk
+fotos*/
+celulares.json
+*.jks
+*.keystore

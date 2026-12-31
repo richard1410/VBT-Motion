@@ -22,7 +22,7 @@ import mascote
 import mocap
 import nucleo as n
 from bvh import Gravacao
-from dialogos import Acessibilidade, Dispositivos, DuasCameras, Gestos, Virar
+from dialogos import Acessibilidade, CelularCamera, Dispositivos, DuasCameras, Gestos, Virar
 from idioma import IDIOMAS, LINGUAS, T, atual
 from painel_vr import ALTURA, LARGURA, Painel
 from saida import procura_quest
@@ -574,6 +574,9 @@ class Janela(QMainWindow):
         ve.addLayout(self.grade)
         ve.addSpacing(10)
         ve.addWidget(self.pergunta, 0, Qt.AlignLeft)
+        ve.addSpacing(6)
+        self.b_celular = botao(T("Usar o celular como câmera"), lambda: self.abre(CelularCamera))
+        ve.addWidget(self.b_celular, 0, Qt.AlignLeft)
         ve.addStretch()
         self.cheio = ve
         self.grade.setAlignment(Qt.AlignLeft)
@@ -1006,7 +1009,8 @@ class Janela(QMainWindow):
         for a in achadas[len(self.minis):]:
             h, w = a["img"].shape[:2]
             b = QToolButton()
-            b.setText(T("Imagem escura, acenda uma luz") if a["escura"] else f"{w} x {h}, {a['fps']:.0f} fps")
+            do_celular = str(a["id"]).startswith("celular/")
+            b.setText((T("Celular") + ": " if do_celular else "") + (T("Imagem escura, acenda uma luz") if a["escura"] else f"{w} x {h}, {a['fps']:.0f} fps"))
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             b.setCheckable(True)
             self._icone(b, a)
@@ -1015,6 +1019,8 @@ class Janela(QMainWindow):
             b.toggled.connect(lambda sim, i=a["id"]: self._marca(i, sim))
             self.grade.addWidget(b, len(self.minis) // 3, len(self.minis) % 3)
             self.minis.append(b)
+            if do_celular:  # a pessoa acabou de ligar o celular para isto
+                b.setChecked(True)
         if s and proc and s.fim and len(achadas) == 1 and not self.marcadas and not getattr(s, "sugeriu", False):
             s.sugeriu = True
             self.minis[0].setChecked(True)
@@ -1162,6 +1168,8 @@ class Janela(QMainWindow):
             self.sessao = self.trocando[1].get("nova")
         if self.sessao:
             self.sessao.fecha()
+        if mocap.CEL:
+            mocap.CEL.fecha()
         e.accept()
 
 

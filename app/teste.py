@@ -1,4 +1,6 @@
 """Autoteste sem câmera nem SteamVR: python teste.py"""
+import base64
+import hashlib
 import json
 import os
 import socket
@@ -1302,8 +1304,8 @@ class PaginaFalsa:
         b = self.f.read(k)
         return json.loads(b) if a[0] & 15 == 1 else b
 
-    def entra(self, chave, papel="sensor", id="abcdef0123456789"):
-        self.manda(dict(chave=chave, papel=papel, id=id))
+    def entra(self, chave, papel="sensor", id="abcdef0123456789", **mais):
+        self.manda(dict(chave=chave, papel=papel, id=id, **mais))
         return self.le()
 
     def gira(self, R):
@@ -1325,7 +1327,10 @@ def t_celular():
         p, ps = (x.server_address[1] for x in c.servidores)
         with urllib.request.urlopen(f"http://127.0.0.1:{p}/") as r:
             assert b"VBT-Motion" in r.read() and r.headers["X-Frame-Options"] == "DENY"
-        assert cv2.QRCodeDetector().detectAndDecode(cv2.copyMakeBorder(cv2.resize(c.qr(), None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST), 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255))[0] == c.url()
+        assert cv2.QRCodeDetector().detectAndDecode(cv2.copyMakeBorder(cv2.resize(cv2.QRCodeEncoder.create().encode(c.url()), None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST), 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255))[0] == c.url()
+        for x in celular.ARQUIVOS:
+            with urllib.request.urlopen(f"http://127.0.0.1:{p}{x}") as r:
+                assert len(r.read()) > 5000
         assert " 403 " in PaginaFalsa(p, "https://site-ruim.com").linha
         a = PaginaFalsa(p)
         assert a.cab["Sec-WebSocket-Accept"] == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="  # exemplo da RFC 6455
@@ -1333,6 +1338,7 @@ def t_celular():
         ctx = ssl.create_default_context(cafile=None)
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # certificado nosso, só neste teste local
         a = PaginaFalsa(ps, f"https://127.0.0.1:{ps}", ctx)
+        assert base64.urlsafe_b64encode(hashlib.sha256(a.s.getpeercert(True)).digest()).decode().rstrip("=") == c.url().split(".")[-1]  # o aplicativo só fala com este certificado
         assert a.entra(c.chave)["ok"]
         R = n.rot("y", .7) @ n.rot("x", .3)
         a.gira(R)
@@ -1372,8 +1378,10 @@ def t_celular():
             pass
         espera(lambda: not c.ligacoes)
         feito = []
-        r = lambda cmd, **k: (feito.append(cmd), type("R", (), dict(returncode=len(feito) > 2))())[1]
-        assert c.cabo(r) == "" and feito[0][1] == "reverse" and c.chave in feito[1][-1] and "depuração USB" in c.cabo(r)
+        r = lambda cmd, **k: (feito.append(cmd), type("R", (), dict(returncode=len(feito) > 5, stdout="Error: unable to resolve Intent" if len(feito) == 4 else "", stderr=""))())[1]
+        assert c.cabo(r) == "" and feito[0][1] == "reverse" and any(c.chave in x for x in feito[1]) and feito[1][-1] == celular.APP and len(feito) == 2
+        assert c.cabo(r) == "" and len(feito) == 5 and celular.APP not in feito[4]  # sem o aplicativo, abre no navegador
+        assert "depuração USB" in c.cabo(r)
 
         def sem_adb(*a, **k):
             raise FileNotFoundError
@@ -1381,6 +1389,78 @@ def t_celular():
     finally:
         c.fecha()
         s.fecha()
+
+
+def t_celular_camera():
+    """O aplicativo manda H.264: a imagem chega inteira, na cor e no lado certos, some quando ele cai e volta sozinha. E quem leu o QR uma vez entra de novo sem ele."""
+    from fractions import Fraction
+
+    import av
+    pasta = Path(tempfile.mkdtemp())
+    guarda, mocap.CEL = mocap.CEL, celular.Celular(None, lambda x: None, 0, 0, lambda: None, pasta)
+    c, m = mocap.CEL, None
+
+    def codifica():
+        e = av.CodecContext.create("h264", "w")
+        e.width, e.height, e.pix_fmt, e.framerate, e.time_base, e.gop_size, e.max_b_frames = 640, 360, "yuv420p", 30, Fraction(1, 30), 10, 0
+        e.options = {"preset": "ultrafast", "tune": "zerolatency"}
+        return e
+
+    def quadro(k):
+        q = np.zeros((360, 640, 3), np.uint8)
+        q[:, :320] = 40, 60, 220  # metade vermelha à esquerda
+        q[:40, 320:] = k % 200
+        return q
+
+    def filma(x, e, ks):
+        for k in ks:
+            for p in e.encode(av.VideoFrame.from_ndarray(quadro(k), format="bgr24")):
+                x.manda(b"\2" + bytes(p))
+            time.sleep(1 / 60)
+    try:
+        c.camera = 640, 360, 30
+        a = PaginaFalsa(c.servidores[0].server_address[1])
+        oi = a.entra(c.chave, "camera", app=1)
+        assert oi["ok"] and oi["camera"] == [640, 360, 30] and len(oi["par"]) > 20 and oi["par"] not in (pasta / "celulares.json").read_text()
+        assert not c.cameras()
+        a.manda(b"\2lixo")
+        cam = mocap.Camera("celular/abcdef0123456789", {**CFG})
+        e = codifica()
+        filma(a, e, range(12))
+        espera(lambda: cam.quadro is not None)
+        assert cam.quadro.shape == (360, 640, 3) and np.abs(cam.quadro[200, 100].astype(int) - (40, 60, 220)).max() < 25 and cam.quadro[200, 500].max() < 25
+        a.manda({"giro": 90})
+        filma(a, e, range(6))
+        espera(lambda: cam.quadro.shape == (640, 360, 3))
+        assert cam.quadro[100, 200, 2] > 180 > 60 > cam.quadro[500, 200, 2]  # um quarto de volta no sentido do relógio: a esquerda vai para cima
+        mocap.Celular, antes = lambda **_: c, mocap.Celular
+        m = mocap.Procura({**CFG, "celular": True}, total=0)
+        ip, c.ip = c.ip, mocap.ip_local()
+        th = threading.Thread(target=filma, args=(a, e, range(240)), daemon=True)
+        th.start()
+        espera(lambda: m.achadas)
+        assert m.achadas[0]["id"] == "celular/abcdef0123456789" and m.fim and m.achadas[0]["fps"] > 10
+        th.join()
+        a.s.close()
+        espera(lambda: not c.cameras())
+        b = PaginaFalsa(c.servidores[0].server_address[1])
+        assert b.entra("", "camera", par="errado", app=1) == {"erro": "chave"}
+        b = PaginaFalsa(c.servidores[0].server_address[1])
+        assert "par" not in b.entra("", "camera", par=oi["par"], app=1)
+        filma(b, codifica(), range(8))
+        espera(lambda: cam.t > time.perf_counter() - .3 and cam.quadro.shape == (360, 640, 3))
+        assert celular.Celular(None, lambda x: None, 0, 0, lambda: None, pasta).pares == c.pares
+        c.esquece()
+        b = PaginaFalsa(c.servidores[0].server_address[1])
+        assert b.entra("", par=oi["par"], app=1) == {"erro": "chave"}
+        cam.fecha()
+    finally:
+        if m:
+            mocap.Celular = antes
+            m.fecha()
+        if mocap.CEL:
+            mocap.CEL.fecha()
+        mocap.CEL = guarda
 
 
 class RastreadorFalso:
@@ -1480,7 +1560,7 @@ def t_motor_vrbox():
     guarda = mocap.Rastreador, mocap.CAL, mocap.config_vrto3d, mocap.Celular
     (r, porta), pasta = escuta(), Path(tempfile.mkdtemp())
     mocap.Rastreador, mocap.CAL, mocap.config_vrto3d = RastreadorFalso, pasta / "cal.json", lambda: dict(open_track_port=porta)
-    mocap.Celular = lambda s, pede, pasta_=None, **_: guarda[3](s, pede, 0, 0, lambda: None, pasta)
+    mocap.Celular = lambda **_: guarda[3](None, lambda x: None, 0, 0, lambda: None, pasta)
     m = None
     try:
         m = mocap.Motor({**CFG, "cameras": [0], "contagem_s": 1, "headset": True, "rosto": True})
@@ -1517,6 +1597,8 @@ def t_motor_vrbox():
         if m:
             m.fecha()
             assert m.erro is None, m.erro
+        mocap.servidor_celular({**CFG, "celular": False, "headset": False})
+        assert mocap.CEL is None
         mocap.Rastreador, mocap.CAL, mocap.config_vrto3d, mocap.Celular = guarda
         r.close()
 

@@ -5,18 +5,19 @@
 <title>VBT-Motion</title>
 <style>
 :root{color-scheme:dark}
+@font-face{font-family:Atkinson;src:url(letra.ttf)}
 *{box-sizing:border-box}
-body{margin:0;background:#3B3B3B;color:#EDEDED;font:18px/1.45 "Segoe UI",Roboto,system-ui,sans-serif}
+body{margin:0;background:#3B3B3B;color:#EDEDED;font:18px/1.45 Atkinson,Roboto,system-ui,sans-serif}
 main{max-width:34rem;margin:0 auto;padding:2rem 1.25rem 3rem}
 h1{font-size:1.6rem;line-height:1.2;margin:0 0 .5rem}
 p{margin:0 0 1.25rem;color:#C8C8C8}
 button{font:inherit;color:inherit;background:#565656;border:1px solid #2A2A2A;border-radius:5px;padding:.8rem 1rem;min-height:3rem;width:100%;margin:0 0 .75rem;text-align:left}
 button b{display:block}
 button span{color:#C8C8C8;font-size:.95rem}
-button.escolha{display:grid;grid-template-columns:3.5rem 1fr;column-gap:1rem;align-items:center;background:#2E2E2E;padding:1.1rem 1rem}
-button.escolha svg{grid-row:span 2;width:3.5rem;height:3.5rem}
-button.escolha b{align-self:end;font-size:1.15rem}
-button.escolha span{align-self:start}
+button.escolha{display:grid;grid-template-columns:8rem 1fr;grid-template-rows:1fr auto auto 1fr;column-gap:1.1rem;background:#2E2E2E;padding:0 1.1rem 0 0;overflow:hidden;min-height:8.5rem}
+button.escolha img{grid-area:1/1/5/2;align-self:end;width:8rem;height:8.5rem;object-fit:cover;object-position:50% 0;display:block}
+button.escolha b{grid-area:2/2;font-size:1.2rem;line-height:1.25}
+button.escolha span{grid-area:3/2;line-height:1.35}
 button.forte{background:#EDEDED;color:#1B1B1B;text-align:center;font-weight:600}
 button:focus-visible,input:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
 label{display:block;margin:0 0 1rem}
@@ -24,15 +25,47 @@ input[type=range]{width:100%;height:2.5rem;accent-color:#EDEDED}
 canvas{display:block;width:100%;aspect-ratio:2;background:#000;margin:0 0 1.25rem}
 #jogo{position:fixed;inset:0;background:#000;touch-action:none}
 #jogo canvas{width:100%;height:100%;margin:0;aspect-ratio:auto}
-#ruim{color:#FFFFFF;background:#74302C;padding:.6rem .8rem}
+.ruim{color:#FFFFFF;background:#74302C;padding:.6rem .8rem}
+#casa button{text-align:center}
+#casa img{display:block;height:13rem;margin:0 auto 1.25rem}
+a{color:#EDEDED}
+body.filma{background:none}
+body.filma main{position:fixed;inset:auto 0 0;padding:1.1rem 1.25rem 1rem;background:#3B3B3B;max-width:none}
+body.filma main section{max-width:34rem;margin:0 auto}
+.par{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.par button{text-align:center}
+#apagada{position:fixed;inset:0;background:#000;color:#8A8A8A;display:grid;place-items:center;text-align:center;padding:2rem}
 [hidden]{display:none!important}
 </style>
 <main>
-  <section id="inicio">
+  <section id="casa" hidden>
+    <img src="fig/sensor.webp" alt="">
+    <h1>VBT-Motion no celular</h1>
+    <p id="casa_ruim" class="ruim" role="alert" hidden></p>
+    <p>No PC, abra o VBT-Motion e vá em Mocap, Dispositivos. Lá aparece o QR que liga este celular a ele.</p>
+    <button id="h_cabo" class="forte" hidden>Conectar pelo cabo</button>
+    <button id="h_novo" class="forte" hidden>Conectar ao mesmo PC de antes</button>
+    <button id="h_qr" class="forte">Ler o QR do PC</button>
+  </section>
+  <section id="qr" hidden>
+    <h1>Aponte para o QR na tela do PC</h1>
+    <p id="q_texto" aria-live="polite">Chegue perto até ele encher metade da imagem.</p>
+    <button id="q_voltar">Voltar</button>
+  </section>
+  <section id="inicio" hidden>
     <h1>Como você vai usar este celular?</h1>
-    <p id="ruim" role="alert" hidden></p>
-    <button id="b_sensor" class="escolha"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M152,48a24,24,0,1,1-24-24A24,24,0,0,1,152,48Z" opacity="0.2"/><path d="M128,80A32,32,0,1,0,96,48,32,32,0,0,0,128,80Zm0-48a16,16,0,1,1-16,16A16,16,0,0,1,128,32ZM230.86,132.12a8,8,0,0,1-11,2.74c-.35-.21-35.11-20.59-83.88-22.67V149l62,69.73a8,8,0,1,1-12,10.62L128,164,70,229.31a8,8,0,1,1-12-10.62L120,149V112.18c-49,2.08-83.52,22.46-83.88,22.68a8,8,0,0,1-8.24-13.72C29.6,120.11,70.45,96,128,96s98.4,24.11,100.12,25.14A8,8,0,0,1,230.86,132.12Z"/></svg><b>Preso no corpo</b><span>Vira um sensor de movimento para o quadril, a perna ou outra parte.</span></button>
-    <button id="b_headset" class="escolha"><svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M232,152c0,17.67-30.33,32-48,32a32,32,0,0,1,0-64C201.67,120,232,134.33,232,152ZM72,120c-17.67,0-48,14.33-48,32s30.33,32,48,32a32,32,0,0,0,0-64Z" opacity="0.2"/><path d="M256,136a72.08,72.08,0,0,0-72-72H72A72.08,72.08,0,0,0,0,136a24.06,24.06,0,0,0,17,23c6.06,20.37,37.63,33,55,33a40.07,40.07,0,0,0,39.2-32h33.6A40.07,40.07,0,0,0,184,192c17.33,0,48.9-12.66,55-33A24.06,24.06,0,0,0,256,136ZM45.45,167.74C37,162.76,32,156.88,32,152s4.91-10.61,13.13-15.55l37.21,37.2A23.74,23.74,0,0,1,72,176C64.47,176,53.8,172.68,45.45,167.74Zm48.2-5.4L61,129.7A42.72,42.72,0,0,1,72,128a24,24,0,0,1,24,24A23.74,23.74,0,0,1,93.65,162.34ZM160,152a23.88,23.88,0,0,1,5.46-15.22L201,172.32c-6,2.3-12.15,3.68-17,3.68A24,24,0,0,1,160,152Zm55.63,12.31-35.92-35.92A24.19,24.19,0,0,1,184,128c7.53,0,18.2,3.32,26.55,8.26S224,147.12,224,152C224,155.79,221,160.2,215.63,164.31Zm22.05-22.69C229.34,123.25,200.34,112,184,112a40.07,40.07,0,0,0-39.2,32H111.2A40.07,40.07,0,0,0,72,112c-16.34,0-45.34,11.25-53.68,29.62A8,8,0,0,1,16,136,56.06,56.06,0,0,1,72,80H184a56.06,56.06,0,0,1,56,56A8,8,0,0,1,237.68,141.62Z"/></svg><b>Dentro do VR Box</b><span>Vira o headset: mostra o jogo e acompanha a sua cabeça.</span></button>
+    <p id="ruim" class="ruim" role="alert" hidden></p>
+    <button id="b_camera" class="escolha"><img src="fig/camera.webp" alt=""><b>Câmera</b><span>Filma você e manda para o PC, no lugar da webcam.</span></button>
+    <button id="b_sensor" class="escolha"><img src="fig/sensor.webp" alt=""><b>Preso no corpo</b><span>Sente o movimento do quadril, da perna ou de outra parte.</span></button>
+    <button id="b_headset" class="escolha"><img src="fig/headset.webp" alt=""><b>Dentro do VR Box</b><span>Vira o headset: mostra o jogo e acompanha a sua cabeça.</span></button>
+    <p id="baixa" hidden><a href="https://github.com/richard1410/VBT-Motion/releases/latest/download/VBT-Motion.apk">Baixar o aplicativo para Android</a><span> </span><span>Com ele, o celular também vira câmera e continua funcionando com a tela apagada.</span></p>
+    <button id="i_voltar" hidden>Usar outro PC</button>
+  </section>
+  <section id="camera" hidden>
+    <h1 id="f_titulo" aria-live="polite">Conectando</h1>
+    <p id="f_texto"></p>
+    <div class="par"><button id="f_troca">Trocar de câmera</button><button id="f_escuro">Apagar a tela</button></div>
+    <button id="f_sair">Parar</button>
   </section>
   <section id="sensor" hidden>
     <h1 id="s_titulo" aria-live="polite">Conectando</h1>
@@ -59,18 +92,24 @@ canvas{display:block;width:100%;aspect-ratio:2;background:#000;margin:0 0 1.25re
     <button id="c_voltar">Voltar</button>
   </section>
 </main>
+<div id="apagada" hidden>Filmando. Toque para acender a tela.</div>
 <div id="jogo" hidden><canvas id="tela"></canvas></div>
 <script>
 "use strict";
+const APP = window.VBT, EM_CASA = location.protocol === "file:";  // VBT: a ponte do aplicativo Android; em casa: ainda sem PC
 const LINGUAS = {};  // o programa preenche com o que está em idiomas/
-const lingua = navigator.language.slice(0, 2), textos = lingua === "pt" ? {} : { ...LINGUAS.en, ...LINGUAS[lingua] }, T = txt => textos[txt] || txt;
+const lingua = navigator.language.slice(0, 2);
+if (EM_CASA && APP) LINGUAS.en = JSON.parse(APP.textos()).celular;
+const textos = lingua === "pt" ? {} : { ...LINGUAS.en, ...LINGUAS[lingua] }, T = txt => textos[txt] || txt;
 if (lingua !== "pt") {
   document.documentElement.lang = LINGUAS[lingua] ? lingua : "en";
-  const w = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
-  while (w.nextNode()) w.currentNode.data = T(w.currentNode.data);
+  for (const raiz of [document.querySelector("main"), document.getElementById("apagada")]) {
+    const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) w.currentNode.data = T(w.currentNode.data);
+  }
 }
 const $ = id => document.getElementById(id), LS = localStorage;
-const chave = location.hash.slice(1) || sessionStorage.chave || "";
+const chave = location.hash.slice(1).split(".")[0] || sessionStorage.chave || "";  // depois do ponto vem a digital, que só o aplicativo usa
 if (location.hash) { sessionStorage.chave = chave; history.replaceState(null, "", "/"); }
 LS.aparelho ||= Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, "0")).join("");
 const guarda = (k, padrao) => { try { return { ...padrao, ...JSON.parse(LS[k] || "{}") }; } catch { return padrao; } };
@@ -80,6 +119,10 @@ let ws, papel, fov = 96, q = null, ultimo = 0, ping = 0, trava, quer = false, se
 function mostra(id) {
   for (const s of document.querySelectorAll("section")) s.hidden = s.id !== id;
   $("jogo").hidden = id !== "jogo";
+  $("apagada").hidden = true;
+  const filma = id === "camera" || id === "qr";  // a câmera aparece por trás da página
+  document.body.className = filma ? "filma" : "";
+  document.documentElement.style.colorScheme = filma ? "normal" : "";
 }
 function reclama(txt) { mostra("inicio"); $("ruim").textContent = txt; $("ruim").hidden = !txt; }
 
@@ -120,22 +163,43 @@ async function ligaSensor() {
 
 /* ---- conversa com o PC */
 function conecta() {
+  if (APP && papel !== "headset") {  // com a tela apagada a página dorme: quem conversa com o PC é o aplicativo
+    ws = { readyState: 1, send: txt => APP.envia(txt), close: () => APP.para() };
+    return APP.liga(papel, chave, T("Enviando o movimento para o PC"));
+  }
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
   ws.binaryType = "arraybuffer";
   const eu = ws;
-  ws.onopen = () => eu.send(JSON.stringify({ chave, id: LS.aparelho, papel }));
+  ws.onopen = () => eu.send(JSON.stringify(APP ? { chave, id: APP.id(), par: APP.par(), app: 1, papel } : { chave, id: LS.aparelho, papel }));
   ws.onmessage = e => {
     if (typeof e.data !== "string") return quadro(e.data, eu);
-    const m = JSON.parse(e.data);
-    if (m.erro) { quer = false; sai(T("O programa foi reaberto no PC. Leia o QR de novo.")); }
-    if (m.ok) { eu.pronto = true; tinha = ""; fov = m.fov; estado(T("Enviando"), T("Prenda o celular firme e escolha no PC, em Dispositivos, a parte do corpo. Pode deixar a tela ligada e virada para fora.")); }
-    if (m.p) { ping = performance.now() - m.p; eu.send(JSON.stringify({ ms: ping })); }
-    if (m.sem_imagem) { prova = true; aviso = T("Abra o SteamVR no PC"); }
+    chegou(JSON.parse(e.data), eu);
   };
-  ws.onclose = () => { if (quer && eu === ws) { estado(T("Reconectando"), T("Confira se o programa está aberto no PC e se os dois estão na mesma rede.")); setTimeout(conecta, 1000); } };
+  ws.onclose = () => { if (quer && eu === ws) { chegou({ caiu: 1 }, eu); setTimeout(conecta, 1000); } };
 }
+function chegou(m, eu) {
+  if (m.erro) {
+    quer = false;
+    const txt = { chave: T("O programa foi reaberto no PC. Leia o QR de novo."), giroscopio: T("Este celular não tem giroscópio, então não serve de sensor nem de headset. Ele ainda serve de câmera."),
+      permissao: T("Sem permissão para usar a câmera. Libere nas configurações do Android, em Aplicativos, VBT-Motion, Permissões."),
+      camera: T("A câmera não abriu. Feche outros aplicativos que usem a câmera e confira se o programa do PC está atualizado.") }[m.erro] || "";
+    if (APP && m.erro === "chave") APP.inicio(txt); else sai(txt);
+    return;
+  }
+  if (m.ok) {
+    eu.pronto = true; tinha = ""; fov = m.fov;
+    if (m.par && APP) APP.guarda(m.par);
+    if (papel === "sensor") estado(T("Enviando"), APP ? T("Prenda o celular firme e escolha no PC, em Dispositivos, a parte do corpo. Pode apagar a tela.")
+      : T("Prenda o celular firme e escolha no PC, em Dispositivos, a parte do corpo. Pode deixar a tela ligada e virada para fora."));
+  }
+  if (m.filmando) estado(T("Filmando"), `${m.filmando[0]} x ${m.filmando[1]}, ${m.filmando[2]} fps. ` + T("Apoie o celular em algo firme e, no PC, escolha esta imagem."));
+  if (m.caiu) { eu.pronto = false; estado(T("Reconectando"), T("Confira se o programa está aberto no PC e se os dois estão na mesma rede.")); }
+  if (m.p) { ping = performance.now() - m.p; eu.send(JSON.stringify({ ms: ping })); }
+  if (m.sem_imagem) { prova = true; aviso = T("Abra o SteamVR no PC"); }
+}
+window.doApp = m => { if (EM_CASA) casa(chegaEmCasa(m)); else if (ws) chegou(typeof m === "string" ? JSON.parse(m) : m, ws); };
 const manda = m => { if (ws && ws.readyState === 1 && ws.pronto) ws.send(JSON.stringify(m)); };
-const estado = (a, b) => { $("s_titulo").textContent = a; $("s_texto").textContent = b; };
+const estado = (a, b) => { const l = papel === "camera" ? "f" : "s"; $(l + "_titulo").textContent = a; $(l + "_texto").textContent = b; };
 setInterval(() => manda({ p: performance.now() }), 2000);
 async function acorda() { try { trava = await navigator.wakeLock.request("screen"); } catch {} }
 document.addEventListener("visibilitychange", () => { if (quer && !document.hidden) acorda(); });
@@ -143,12 +207,13 @@ document.addEventListener("visibilitychange", () => { if (quer && !document.hidd
 async function entra(p) {
   papel = p;
   $("ruim").hidden = true;
-  if (!chave) return reclama(T("Abra esta página pelo QR que aparece no PC."));
-  if (!await ligaSensor()) return reclama(T("Este celular não liberou o sensor de movimento. Permita o acesso, ou tente outro navegador. Celular sem giroscópio não serve."));
+  if (!chave && !APP) return reclama(T("Abra esta página pelo QR que aparece no PC."));
+  if ((!APP || p === "headset") && !await ligaSensor()) return reclama(T("Este celular não liberou o sensor de movimento. Permita o acesso, ou tente outro navegador. Celular sem giroscópio não serve."));
   quer = true;
   acorda();
   if (!ws || ws.readyState > 1) conecta();
-  if (p === "sensor") mostra("sensor");
+  estado(T("Conectando"), "");
+  if (p !== "headset") mostra(p);
 }
 function sai(txt) {
   quer = false;
@@ -156,15 +221,26 @@ function sai(txt) {
   ws = null;
   if (trava) trava.release().catch(() => {});
   if (document.fullscreenElement) document.exitFullscreen();
+  if (APP) APP.cheia(false);
   reclama(txt || "");
 }
 $("b_sensor").onclick = () => entra("sensor");
+$("b_camera").onclick = () => entra("camera");
+$("b_camera").hidden = !APP;
+$("baixa").hidden = !!APP || !/Android/.test(navigator.userAgent);
+$("i_voltar").hidden = !APP;
+$("i_voltar").onclick = () => APP.inicio("");
+$("f_sair").onclick = () => sai();
+$("f_troca").onclick = () => APP.troca();
+$("f_escuro").onclick = () => { $("apagada").hidden = false; APP.escurece(true); };
+$("apagada").onclick = () => { $("apagada").hidden = true; APP.escurece(false); };
 $("b_headset").onclick = () => { papel = "headset"; mostra("ajuste"); desenhaProva(); };
 $("s_sair").onclick = () => sai();
 $("s_recentra").onclick = () => manda({ recentrar: 1 });
 $("a_voltar").onclick = () => reclama("");
 $("a_entrar").onclick = async () => {
-  try { await document.documentElement.requestFullscreen(); await screen.orientation.lock("landscape"); } catch {}
+  if (APP) APP.cheia(true);
+  else try { await document.documentElement.requestFullscreen(); await screen.orientation.lock("landscape"); } catch {}
   await entra("headset");
   if (quer) { mostra("jogo"); requestAnimationFrame(desenha); }
 };
@@ -264,7 +340,7 @@ function desenha() {
 }
 
 /* ---- joystick: aprende os botões, porque cada modelo manda um diferente */
-const PEDE = [["gatilho", "Clicar"], ["punho", "Agarrar"], ["menu", "Abrir o menu"], ["pulo", "Pular"], ["virar", "Segurar para virar em vez de andar"]];
+const PEDE = [["gatilho", "Gatilho"], ["punho", "Grip"], ["menu", "Botão B"], ["pulo", "Botão A"], ["virar", "Segurar para o analógico virar em vez de andar"]];
 const teclas = new Set();
 let passo = -1, volta = "sensor", solto = true;
 const pads = () => Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
@@ -273,10 +349,13 @@ const SETAS = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRi
 addEventListener("keydown", e => { if (quer || passo >= 0) { if (e.key !== "Tab") e.preventDefault(); teclas.add(e.key); } });
 addEventListener("keyup", e => teclas.delete(e.key));
 addEventListener("blur", () => teclas.clear());
+let alavancaApp = [0, 0];  // o joystick, quando quem o lê é o aplicativo
+window.tecla = (k, sim) => sim ? teclas.add(k) : teclas.delete(k);
+window.alavanca = (x, y) => { alavancaApp = Math.hypot(x, y) > .2 ? [x, y] : [0, 0]; };
 function ensina() { volta = papel === "headset" ? "ajuste" : "sensor"; passo = 0; for (const k in mapa) delete mapa[k]; solto = false; mostra("controle"); pergunta(); }
 function pergunta() {
   if (passo >= PEDE.length) { passo = -1; LS.mapa = JSON.stringify(mapa); mostra(volta); if (volta === "ajuste") desenhaProva(); return; }
-  $("c_titulo").textContent = T("Aperte o botão para:") + " " + T(PEDE[passo][1]);
+  $("c_titulo").textContent = T("Aperte o que vai ser:") + " " + T(PEDE[passo][1]);
   $("c_texto").textContent = T("Pareie o joystick com este celular pelo Bluetooth. No VR Box, segure @ e B para ele virar controle de jogo.");
 }
 $("s_controle").onclick = $("a_controle").onclick = ensina;
@@ -290,7 +369,7 @@ setInterval(() => {
     else if (solto) { solto = false; mapa[PEDE[passo][0]] = ap[0]; passo++; pergunta(); }
     return;
   }
-  let x = 0, y = 0;
+  let [x, y] = alavancaApp;
   for (const p of pads()) if (p.axes.length > 1 && Math.hypot(p.axes[0], p.axes[1]) > .2) { x = p.axes[0]; y = -p.axes[1]; }
   for (const k of teclas) if (SETAS[k]) { x += SETAS[k][0]; y += SETAS[k][1]; }
   const b = {};
@@ -298,5 +377,33 @@ setInterval(() => {
   const m = JSON.stringify({ j: [x, y], b });
   if (m !== tinha) { tinha = m; if (ws && ws.pronto && ws.readyState === 1) ws.send(m); }
 }, 16);
+
+/* ---- a casa do aplicativo, antes de achar o PC */
+function chegaEmCasa(m) {
+  m = typeof m === "string" ? JSON.parse(m) : m;
+  return m.erro === "permissao" ? T("Sem permissão para usar a câmera. Libere nas configurações do Android, em Aplicativos, VBT-Motion, Permissões.")
+    : m.erro ? T("A câmera não abriu. Feche outros aplicativos que usem a câmera e tente de novo.") : "";
+}
+function casa(txt) {
+  mostra("casa");
+  if (txt === "sumiu") txt = T("Não achei o PC. Confira se o programa está aberto, com Aceitar celulares ligado em Dispositivos, e se os dois estão na mesma rede. Se ele mudou de rede, leia o QR de novo.");
+  $("casa_ruim").textContent = txt; $("casa_ruim").hidden = !txt;
+  $("h_cabo").hidden = !APP.noCabo();
+  $("h_novo").hidden = !APP.conhece();
+  $("h_qr").className = APP.noCabo() || APP.conhece() ? "" : "forte";
+}
+$("h_qr").onclick = () => { mostra("qr"); APP.leQr(); };
+$("h_novo").onclick = () => APP.deNovo();
+$("h_cabo").onclick = () => APP.peloCabo();
+$("q_voltar").onclick = () => { APP.paraQr(); casa(""); };
+window.outroQr = () => { $("q_texto").textContent = T("Este QR não é do VBT-Motion. Procure o que aparece no programa do PC, em Dispositivos."); };
+window.paraQr = () => casa("");
+window.volta = () => {  // o botão Voltar do Android
+  if (EM_CASA) $("q_voltar").click();
+  else if (quer) sai();
+  else if (!$("inicio").hidden) APP.inicio("");
+  else reclama("");
+};
+if (EM_CASA) casa(APP.recado()); else mostra("inicio");
 </script>
 </html>
