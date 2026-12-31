@@ -21,6 +21,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from idioma import T
 from nucleo import NADA, euler, rot
 from saida import ip_local
 from sensores import EIXOS, matriz
@@ -134,11 +135,11 @@ class Celular:
                     c.load_cert_chain(certificado(self.ip, pasta / "celular.pem"))
                     s.socket = c.wrap_socket(s.socket, server_side=True, do_handshake_on_connect=False)  # na thread da conexão: ninguém trava os outros
             except ImportError:
-                self.aviso = "Falta um componente para o celular. Rode o instalar.bat de novo."
+                self.aviso = T("Falta um componente para o celular. Rode o instalador de novo.")
                 s.server_close()
                 continue
             except OSError:
-                self.aviso = "Outra cópia do programa já usa a porta do celular. Feche-a e abra de novo."
+                self.aviso = T("Outra cópia do programa já usa a porta do celular. Feche-a e abra de novo.")
                 continue
             self.servidores.append(s)
             threading.Thread(target=s.serve_forever, kwargs=dict(poll_interval=.2), daemon=True).start()
@@ -155,11 +156,11 @@ class Celular:
             for x in (("reverse", f"tcp:{porta}", f"tcp:{porta}"), ("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"'http://localhost:{porta}/#{self.chave}'")):
                 r = roda(["adb", *x], capture_output=True, text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 if r.returncode:
-                    return "O PC não conseguiu falar com o celular. Ligue a depuração USB nas opções do desenvolvedor, aceite o aviso que aparece na tela dele e tente de novo."
+                    return T("O PC não conseguiu falar com o celular. Ligue a depuração USB nas opções do desenvolvedor, aceite o aviso que aparece na tela dele e tente de novo.")
         except FileNotFoundError:
-            return "Falta o programa adb, do Google. No terminal, rode:  " + ("winget install Google.PlatformTools" if os.name == "nt" else "sudo apt install adb") + "\nDepois reabra este programa."
+            return T("Falta o programa adb, do Google. No terminal, rode:  {comando}\nDepois reabra este programa.", comando="winget install Google.PlatformTools" if os.name == "nt" else "sudo apt install adb")
         except (OSError, subprocess.SubprocessError):
-            return "O celular não respondeu pelo cabo. Tire e ponha o cabo de novo."
+            return T("O celular não respondeu pelo cabo. Tire e ponha o cabo de novo.")
         return ""
 
     def qr(self):
@@ -189,7 +190,7 @@ class Celular:
         x.id, x.papel = str(oi.get("id", "")), "headset" if oi.get("papel") == "headset" else "sensor"
         if not re.fullmatch(r"[a-z0-9]{8,32}", x.id):
             return
-        x.nome, x.visto = "Celular " + x.id[:4].upper(), time.perf_counter()
+        x.nome, x.visto = T("Celular {id}", id=x.id[:4].upper()), time.perf_counter()
         with self.trava:
             velhas = [y for y in self.ligacoes if y.id == x.id or x.papel == y.papel == "headset"]  # reabriu a página: vale a nova
             if len(self.ligacoes) - len(velhas) >= CONEXOES:

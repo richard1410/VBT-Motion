@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 import nucleo as n
+from idioma import T
 
 PORTA, PORTA_VMC, SOME, MAXIMO = 6969, 39539, .5, 64
 RESPOSTA = b"\x03Hey OVR =D 5".ljust(64, b"\0")
@@ -40,9 +41,9 @@ RESERVADOS = {x.lower() for x in "IsLocal Viseme Voice GestureLeft GestureRight 
 def nome_custom(txt):
     """Nome que o VRChat aceita como parâmetro, ou ValueError com o motivo."""
     if not re.fullmatch(r"[A-Za-z0-9_]{1,32}", txt):
-        raise ValueError("Use só letras sem acento, números e sublinhado, até 32.")
+        raise ValueError(T("Use só letras sem acento, números e sublinhado, até 32."))
     if txt.lower() in RESERVADOS:
-        raise ValueError("Esse nome já é usado pelo VRChat.")
+        raise ValueError(T("Esse nome já é usado pelo VRChat."))
     return txt
 
 
@@ -244,7 +245,7 @@ class Sensores:
         if num <= dono["num"] and num:  # atrasado: usá-lo faria o membro voltar no tempo
             return []
         dono["num"], respostas = max(num, dono["num"]), []
-        ap = lambda i: self._pega(f"{dono['mac']}/{i}", f"Tracker {dono['mac'].replace(':', '')[-4:].upper()}" + (f", extensão {i}" if i else ""))
+        ap = lambda i: self._pega(f"{dono['mac']}/{i}", f"Tracker {dono['mac'].replace(':', '')[-4:].upper()}" + (T(", extensão {i}", i=i) if i else ""))
         for tipo, d in lista:
             if tipo in (1, 16):
                 self._gira(ap(int(tipo == 16)), struct.unpack_from(">4f", d), t)

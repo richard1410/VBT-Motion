@@ -2,6 +2,8 @@
 import cv2
 import numpy as np
 
+from idioma import T
+
 # Índices MediaPipe Pose. Mãos vêm depois: 33..53 esquerda, 54..74 direita.
 NARIZ, OLHO_E, OLHO_D, ORELHA_E, ORELHA_D = 0, 2, 5, 7, 8
 OMBRO, COTOVELO, PULSO, QUADRIL, JOELHO, TORNOZELO, CALCANHAR, PONTA = [(a, a + 1) for a in (11, 13, 15, 23, 25, 27, 29, 31)]
@@ -148,7 +150,7 @@ def geometria(pares):
             for lista, x in zip(U, (ua[ok], ub[ok], wa[ok] - wa[ok].mean(0), wb[ok] - wb[ok].mean(0))):
                 lista.append(x)
     if len(U[0]) < 20:
-        raise ValueError("As duas câmeras quase não viram você ao mesmo tempo.")
+        raise ValueError(T("As duas câmeras quase não viram você ao mesmo tempo."))
     a, b, wa, wb = map(np.concatenate, U)
     R = alinha(wa, wb, np.ones(len(a)))  # a forma 3D que cada câmera estimou já dá um bom começo
     meio = lambda x: mono(*x)[CORPO_BASE].mean(0)
@@ -193,16 +195,16 @@ def calibra_pessoa(ha, hb, altura):
             altos.append(np.linalg.norm(X[[ORELHA_E, ORELHA_D]].mean(0) - X[list(TORNOZELO)].mean(0)))
             meios.append(X[list(QUADRIL)].mean(0))
     if len(altos) < 20:
-        raise ValueError("Não vi o corpo inteiro nas duas câmeras ao mesmo tempo.")
+        raise ValueError(T("Não vi o corpo inteiro nas duas câmeras ao mesmo tempo."))
     esc = (.93 * altura - .08) / np.percentile(altos, 80)  # em pé é quando fica mais alto
     area = np.std(np.array(meios) * esc, 0)
     ang = float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
     if erro > .012:
-        raise ValueError("As duas imagens não combinam. Confira se só você aparece e se as câmeras não se mexeram.")
+        raise ValueError(T("As duas imagens não combinam. Confira se só você aparece e se as câmeras não se mexeram."))
     if np.sort(area)[-2] < .12:
-        raise ValueError("Você andou pouco. Ande para a frente, para trás e para os lados.")
+        raise ValueError(T("Você andou pouco. Ande para a frente, para trás e para os lados."))
     if not 12 < ang < 168:
-        raise ValueError(f"As câmeras estão a {ang:.0f} graus uma da outra. Afaste mais a segunda, para perto de 60.")
+        raise ValueError(T("As câmeras estão a {ang:.0f} graus uma da outra. Afaste mais a segunda, para perto de 60.", ang=ang))
     return dict(R=R.tolist(), t=(u * esc).tolist(), angulo=ang, erro=erro, atraso=atraso, focos=f.tolist())
 
 

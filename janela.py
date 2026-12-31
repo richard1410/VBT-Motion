@@ -3,6 +3,7 @@ import json
 import os
 import platform
 import socket
+import subprocess
 import sys
 import threading
 import traceback
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
 import mocap
 import nucleo as n
 from dialogos import Acessibilidade, Dispositivos, DuasCameras, Gestos
+from idioma import IDIOMAS, T, atual
 from saida import procura_quest
 from visual import APAGADO, BOTAO, DIR, ESQ, PALCO, RUIM, TEXTO, botao, fonte, pinta, rotulo, veste
 
@@ -92,7 +94,7 @@ class Palco(QWidget):
             if q is None:
                 p.setPen(QColor(APAGADO))
                 p.setFont(fonte(14))
-                p.drawText(area, Qt.AlignCenter, f"Câmera {i + 1} sem imagem" if k > 1 else "")
+                p.drawText(area, Qt.AlignCenter, T("Câmera {i} sem imagem", i=i + 1) if k > 1 else "")
             else:
                 self._quadro(p, area, *q)
         if self.conta:
@@ -138,11 +140,11 @@ class Palco(QWidget):
 
 def acao_da_mao(m, esquerda=False):
     if m["punho"]:
-        return "Usando" if m["gatilho"] else "Agarrando"
+        return T("Usando") if m["gatilho"] else T("Agarrando")
     x, y = m["eixo"]
     if x or y:
-        return "Analógico"
-    return "Clique" if m["gatilho"] else "Menu" if m["menu"] else ("Mudo" if esquerda else "Pulo") if m["pulo"] else ""
+        return T("Analógico")
+    return T("Clique") if m["gatilho"] else T("Menu") if m["menu"] else (T("Mudo") if esquerda else T("Pulo")) if m["pulo"] else ""
 
 
 class Maos(QWidget):
@@ -153,7 +155,7 @@ class Maos(QWidget):
         super().__init__()
         self.d = None
         self.setFixedHeight(128)
-        self.setAccessibleName("Dedos e gestos")
+        self.setAccessibleName(T("Dedos e gestos"))
 
     def mostra(self, d):
         self.d = d
@@ -163,7 +165,7 @@ class Maos(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         meia = self.width() / 2
-        for l, (nome, cor) in enumerate((("Esquerda", ESQ), ("Direita", DIR))):
+        for l, (nome, cor) in enumerate(((T("Esquerda"), ESQ), (T("Direita"), DIR))):
             m = self.d["maos"][l] if self.d else None
             cor, x0, lado = QColor(cor if m else BOTAO), meia * (l + .5), 1 if l else -1
             p.setPen(Qt.NoPen)
@@ -222,43 +224,43 @@ ONDE = (("No monitor, sem headset", "steamvr", False), ("Celular no VR Box", "st
 class Configuracoes(QDialog):
     def __init__(self, dona):
         super().__init__(dona)
-        self.setWindowTitle("Configurações")
+        self.setWindowTitle(T("Configurações"))
         c, self.dona = dona.cfg, dona
         self.altura = QDoubleSpinBox(minimum=80, maximum=250, decimals=0, suffix=" cm", buttonSymbols=QDoubleSpinBox.NoButtons, value=c["altura"] * 100)
         self.modo = QComboBox()
-        self.modo.addItems(["Em pé, corpo inteiro", "Sentado, só tronco e mãos"])
+        self.modo.addItems([T("Em pé, corpo inteiro"), T("Sentado, só tronco e mãos")])
         self.modo.setCurrentIndex(c["modo"] == "tronco")
         self.onde = QComboBox()
         for txt, *v in ONDE:
             if mocap.WINDOWS or v[0] != "steamvr":
-                self.onde.addItem(txt, v)
+                self.onde.addItem(T(txt), v)
         self.onde.setCurrentIndex(max(0, next((i for i in range(self.onde.count()) if self.onde.itemData(i) == [c["destino"], c["headset"]]), 0)))
         self.ip, linha_ip = QLineEdit(c["quest_ip"], placeholderText="192.168.0.12"), QHBoxLayout()
-        self.ip.setAccessibleName("Endereço do Quest")
-        self.acha, self.achou = botao("Procurar", self.procura), None
+        self.ip.setAccessibleName(T("Endereço do Quest"))
+        self.acha, self.achou = botao(T("Procurar"), self.procura), None
         linha_ip.addWidget(self.ip, 1)
         linha_ip.addWidget(self.acha)
         self.modelo = QComboBox()
-        self.modelo.addItems(["Preciso", "Leve, para PC mais fraco"])
+        self.modelo.addItems([T("Preciso"), T("Leve, para PC mais fraco")])
         self.modelo.setCurrentIndex(c["modelo"] == "lite")
         self.gestos = QComboBox()
-        self.gestos.addItems(["Simples: só clicar e agarrar", "Completos: também andar, menu e pular", "Desligados"])
+        self.gestos.addItems([T("Simples: só clicar e agarrar"), T("Completos: também andar, menu e pular"), T("Desligados")])
         self.gestos.setCurrentIndex(mocap.GESTOS.index(c["gestos"]))
-        self.teclado, self.rosto, junto = QCheckBox("Teclado e mouse"), QCheckBox("Rosto"), QHBoxLayout()
+        self.teclado, self.rosto, junto = QCheckBox(T("Teclado e mouse")), QCheckBox(T("Rosto")), QHBoxLayout()
         self.teclado.setChecked(c["teclado"])
-        self.teclado.setToolTip("Só valem com a janela do jogo na frente.")
+        self.teclado.setToolTip(T("Só valem com a janela do jogo na frente."))
         self.rosto.setChecked(c["rosto"])
-        self.rosto.setToolTip("Olhos, boca e sobrancelhas. Precisa do OSC ligado no VRChat.")
+        self.rosto.setToolTip(T("Olhos, boca e sobrancelhas. Precisa do OSC ligado no VRChat."))
         junto.setSpacing(18)
         junto.addWidget(self.teclado)
         junto.addWidget(self.rosto)
-        self.vmc = QCheckBox("VSeeFace, Warudo e Blender (VMC)")
+        self.vmc = QCheckBox(T("VSeeFace, Warudo e Blender (VMC)"))
         self.vmc.setChecked(c["vmc"])
-        self.vmc.setToolTip("Manda o corpo também para programas que recebem VMC, na porta 39540 deste PC.")
+        self.vmc.setToolTip(T("Manda o corpo também para programas que recebem VMC, na porta 39540 deste PC."))
         junto.addStretch()
         self.quad = QDoubleSpinBox(minimum=5, maximum=300, decimals=1, suffix=" mm", buttonSymbols=QDoubleSpinBox.NoButtons, value=c["quadrado_mm"])
-        self.quad.setToolTip("Meça um quadrado do tabuleiro impresso com uma régua. Só importa com duas câmeras.")
-        self.extras = {k: QCheckBox(t) for k, t in dict(joelhos="Joelhos", cotovelos="Cotovelos", peito="Peito").items()}
+        self.quad.setToolTip(T("Meça um quadrado do tabuleiro impresso com uma régua. Só importa com duas câmeras."))
+        self.extras = {k: QCheckBox(t) for k, t in dict(joelhos=T("Joelhos"), cotovelos=T("Cotovelos"), peito=T("Peito")).items()}
         for k, x in self.extras.items():
             x.setChecked(k in c["trackers"])
         extras = QHBoxLayout()
@@ -269,21 +271,21 @@ class Configuracoes(QDialog):
         f = QFormLayout()
         f.setHorizontalSpacing(20)
         f.setVerticalSpacing(12)
-        f.addRow("Sua altura", self.altura)
-        f.addRow("Como você joga", self.modo)
-        f.addRow("Onde você vê o jogo", self.onde)
-        f.addRow("Endereço do Quest", linha_ip)
-        f.addRow("Gestos da mão", self.gestos)
-        f.addRow("Usar também", junto)
-        f.addRow("Rastreamento", self.modelo)
-        f.addRow("Mandar também para", self.vmc)
-        f.addRow("Trackers extras", extras)
-        f.addRow("Quadrado do tabuleiro", self.quad)
+        f.addRow(T("Sua altura"), self.altura)
+        f.addRow(T("Como você joga"), self.modo)
+        f.addRow(T("Onde você vê o jogo"), self.onde)
+        f.addRow(T("Endereço do Quest"), linha_ip)
+        f.addRow(T("Gestos da mão"), self.gestos)
+        f.addRow(T("Usar também"), junto)
+        f.addRow(T("Rastreamento"), self.modelo)
+        f.addRow(T("Mandar também para"), self.vmc)
+        f.addRow(T("Trackers extras"), extras)
+        f.addRow(T("Quadrado do tabuleiro"), self.quad)
         self.sli, self.so_sem = {}, []
         for k, nome, lim, esc, un, dica in (
-                ("suavizacao_ms", "Suavização", (0, 150), 1, " ms", "Mais alto fica mais liso e responde mais devagar."),
-                ("giro_cabeca", "Giro da visão", (20, 150), 100, "%", "Abaixo de 100% você vira menos a visão e não perde o monitor de vista."),
-                ("inclinacao_mao", "Inclinação da mão", (-90, 90), 1, "°", "Mude se o laser do VRChat apontar torto.")):
+                ("suavizacao_ms", T("Suavização"), (0, 150), 1, " ms", T("Mais alto fica mais liso e responde mais devagar.")),
+                ("giro_cabeca", T("Giro da visão"), (20, 150), 100, "%", T("Abaixo de 100% você vira menos a visão e não perde o monitor de vista.")),
+                ("inclinacao_mao", T("Inclinação da mão"), (-90, 90), 1, "°", T("Mude se o laser do VRChat apontar torto."))):
             s, v = QSlider(Qt.Horizontal), rotulo()
             s.setRange(*lim)
             v.setFixedWidth(56)
@@ -300,10 +302,15 @@ class Configuracoes(QDialog):
             self.sli[k] = s
             if k != "suavizacao_ms":
                 self.so_sem.append(h)
+        self.idioma = QComboBox()
+        for k, x in IDIOMAS.items():
+            self.idioma.addItem(x, k)
+        self.idioma.setCurrentIndex(self.idioma.findData(atual()))
+        f.addRow("Idioma / Language", self.idioma)
         self.antes = {k: c[k] for k in self.sli}
         bs = QDialogButtonBox()
-        bs.addButton("Salvar", QDialogButtonBox.AcceptRole).setObjectName("principal")
-        bs.addButton("Cancelar", QDialogButtonBox.RejectRole)
+        bs.addButton(T("Salvar"), QDialogButtonBox.AcceptRole).setObjectName("principal")
+        bs.addButton(T("Cancelar"), QDialogButtonBox.RejectRole)
         bs.accepted.connect(self.aceita)
 
         def arruma(*_):  # com um headset, mãos, visão e rosto são dele: essas linhas não fariam nada
@@ -318,7 +325,7 @@ class Configuracoes(QDialog):
         bs.rejected.connect(self.reject)
         v = QVBoxLayout(self)
         v.addLayout(f)
-        v.addWidget(rotulo("O que tem barra de arrastar vale na hora: mexa e veja o avatar responder.", 13, "apagado"))
+        v.addWidget(rotulo(T("O que tem barra de arrastar vale na hora: mexa e veja o avatar responder."), 13, "apagado"))
         v.addWidget(bs)
         self.setMinimumWidth(500)
 
@@ -329,7 +336,7 @@ class Configuracoes(QDialog):
     def procura(self):
         """O Quest se anuncia na rede quando o OSC do VRChat está ligado."""
         self.acha.setEnabled(False)
-        self.acha.setText("Procurando")
+        self.acha.setText(T("Procurando"))
         res = []
         th = threading.Thread(target=lambda: res.append(procura_quest()), daemon=True)
         th.start()
@@ -339,25 +346,25 @@ class Configuracoes(QDialog):
                 return
             passo.stop()
             self.acha.setEnabled(True)
-            self.acha.setText("Procurar")
+            self.acha.setText(T("Procurar"))
             if res and res[0]:
                 self.ip.setText(res[0])
             else:
-                self.dona.avisa("Não achei o Quest", "No Quest, com o VRChat aberto, ligue o OSC: menu redondo, Opções, OSC, Ativado. Os dois precisam estar no mesmo Wi-Fi.\n\n"
-                                "Se continuar sem achar, digite o endereço. Ele aparece no Quest em Configurações, Wi-Fi, na rede conectada.")
+                self.dona.avisa(T("Não achei o Quest"), T("No Quest, com o VRChat aberto, ligue o OSC: menu redondo, Opções, OSC, Ativado. Os dois precisam estar no mesmo Wi-Fi.\n\n"
+                                "Se continuar sem achar, digite o endereço. Ele aparece no Quest em Configurações, Wi-Fi, na rede conectada."))
         passo = QTimer(self, interval=100)
         passo.timeout.connect(ve)
         passo.start()
 
     def aceita(self):
         if self.onde.currentData()[0] == "quest" and not mocap.ip_vale(self.ip.text().strip()):
-            return self.dona.avisa("Falta o endereço do Quest", "Use o botão Procurar, ou digite um endereço da sua rede, como 192.168.0.12.")
+            return self.dona.avisa(T("Falta o endereço do Quest"), T("Use o botão Procurar, ou digite um endereço da sua rede, como 192.168.0.12."))
         self.accept()
 
     def novos(self):
         destino, headset = self.onde.currentData()
         ip = self.ip.text().strip()
-        return dict(destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), altura=self.altura.value() / 100, modo=("completo", "tronco")[self.modo.currentIndex()], modelo=("full", "lite")[self.modelo.currentIndex()],
+        return dict(idioma=self.idioma.currentData() if self.idioma.currentData() != atual() else self.dona.cfg["idioma"], destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), altura=self.altura.value() / 100, modo=("completo", "tronco")[self.modo.currentIndex()], modelo=("full", "lite")[self.modelo.currentIndex()],
                     gestos=mocap.GESTOS[self.gestos.currentIndex()], teclado=self.teclado.isChecked(), rosto=self.rosto.isChecked(),
                     quadrado_mm=self.quad.value(), trackers=["quadril", "pes"] + [k for k, x in self.extras.items() if x.isChecked()])
 
@@ -375,7 +382,7 @@ class Janela(QMainWindow):
         super().__init__()
         self.cfg, aviso = mocap.carrega_cfg()
         self.sessao, self.trocando, self.proxima, self.instal, self.fechando, self.erro_reg, self._sit = None, None, None, {}, False, "", None
-        self.quer_ver, self.volta = threading.Event(), 0
+        self.quer_ver, self.volta, self.de_novo = threading.Event(), 0, False
         self.setWindowTitle("Mocap VRChat")
         self.palco, self.maos = Palco(), Maos()
         self.titulo, self.detalhe = rotulo(px=26, peso=QFont.DemiBold), rotulo(px=15)  # só na escolha de câmera; no resto o palco escreve a legenda
@@ -387,11 +394,11 @@ class Janela(QMainWindow):
         self.grade, linha, ve = QGridLayout(), QHBoxLayout(), QVBoxLayout(self.escolha)
         self.grade.setSpacing(8)
         self.altura = QDoubleSpinBox(minimum=80, maximum=250, decimals=0, suffix=" cm", buttonSymbols=QDoubleSpinBox.NoButtons, value=self.cfg["altura"] * 100)
-        self.altura.setAccessibleName("Sua altura")
+        self.altura.setAccessibleName(T("Sua altura"))
         self.pergunta = QWidget()
         self.pergunta.setLayout(linha)
         linha.setContentsMargins(0, 0, 0, 0)
-        linha.addWidget(rotulo("Sua altura"))
+        linha.addWidget(rotulo(T("Sua altura")))
         linha.addWidget(self.altura)
         ve.setContentsMargins(24, 20, 24, 20)
         ve.addWidget(self.titulo)
@@ -404,7 +411,7 @@ class Janela(QMainWindow):
         self.grade.setAlignment(Qt.AlignLeft)
         self.minis = []
 
-        self.b_controles = botao("Controles", self.controles)
+        self.b_controles = botao(T("Controles"), self.controles)
         self.b_controles.setFocusPolicy(Qt.TabFocus)
         self.faixa = QWidget()
         faixa = QHBoxLayout(self.faixa)
@@ -420,7 +427,7 @@ class Janela(QMainWindow):
         esq.addWidget(self.escolha, 1)
         esq.addWidget(self.faixa)
 
-        self.linhas = {k: Linha(t) for k, t in dict(steamvr="SteamVR", cabeca="Visão", maos="Mãos e corpo", quest="VRChat", camera="Câmera", pose="Pose", sensores="Sensores", celular="Celular", rosto="Rosto", controle="Controles").items()}
+        self.linhas = {k: Linha(t) for k, t in dict(steamvr="SteamVR", cabeca=T("Visão"), maos=T("Mãos e corpo"), quest="VRChat", camera=T("Câmera"), pose=T("Pose"), sensores=T("Sensores"), celular=T("Celular"), rosto=T("Rosto"), controle=T("Controles")).items()}
         lado = QVBoxLayout()
         lado.setContentsMargins(0, 0, 0, 10)
         lado.setSpacing(1)
@@ -451,7 +458,7 @@ class Janela(QMainWindow):
         centro.setFocusPolicy(Qt.ClickFocus)  # sem isto o foco nasce num botão qualquer do painel
         centro.setFocus()
         if aviso:
-            QTimer.singleShot(300, lambda: self.avisa("Configuração", aviso))
+            QTimer.singleShot(300, lambda: self.avisa(T("Configuração"), aviso))
 
     def _menus(self):
         def item(menu, txt, faz, tecla=None):
@@ -462,28 +469,28 @@ class Janela(QMainWindow):
             menu.addAction(a)
             return a
         m = self.menuBar().addMenu("&Mocap")
-        self.a_pose = item(m, "Calibrar pose", self.calibrar, "C")
-        self.a_pausa = item(m, "Pausar ou voltar", lambda: self.pede("pausar"), "P")
-        self.a_centro = item(m, "Recentrar", lambda: self.pede("recentrar"), "R")
-        item(m, "Testar sem câmera", self.testar)
+        self.a_pose = item(m, T("Calibrar pose"), self.calibrar, "C")
+        self.a_pausa = item(m, T("Pausar ou voltar"), lambda: self.pede("pausar"), "P")
+        self.a_centro = item(m, T("Recentrar"), lambda: self.pede("recentrar"), "R")
+        item(m, T("Testar sem câmera"), self.testar)
         m.addSeparator()
-        item(m, "Tela cheia, para ver de longe", self.longe, "F11")
-        item(m, "Dispositivos", lambda: self.abre(Dispositivos), "Ctrl+D")
-        item(m, "Gestos", self.gestos, "Ctrl+G")
-        item(m, "Acessibilidade", lambda: self.abre(Acessibilidade), "Ctrl+B")
-        item(m, "Configurações", self.configurar, "Ctrl+,")
+        item(m, T("Tela cheia, para ver de longe"), self.longe, "F11")
+        item(m, T("Dispositivos"), lambda: self.abre(Dispositivos), "Ctrl+D")
+        item(m, T("Gestos"), self.gestos, "Ctrl+G")
+        item(m, T("Acessibilidade"), lambda: self.abre(Acessibilidade), "Ctrl+B")
+        item(m, T("Configurações"), self.configurar, "Ctrl+,")
         m.addSeparator()
-        item(m, "Sair", self.close, "Ctrl+Q")
-        m = self.menuBar().addMenu("&Câmeras")
-        item(m, "Escolher câmera", self.procurar)
+        item(m, T("Sair"), self.close, "Ctrl+Q")
+        m = self.menuBar().addMenu(T("&Câmeras"))
+        item(m, T("Escolher câmera"), self.procurar)
         m.addSeparator()
-        item(m, "Salvar tabuleiro para imprimir", self.tabuleiro)
-        self.a_calcam = item(m, "Calibrar as duas câmeras", lambda: self.abre(DuasCameras))
-        self.a_sinc = item(m, "Sincronizar as duas câmeras", lambda: self.pede("sincronizar"), "S")
-        m = self.menuBar().addMenu("&Ajuda")
-        item(m, "Controles", self.controles, "F1")
-        item(m, "Verificar instalação de novo", self.quer_ver.set)
-        item(m, "Copiar relatório de erro", self.relatorio)
+        item(m, T("Salvar tabuleiro para imprimir"), self.tabuleiro)
+        self.a_calcam = item(m, T("Calibrar as duas câmeras"), lambda: self.abre(DuasCameras))
+        self.a_sinc = item(m, T("Sincronizar as duas câmeras"), lambda: self.pede("sincronizar"), "S")
+        m = self.menuBar().addMenu(T("&Ajuda"))
+        item(m, T("Controles"), self.controles, "F1")
+        item(m, T("Verificar instalação de novo"), self.quer_ver.set)
+        item(m, T("Copiar relatório de erro"), self.relatorio)
 
     # --- sessões: só uma por vez usa as câmeras
     def troca(self, cria):
@@ -538,11 +545,11 @@ class Janela(QMainWindow):
         try:
             mocap.grava(mocap.CFG, self.cfg)
         except OSError as e:
-            self.avisa("Não consegui salvar", mocap.explica(f"{e}"))
+            self.avisa(T("Não consegui salvar"), mocap.explica(f"{e}"))
 
     def avisa(self, titulo, txt):
         q = QMessageBox(QMessageBox.NoIcon, titulo, txt, parent=self)
-        q.addButton("Entendi", QMessageBox.AcceptRole)
+        q.addButton(T("Entendi"), QMessageBox.AcceptRole)
         q.open()
 
     def gestos(self):
@@ -550,27 +557,27 @@ class Janela(QMainWindow):
 
     def controles(self):
         q = QDialog(self)
-        q.setWindowTitle("Controles")
+        q.setWindowTitle(T("Controles"))
         v, f = QVBoxLayout(q), QGridLayout()
         f.setHorizontalSpacing(28)
         f.setVerticalSpacing(9)
-        for i, linha in enumerate((("", "Controle de Xbox", "Teclado e mouse"), *CONTROLES)):
+        for i, linha in enumerate((("", T("Controle de Xbox"), T("Teclado e mouse")), *CONTROLES)):
             for k, t in enumerate(linha):
-                f.addWidget(rotulo(t, peso=QFont.DemiBold if not i or not k else QFont.Normal), i, k)
+                f.addWidget(rotulo(T(t), peso=QFont.DemiBold if not i or not k else QFont.Normal), i, k)
         for k, larg in enumerate((160, 180, 220)):
             f.setColumnMinimumWidth(k, larg)
         v.addLayout(f)
-        v.addWidget(rotulo("Menu redondo: abra, aponte com o analógico direito ou arraste com o botão do meio, e clique.\n"
-                           "O teclado só vale com a janela do jogo na frente. Controle de PlayStation: abra antes o DS4Windows.", 13, "apagado"))
+        v.addWidget(rotulo(T("Menu redondo: abra, aponte com o analógico direito ou arraste com o botão do meio, e clique.\n"
+                           "O teclado só vale com a janela do jogo na frente. Controle de PlayStation: abra antes o DS4Windows."), 13, "apagado"))
         v.addSpacing(6)
-        v.addWidget(rotulo({"desligados": "Gestos da mão: desligados", "simples": "Gestos da mão"}.get(self.cfg["gestos"], "Gestos da mão, completos"), peso=QFont.DemiBold))
+        v.addWidget(rotulo({"desligados": T("Gestos da mão: desligados"), "simples": T("Gestos da mão")}.get(self.cfg["gestos"], T("Gestos da mão, completos")), peso=QFont.DemiBold))
         f = QFormLayout()
         f.setHorizontalSpacing(28)
         f.setVerticalSpacing(9)
         for g, efeito in dict(desligados=(), simples=GESTOS, completos=GESTOS + GESTOS_COMPLETOS)[self.cfg["gestos"]]:
-            f.addRow(g, rotulo(efeito))
+            f.addRow(T(g), rotulo(T(efeito)))
         v.addLayout(f)
-        v.addWidget(rotulo("Com o controle de Xbox ligado, os gestos param sozinhos. Mude os gestos em Configurações.", 13, "apagado"))
+        v.addWidget(rotulo(T("Com o controle de Xbox ligado, os gestos param sozinhos. Mude os gestos em Configurações."), 13, "apagado"))
         q.setMinimumWidth(660)
         q.show()
 
@@ -583,10 +590,17 @@ class Janela(QMainWindow):
             mudou = any(self.cfg[k] != v for k, v in novos.items() if k != "quadrado_mm")
             self.cfg.update(novos)
             self.salva()
+            if novos["idioma"] not in ("", atual()):
+                return self.reabre()
             if mudou and isinstance(self.sessao, mocap.Motor) and not self.sessao.boneco:
                 self.usar()
         q.accepted.connect(aceita)
         q.show()
+
+    def reabre(self):
+        """Fecha tudo e abre de novo: é como idioma e tamanho das letras passam a valer em todas as telas."""
+        self.de_novo = True
+        self.close()
 
     def muda_modo(self):
         self.cfg["modo"] = "tronco" if self.cfg["modo"] == "completo" else "completo"
@@ -605,14 +619,14 @@ class Janela(QMainWindow):
         super().keyPressEvent(e)
 
     def tabuleiro(self):
-        arq = QFileDialog.getSaveFileName(self, "Salvar tabuleiro", "tabuleiro.pdf", "PDF (*.pdf)")[0]
+        arq = QFileDialog.getSaveFileName(self, T("Salvar tabuleiro"), T("tabuleiro.pdf"), "PDF (*.pdf)")[0]
         if arq:
             try:
                 mocap.salva_tabuleiro(arq)
             except OSError as e:
-                return self.avisa("Não consegui salvar", mocap.explica(f"{e}"))
-            self.avisa("Tabuleiro salvo", "Imprima em A4, paisagem, em tamanho real (100%), e cole em algo rígido.\n\n"
-                                          "Meça um quadrado com a régua. Se não der 38 mm, informe o valor em Configurações.")
+                return self.avisa(T("Não consegui salvar"), mocap.explica(f"{e}"))
+            self.avisa(T("Tabuleiro salvo"), T("Imprima em A4, paisagem, em tamanho real (100%), e cole em algo rígido.\n\n"
+                                          "Meça um quadrado com a régua. Se não der 38 mm, informe o valor em Configurações."))
 
     def relatorio(self):
         log = mocap.AQUI / "mocap.log"
@@ -620,14 +634,14 @@ class Janela(QMainWindow):
         QApplication.clipboard().setText("\n".join([
             f"Mocap VRChat, {platform.platform()}, Python {platform.python_version()}", json.dumps(self.cfg, ensure_ascii=False),
             json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim]))
-        self.avisa("Relatório copiado", "Cole na conversa com Ctrl+V.")
+        self.avisa(T("Relatório copiado"), T("Cole na conversa com Ctrl+V."))
 
     def conserta(self, o_que):
         if o_que == "abrir_steamvr":
             webbrowser.open("steam://run/250820")
         elif o_que == "conserta_vrto3d":
             mocap.conserta_vrto3d(self.cfg)
-            self.avisa("VRto3D ajustado", "Feche e abra o SteamVR para valer. A configuração anterior está guardada em default_config.bak.")
+            self.avisa(T("VRto3D ajustado"), T("Feche e abra o SteamVR para valer. A configuração anterior está guardada em default_config.bak."))
         else:
             webbrowser.open(LINKS[o_que])
         self.quer_ver.set()
@@ -637,7 +651,7 @@ class Janela(QMainWindow):
             faz()
         except Exception as e:
             registra(traceback.format_exc())
-            self.avisa("Não funcionou", mocap.explica(f"{type(e).__name__}: {e}"))
+            self.avisa(T("Não funcionou"), mocap.explica(f"{type(e).__name__}: {e}"))
 
     def _verifica(self):
         while not self.fechando:
@@ -658,7 +672,7 @@ class Janela(QMainWindow):
                 self.troca(cria)
         s = self.sessao
         if s is None:
-            sit = ("erro", "Não consegui abrir", mocap.explica(self.erro_reg)) if self.erro_reg else ("espera", "Um momento", "Preparando a câmera.")
+            sit = ("erro", T("Não consegui abrir"), mocap.explica(self.erro_reg)) if self.erro_reg else ("espera", T("Um momento"), T("Preparando a câmera."))
         else:
             sit = s.situacao()
         if sit != self._sit:
@@ -681,28 +695,28 @@ class Janela(QMainWindow):
     def _botoes(self, e, s):
         motor, um, dois = isinstance(s, mocap.Motor), None, None
         if e == "erro":
-            um, dois = ("Tentar de novo", self.voltar), ("Copiar relatório", self.relatorio)
+            um, dois = (T("Tentar de novo"), self.voltar), (T("Copiar relatório"), self.relatorio)
         elif isinstance(s, mocap.Procura):
             if s.fim:
-                um = ("Usar câmera" if len(self.marcadas) < 2 else "Usar as duas", self.confirma) if s.achadas else ("Procurar de novo", self.procurar)
-                dois = ("Cancelar", self.usar) if self.cfg["cameras"] else ("Testar sem câmera", self.testar)
+                um = (T("Usar câmera") if len(self.marcadas) < 2 else T("Usar as duas"), self.confirma) if s.achadas else (T("Procurar de novo"), self.procurar)
+                dois = (T("Cancelar"), self.usar) if self.cfg["cameras"] else (T("Testar sem câmera"), self.testar)
         elif isinstance(s, (mocap.CalibraCameras, mocap.CalibraPessoa)):
-            um = ("Usar", self.usar) if s.pronto else ("Cancelar", self.usar)
-            dois = ("Refazer", lambda: self.troca(lambda: type(s)(self.cfg))) if s.pronto else None
+            um = (T("Usar"), self.usar) if s.pronto else (T("Cancelar"), self.usar)
+            dois = (T("Refazer"), lambda: self.troca(lambda: type(s)(self.cfg))) if s.pronto else None
         elif motor and s.boneco:
-            um = ("Terminar teste", self.voltar)
+            um = (T("Terminar teste"), self.voltar)
         elif e == "camera":
-            um = ("Escolher outra câmera", self.procurar)
+            um = (T("Escolher outra câmera"), self.procurar)
         elif s and (s.calib or s.sincr):
-            um = ("Cancelar", lambda: self.pede("cancelar"))
+            um = (T("Cancelar"), lambda: self.pede("cancelar"))
         elif e in ("calibrar", "ninguem", "aviso") and motor and not s.corpo.pronto:
-            um = ("Calibrar pose", self.calibrar)
-            dois = ("Jogar sentado" if self.cfg["modo"] == "completo" else "Jogar em pé", self.muda_modo)
+            um = (T("Calibrar pose"), self.calibrar)
+            dois = (T("Jogar sentado") if self.cfg["modo"] == "completo" else T("Jogar em pé"), self.muda_modo)
         elif e == "aviso":
-            um, dois = ("Jogar sentado", self.muda_modo), ("Calibrar pose", self.calibrar)
+            um, dois = (T("Jogar sentado"), self.muda_modo), (T("Calibrar pose"), self.calibrar)
         elif motor and s.corpo.pronto:
-            um = ("Voltar" if s.pausa else "Pausar", lambda: self.pede("pausar"))
-            dois = ("Calibrar pose", self.calibrar)
+            um = (T("Voltar") if s.pausa else T("Pausar"), lambda: self.pede("pausar"))
+            dois = (T("Calibrar pose"), self.calibrar)
         if self.focusWidget() in (self.b1, self.b2) and not um:
             self.centralWidget().setFocus()
         for b, x, attr in ((self.b1, um, "_f1"), (self.b2, dois, "_f2")):
@@ -735,13 +749,13 @@ class Janela(QMainWindow):
         for a in achadas[len(self.minis):]:
             h, w = a["img"].shape[:2]
             b = QToolButton()
-            b.setText("Imagem escura, acenda uma luz" if a["escura"] else f"{w} x {h}, {a['fps']:.0f} fps")
+            b.setText(T("Imagem escura, acenda uma luz") if a["escura"] else f"{w} x {h}, {a['fps']:.0f} fps")
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             b.setCheckable(True)
             pinta(b, Button=PALCO)
             b.setIcon(QIcon(QPixmap.fromImage(imagem(a["img"], 240, 240 * h / w))))
             b.setIconSize(QSize(240, int(240 * h / w)))
-            b.setAccessibleName(f"Câmera {a['id']}")
+            b.setAccessibleName(T("Câmera {i}", i=a["id"]))
             b.de, b.id = s, a["id"]
             b.toggled.connect(lambda sim, i=a["id"], b=b: (pinta(b, Button="#5285A6" if sim else PALCO), self._marca(i, sim)))
             self.grade.addWidget(b, len(self.minis) // 3, len(self.minis) % 3)
@@ -767,22 +781,22 @@ class Janela(QMainWindow):
         """Rosto e controles: opcionais, por isso nunca aparecem como erro."""
         x, e = m and m.rosto, m and m.entrada
         if not self.cfg["rosto"]:
-            ok, t = None, "Desligado"
+            ok, t = None, T("Desligado")
         elif not x or mocap.relogio() - x.visto > 1:
-            ok, t = None, "Não estou vendo" if x and m.ultimo else "Depois da câmera"
+            ok, t = None, T("Não estou vendo") if x and m.ultimo else T("Depois da câmera")
         elif x.avatar is None:
-            ok, t = True, "Vendo. Ligue o OSC no menu do VRChat"
+            ok, t = True, T("Vendo. Ligue o OSC no menu do VRChat")
         else:
-            ok, t = True, "Olhos e expressões" if x.ends else "Só olhos: este avatar não tem boca rastreada"
+            ok, t = True, T("Olhos e expressões") if x.ends else T("Só olhos: este avatar não tem boca rastreada")
         self.linhas["rosto"].poe(ok, t, None)
         if e and e.controle:
-            ok, t = True, "Controle de Xbox"
+            ok, t = True, T("Controle de Xbox")
         elif e and e.erro:
-            ok, t = False, "Não consegui ler controle nem teclado. Reabra o programa"
+            ok, t = False, T("Não consegui ler controle nem teclado. Reabra o programa")
         elif self.cfg["teclado"]:
-            ok, t = bool(e and e.no_jogo) or None, "Teclado e mouse" if e and e.no_jogo else "Teclado: clique na janela do jogo"
+            ok, t = bool(e and e.no_jogo) or None, T("Teclado e mouse") if e and e.no_jogo else T("Teclado: clique na janela do jogo")
         else:
-            ok, t = None, "Só gestos da mão" if self.cfg["gestos"] != "desligados" else "Nenhum ligado"
+            ok, t = None, T("Só gestos da mão") if self.cfg["gestos"] != "desligados" else T("Nenhum ligado")
         self.linhas["controle"].poe(ok, t, None)
 
     def _destino(self, m):
@@ -797,56 +811,56 @@ class Janela(QMainWindow):
         self.b_controles.setVisible(c["destino"] == "steamvr")
         if quest:
             ok = bool(m and m.d and m.vmt == "OK")
-            onde = c["quest_ip"] if c["destino"] == "quest" else "este PC"
-            self.linhas["quest"].poe(ok or None, f"Enviando para {onde}. No jogo, ligue o OSC e calibre o corpo" if ok else "Calibre a pose para começar a enviar", None)
+            onde = c["quest_ip"] if c["destino"] == "quest" else T("este PC")
+            self.linhas["quest"].poe(ok or None, T("Enviando para {onde}. No jogo, ligue o OSC e calibre o corpo", onde=onde) if ok else T("Calibre a pose para começar a enviar"), None)
         if ve["celular"]:
             x = m.cel.headset() if c["headset"] else None
             if x:
-                ok, t = (True, "Na cabeça" + (f", resposta em {x.ping:.0f} ms" if x.ping else "")) if m.cel.imagem else (False, "Na cabeça, sem imagem. Abra o SteamVR")
+                ok, t = (True, T("Na cabeça") + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "")) if m.cel.imagem else (False, T("Na cabeça, sem imagem. Abra o SteamVR"))
             else:
-                ok, t = (False if c["headset"] else bool(m.cel.ligacoes) or None), m.cel.aviso or (f"{len(m.cel.ligacoes)} ligado" + "s" * (len(m.cel.ligacoes) > 1) if m.cel.ligacoes and not c["headset"]
-                                                                                                  else "Abra a página pelo QR")
-            self.linhas["celular"].poe(ok, t, None if ok else ("Mostrar QR", lambda: self.abre(Dispositivos)))
+                ok, t = (False if c["headset"] else bool(m.cel.ligacoes) or None), m.cel.aviso or (T("Ligados: {k}", k=len(m.cel.ligacoes)) if m.cel.ligacoes and not c["headset"]
+                                                                                                  else T("Abra a página pelo QR"))
+            self.linhas["celular"].poe(ok, t, None if ok else (T("Mostrar QR"), lambda: self.abre(Dispositivos)))
         if ve["sensores"]:
             uso = m.sensores.usando(mocap.relogio())
             fraca = [a for a in uso.values() if a.bateria is not None and a.bateria < .15]
             sem = [a for a in m.sensores.lista() if m.sensores.parte(a) and a not in uso.values()]
-            t = f"{len(uso)} funcionando" if uso else "Escolha onde cada um está"
-            t = f"{fraca[0].nome} com pouca bateria" if fraca else f"{t}, {len(sem)} sem sinal" if sem else t
-            self.linhas["sensores"].poe(bool(uso) and not fraca and not sem, t, ("Ver sensores", lambda: self.abre(Dispositivos)))
+            t = T("Funcionando: {k}", k=len(uso)) if uso else T("Escolha onde cada um está")
+            t = T("{nome} com pouca bateria", nome=fraca[0].nome) if fraca else T("{estado}, sem sinal: {k}", estado=t, k=len(sem)) if sem else t
+            self.linhas["sensores"].poe(bool(uso) and not fraca and not sem, t, (T("Ver sensores"), lambda: self.abre(Dispositivos)))
 
     def _lista(self, m):
         self._extras(m)
         self._destino(m)
-        rot = dict(abrir_steamvr="Abrir SteamVR", conserta_vrto3d="Corrigir", site_vrto3d="Baixar VRto3D", site_vmt="Baixar VMT")
+        rot = dict(abrir_steamvr=T("Abrir SteamVR"), conserta_vrto3d=T("Corrigir"), site_vrto3d=T("Baixar VRto3D"), site_vmt=T("Baixar VMT"))
         for k in ("steamvr", "cabeca", "maos"):
-            ok, txt, acao = self.instal.get(k, (None, "Verificando", None))
+            ok, txt, acao = self.instal.get(k, (None, T("Verificando"), None))
             if m and m.vmt == "OK" and k in ("steamvr", "maos"):  # o driver respondeu: vale mais que qualquer arquivo
-                ok, txt, acao = True, "Conectado", None
+                ok, txt, acao = True, T("Conectado"), None
             elif k == "maos" and ok and self.instal["steamvr"][0]:
-                ok, txt = False, "O VMT não respondeu. Reinicie o SteamVR e veja o firewall"
+                ok, txt = False, T("O VMT não respondeu. Reinicie o SteamVR e veja o firewall")
             if k == "cabeca" and self.cfg["destino"] == "headset_pc":  # a visão é a do headset de verdade
                 vendo = bool(m and m.t_hmd() < 2)
-                ok, txt, acao = vendo or None, "Usando o seu headset" if vendo else "Ligue o headset ao PC e abra o SteamVR", None
+                ok, txt, acao = vendo or None, T("Usando o seu headset") if vendo else T("Ligue o headset ao PC e abra o SteamVR"), None
             self.linhas[k].poe(ok, txt, acao and (rot[acao], lambda a=acao: self.tenta(lambda: self.conserta(a))))
         if m and m.erro:
-            self.linhas["camera"].poe(None, "Parada", None)
-            self.linhas["pose"].poe(None, "Parada", None)
+            self.linhas["camera"].poe(None, T("Parada"), None)
+            self.linhas["pose"].poe(None, T("Parada"), None)
             return
         if not m or m.boneco:
-            self.linhas["camera"].poe(None, "Escolha uma das imagens" if isinstance(self.sessao, mocap.Procura) else "Fora de uso", None)
-            self.linhas["pose"].poe(None, "Não precisa neste teste" if m else "Depois da câmera", None)
+            self.linhas["camera"].poe(None, T("Escolha uma das imagens") if isinstance(self.sessao, mocap.Procura) else T("Fora de uso"), None)
+            self.linhas["pose"].poe(None, T("Não precisa neste teste") if m else T("Depois da câmera"), None)
             return
         fps = [r.fps for r in m.rs]
         if not m.rs or not m.rs[0].cam.conectada:
-            self.linhas["camera"].poe(False, "Sem imagem", None)
+            self.linhas["camera"].poe(False, T("Sem imagem"), None)
         elif len(m.rs) > 1 and not m.rs[1].cam.conectada:
-            self.linhas["camera"].poe(False, "A segunda câmera está sem imagem. Usando a primeira", None)
+            self.linhas["camera"].poe(False, T("A segunda câmera está sem imagem. Usando a primeira"), None)
         elif m.ultimo and 0 < min(fps) < 12 and self.cfg["modelo"] == "full" and mocap.relogio() - m.ultimo < .5:
-            self.linhas["camera"].poe(False, "Lenta demais para jogar bem", ("Usar modelo leve", self.leve))
+            self.linhas["camera"].poe(False, T("Lenta demais para jogar bem"), (T("Usar modelo leve"), self.leve))
         else:
-            self.linhas["camera"].poe(True, "Profundidade medida por duas câmeras" if m.medida else "Profundidade estimada por uma câmera", None)
-        self.linhas["pose"].poe(m.corpo.pronto, "Calibrada" if m.corpo.pronto else "Falta calibrar", None)
+            self.linhas["camera"].poe(True, T("Profundidade medida por duas câmeras") if m.medida else T("Profundidade estimada por uma câmera"), None)
+        self.linhas["pose"].poe(m.corpo.pronto, T("Calibrada") if m.corpo.pronto else T("Falta calibrar"), None)
 
     def leve(self):
         self.cfg["modelo"] = "lite"
@@ -880,11 +894,12 @@ def main():
         sys.stdout = sys.stderr = open(os.devnull, "w")
     app = QApplication(sys.argv)
     veste(app)
+    mocap.carrega_cfg()  # escolhe o idioma antes do primeiro aviso
     trava = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         trava.bind(("127.0.0.1", 39599))
     except OSError:
-        QMessageBox(QMessageBox.NoIcon, "Mocap VRChat", "O Mocap já está aberto em outra janela.").exec()
+        QMessageBox(QMessageBox.NoIcon, "Mocap VRChat", T("O Mocap já está aberto em outra janela.")).exec()
         return 1
     try:
         if (mocap.AQUI / "mocap.log").stat().st_size > 1_000_000:
@@ -899,7 +914,11 @@ def main():
     mocap.acorda_windows()
     j = Janela()
     j.show()
-    return app.exec()
+    codigo = app.exec()
+    if j.de_novo:
+        trava.close()
+        subprocess.Popen([sys.executable, *sys.argv])
+    return codigo
 
 
 if __name__ == "__main__":

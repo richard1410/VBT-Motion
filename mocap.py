@@ -19,6 +19,7 @@ import nucleo as n
 import saida as sai
 from celular import FOV, Celular
 from gestos import ACOES, NOMES, NUMERO, Acoes
+from idioma import IDIOMAS, T, dec, escolhe
 from rosto import Rosto
 from sensores import PARTES, Sensores, nome_custom
 
@@ -28,7 +29,7 @@ PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, qu
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, inclinacao_mao=0.0, suavizacao_ms=40,
               contagem_s=6, gestos="simples", teclado=True, rosto=True, vrto3d_hmd_height=None,
               acoes=dict(hang_loose="radial"), segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., tremor=0,
-              sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False)
+              idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False)
 relogio = time.perf_counter
 
 
@@ -47,7 +48,7 @@ def le(p, padrao):
             os.replace(p, p.with_suffix(".ruim"))
         except OSError:
             pass
-        return dict(padrao), f"{p.name} estava ilegível. Guardei uma cópia e voltei ao padrão."
+        return dict(padrao), T("{arquivo} estava ilegível. Guardei uma cópia e voltei ao padrão.", arquivo=p.name)
 
 
 def grava(p, d):
@@ -92,7 +93,7 @@ def problemas(c):
         erros["cameras"] = "precisa ter até 2 câmeras diferentes"
     if not isinstance(c["trackers"], list) or not all(isinstance(t, str) and t in n.GRUPOS for t in c["trackers"]):
         erros["trackers"] = f"só aceita {list(n.GRUPOS)}"
-    for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), gestos=GESTOS,
+    for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), gestos=GESTOS, idioma=("", *IDIOMAS),
                      destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset"), (True, False))).items():
         if c[k] not in v:
             erros[k] = f"precisa ser um de {v}"
@@ -116,8 +117,9 @@ def carrega_cfg():
     """(configuração utilizável, aviso): só o valor inválido volta ao padrão, o resto é mantido."""
     c, aviso = le(CFG, PADRAO)
     ruins = problemas(c)
+    escolhe("" if "idioma" in ruins else c["idioma"])
     if ruins:
-        aviso = "Voltei ao padrão o que estava inválido: " + ", ".join(ruins)
+        aviso = T("Voltei ao padrão o que estava inválido: {lista}", lista=", ".join(ruins))
     c |= {k: PADRAO[k] for k in ruins}
     if not WINDOWS and c["destino"] == "steamvr":  # sem o VMT não há mãos virtuais: no Linux é preciso um headset
         c.update(destino="headset_pc", headset=False)
@@ -507,17 +509,17 @@ class Leitor:
 
 
 def explica(erro):
-    """Erro técnico -> o que fazer, em português."""
+    """Erro técnico -> o que fazer."""
     e = erro.lower()
     for chaves, msg in (
-            (("falta o arquivo",), "Um arquivo do programa sumiu. Extraia o zip inteiro de novo, por cima da pasta."),
-            (("memoryerror", "insufficient memory", "outofmemory"), "Faltou memória. Feche outros programas ou use o modelo leve em Configurações."),
-            (("no space", "errno 28"), "O disco está cheio. Libere espaço e tente de novo."),
-            (("permission", "errno 13", "acesso negado"), "O Windows negou acesso à pasta. Mova o programa para fora de Arquivos de Programas."),
-            (("winerror 100", "errno 10", "socket"), "O Windows bloqueou o envio local. Libere o programa no firewall ou no antivírus.")):
+            (("falta o arquivo",), T("Um arquivo do programa sumiu. Extraia o zip inteiro de novo, por cima da pasta.")),
+            (("memoryerror", "insufficient memory", "outofmemory"), T("Faltou memória. Feche outros programas ou use o modelo leve em Configurações.")),
+            (("no space", "errno 28"), T("O disco está cheio. Libere espaço e tente de novo.")),
+            (("permission", "errno 13", "acesso negado"), T("O Windows negou acesso à pasta. Mova o programa para fora de Arquivos de Programas.")),
+            (("winerror 100", "errno 10", "socket"), T("O Windows bloqueou o envio local. Libere o programa no firewall ou no antivírus."))):
         if any(c in e for c in chaves):
-            return msg
-    return "Algo inesperado aconteceu. Tente de novo. Se repetir, copie o relatório e me mande."
+            return T(msg)
+    return T("Algo inesperado aconteceu. Tente de novo. Se repetir, copie o relatório em Ajuda e abra uma issue no GitHub.")
 
 
 # ---------- uso normal ----------
@@ -527,11 +529,11 @@ def ext_de(cal, cfg, rs):
     if len(rs) < 2:
         return None, None
     if not cal.get("ext"):
-        return None, "As duas câmeras ainda não foram calibradas juntas. Usando só a primeira."
+        return None, T("As duas câmeras ainda não foram calibradas juntas. Usando só a primeira.")
     if cal.get("ordem") != [str(f) for f in cfg["cameras"]]:
-        return None, "A calibração é de outras câmeras. Usando só a primeira."
+        return None, T("A calibração é de outras câmeras. Usando só a primeira.")
     if any(cal["cameras"][str(f)]["tamanho"] != list(r.tam) for f, r in zip(cfg["cameras"], rs)):
-        return None, "A resolução mudou desde a calibração. Usando só a primeira câmera."
+        return None, T("A resolução mudou desde a calibração. Usando só a primeira câmera.")
     return cal["ext"], None
 
 
@@ -568,15 +570,15 @@ class Calibrador:
         if self.falta() > -1.5:
             return None
         if len(self.am) < 8:
-            quem = ", ".join(sorted(set().union(*self.ruins))) if self.ruins else "ninguém"
-            return False, f"Não vi {quem}. Ajuste a posição e tente de novo."
+            quem = ", ".join(T(x) for x in sorted(set().union(*self.ruins))) if self.ruins else T("ninguém")
+            return False, T("Não vi {quem}. Ajuste a posição e tente de novo.", quem=quem)
         Ps, medido = np.array([a[0] for a in self.am]), np.mean([a[1] for a in self.am]) > .3
         if np.std(Ps[:, self.firmes], 0).max() > (.03 if medido else .06):
-            return False, "Você se mexeu durante a medida. Fique parado e tente de novo."
+            return False, T("Você se mexeu durante a medida. Fique parado e tente de novo.")
         alt = corpo.calibra(np.median(Ps, 0), medido)
         if medido and abs(alt / cfg["altura"] - 1) > .1:
-            return True, f"Medi {alt:.2f} m de altura, mas você informou {cfg['altura']:.2f} m. Confira o tamanho do quadrado do tabuleiro."
-        return True, "Pose calibrada."
+            return True, T("Medi {medida} m de altura, mas você informou {altura} m. Confira o tamanho do quadrado do tabuleiro.", medida=dec(alt, 2), altura=dec(cfg["altura"], 2))
+        return True, T("Pose calibrada.")
 
 
 class Motor:
@@ -689,7 +691,7 @@ class Motor:
         try:
             grava(CAL, self.cal)
         except OSError as e:
-            self.aviso = f"Não consegui salvar a calibração: {e.strerror}"
+            self.aviso = T("Não consegui salvar a calibração: {motivo}", motivo=e.strerror)
 
     def _loop(self, saida):
         corpo, cfg, cal, leitor, tams, checou, maos_alto = self.corpo, self.cfg, self.cal, None, None, 0., None
@@ -720,7 +722,7 @@ class Motor:
                 if cal.get("corpo", {}).get("chave") == self.chave:
                     corpo.carrega(cal["corpo"])
                     leitor.elos = np.array(corpo.estado["elos"])
-                    self.aviso = self.aviso or "Usando a pose da última vez. Se mexeu na câmera, calibre de novo."
+                    self.aviso = self.aviso or T("Usando a pose da última vez. Se mexeu na câmera, calibre de novo.")
                 else:
                     corpo.pronto = False
             if self.rosto:
@@ -774,11 +776,11 @@ class Motor:
                     n.estima_atraso, self.rs[0].historico(), self.rs[1].historico(), self.ext))
             elif self.sincr[1].done():
                 v = self.sincr[1].result()
-                self.aviso = "Não deu para sincronizar. Mexa os braços à vista das duas câmeras e tente de novo."
+                self.aviso = T("Não deu para sincronizar. Mexa os braços à vista das duas câmeras e tente de novo.")
                 if v is not None:
                     leitor.atraso = self.cal["atraso"] = v
                     self._guarda()
-                    self.aviso = f"Câmeras sincronizadas ({v * 1000:+.0f} ms)."
+                    self.aviso = T("Câmeras sincronizadas ({ms} ms).", ms=f"{v * 1000:+.0f}")
                 som("certo" if v is not None else "errado")
                 self.sincr = None
         while self.pedidos:
@@ -813,34 +815,34 @@ class Motor:
         """(estado, título curto para ler de longe, detalhe para ler de perto)"""
         agora = relogio()
         if self.erro:
-            return "erro", "O rastreamento parou", explica(self.erro)
+            return "erro", T("O rastreamento parou"), explica(self.erro)
         if self.boneco:
             if self.pausa:
-                return "pausa", "Pausado", "O boneco parou de se mexer no SteamVR."
-            return "teste", "Teste sem câmera", ("Veja no SteamVR se a visão, as mãos e os dedos se mexem." if self.vmt == "OK"
-                                                 else "O SteamVR ainda não respondeu. Veja o que falta ao lado.")
+                return "pausa", T("Pausado"), T("O boneco parou de se mexer no SteamVR.")
+            return "teste", T("Teste sem câmera"), (T("Veja no SteamVR se a visão, as mãos e os dedos se mexem.") if self.vmt == "OK"
+                                                 else T("O SteamVR ainda não respondeu. Veja o que falta ao lado."))
         if not self.rs or not self.rs[0].tam or not any(r.cam.conectada for r in self.rs):
             caiu = self.rs and self.rs[0].tam
             if caiu or (self.rs and self.rs[0].cam.falhas):
-                return "camera", "Câmera sem imagem", "Abra o Iriun no celular e no PC e confira o cabo. Reconecto sozinho."
-            return "espera", "Abrindo a câmera", "Leva alguns segundos."
+                return "camera", T("Câmera sem imagem"), T("Abra o Iriun no celular e no PC e confira o cabo. Reconecto sozinho.")
+            return "espera", T("Abrindo a câmera"), T("Leva alguns segundos.")
         if self.calib:
             if self.calib.falta() > 0:
-                return "conta", ("Em pé, reto" if self.cfg["modo"] == "completo" else "Reto") + (", de frente para a câmera" if tampado(self.cfg) else ", olhando o monitor"), "Braços relaxados e corpo inteiro na imagem." if self.cfg["modo"] == "completo" else "Cabeça e ombros na imagem. As pernas não importam."
-            return "conta", "Parado", "Medindo a sua pose."
+                return "conta", (T("Em pé, reto") if self.cfg["modo"] == "completo" else T("Reto")) + (T(", de frente para a câmera") if tampado(self.cfg) else T(", olhando o monitor")), T("Braços relaxados e corpo inteiro na imagem.") if self.cfg["modo"] == "completo" else T("Cabeça e ombros na imagem. As pernas não importam.")
+            return "conta", T("Parado"), T("Medindo a sua pose.")
         if self.sincr:
-            return "conta", "Suba e desça os braços", "Continue até ouvir o som."
+            return "conta", T("Suba e desça os braços"), T("Continue até ouvir o som.")
         if not self.ultimo:
-            return "ninguem", "Entre na imagem", "Ainda não vi ninguém. Fique de frente para a câmera."
+            return "ninguem", T("Entre na imagem"), T("Ainda não vi ninguém. Fique de frente para a câmera.")
         if self.pausa:
-            return "pausa", "Pausado", "O avatar está parado e os botões, soltos."
+            return "pausa", T("Pausado"), T("O avatar está parado e os botões, soltos.")
         if agora - self.ultimo > .6:
-            return "ninguem", "Não estou vendo você", "Os botões foram soltos. Volte para a frente da câmera."
+            return "ninguem", T("Não estou vendo você"), T("Os botões foram soltos. Volte para a frente da câmera.")
         if not self.corpo.pronto:
-            return "calibrar", "Falta calibrar a pose", self.aviso or "Vá para o seu lugar e levante as duas mãos acima da cabeça, ou use o botão."
+            return "calibrar", T("Falta calibrar a pose"), self.aviso or T("Vá para o seu lugar e levante as duas mãos acima da cabeça, ou use o botão.")
         if self.corpo.nomes and self.conf[list(n.TORNOZELO)].min() < .3:
-            return "aviso", "Pés fora da imagem", "Afaste-se ou incline a câmera para baixo. Ou use Jogar sentado, que ignora as pernas."
-        return "ativo", "Rastreando", self.aviso or ""
+            return "aviso", T("Pés fora da imagem"), T("Afaste-se ou incline a câmera para baixo. Ou use Jogar sentado, que ignora as pernas.")
+        return "ativo", T("Rastreando"), self.aviso or ""
 
 
 class Procura:
@@ -877,10 +879,10 @@ class Procura:
 
     def situacao(self):
         if not self.fim:
-            return "espera", "Procurando câmeras", f"Testando a entrada {self.atual + 1} de {self.total}."
+            return "espera", T("Procurando câmeras"), T("Testando a entrada {i} de {total}.", i=self.atual + 1, total=self.total)
         if not self.achadas:
-            return "camera", "Nenhuma câmera encontrada", "Abra o Iriun no celular e no PC e feche outros programas que usem a câmera."
-        return "escolher", "Escolha a câmera", "Clique na imagem certa. Com duas, marque primeiro a que fica na sua frente."
+            return "camera", T("Nenhuma câmera encontrada"), T("Abra o Iriun no celular e no PC e feche outros programas que usem a câmera.")
+        return "escolher", T("Escolha a câmera"), T("Clique na imagem certa. Com duas, marque primeiro a que fica na sua frente.")
 
 
 # ---------- calibração das câmeras ----------
@@ -1008,9 +1010,10 @@ class CalibraPessoa:
             cams[nome] = dict(K=K.tolist(), dist=np.ravel(x.dist).tolist(), tamanho=list(x.tam), erro_px=float(r["erro"] * K[0, 0]))
         salva_cal(dict(cameras=cams, ordem=nomes, atraso=r["atraso"], ext=dict(R=r["R"], t=r["t"], angulo=r["angulo"], erro_px=float(r["erro"] * cams[nomes[0]]["K"][0][0]))))
         som("certo")
-        self.resultado = f"As câmeras estão a {r['angulo']:.0f}° e {np.linalg.norm(r['t']):.1f} m uma da outra."
+        self.resultado = T("As câmeras estão a {ang:.0f}° e {dist} m uma da outra.", ang=r["angulo"], dist=dec(np.linalg.norm(r["t"])))
         if not 40 <= r["angulo"] <= 100:
-            self.resultado += f" Leve a segunda uns {abs(r['angulo'] - 60):.0f}° {'para longe' if r['angulo'] < 60 else 'para perto'} da primeira e calibre de novo: perto de 60° a profundidade fica melhor."
+            self.resultado += " " + (T("Leve a segunda uns {ang:.0f}° para longe da primeira e calibre de novo: perto de 60° a profundidade fica melhor.", ang=60 - r["angulo"]) if r["angulo"] < 60 else
+                                     T("Leve a segunda uns {ang:.0f}° para perto da primeira e calibre de novo: perto de 60° a profundidade fica melhor.", ang=r["angulo"] - 60))
         self.pronto = True
 
     def quadros(self):
@@ -1018,16 +1021,17 @@ class CalibraPessoa:
 
     def situacao(self):
         if self.erro:
-            return "erro", "A calibração parou", explica(self.erro)
+            return "erro", T("A calibração parou"), explica(self.erro)
         if self.pronto:
-            return "feito", "Câmeras calibradas", self.resultado
+            return "feito", T("Câmeras calibradas"), self.resultado
         if any(not r.cam.conectada or not r.tam for r in self.rs):
-            return "espera", "Abrindo as câmeras", "Leva alguns segundos."
+            return "espera", T("Abrindo as câmeras"), T("Leva alguns segundos.")
         if self.conta:
-            return "conta", "Pode parar", "Fazendo as contas. Leva alguns segundos."
+            return "conta", T("Pode parar"), T("Fazendo as contas. Leva alguns segundos.")
+        falta = T("Faltam {s:.0f} segundos.", s=max(0, self.meta - self.visto))
         if self.nota:
-            return "conta", "Ande mais um pouco", f"{self.nota} Faltam {max(0, self.meta - self.visto):.0f} segundos."
-        return "conta", "Ande devagar pela sala", f"Corpo inteiro nas duas imagens. Vá para a frente, para trás e para os lados. Faltam {max(0, self.meta - self.visto):.0f} segundos."
+            return "conta", T("Ande mais um pouco"), f"{self.nota} {falta}"
+        return "conta", T("Ande devagar pela sala"), f"{T('Corpo inteiro nas duas imagens. Vá para a frente, para trás e para os lados.')} {falta}"
 
 
 class CalibraCameras:
@@ -1079,7 +1083,7 @@ class CalibraCameras:
                 try:
                     cal = resolve(self.vistas, [q.shape[1::-1] for q in qs], self.cfg["quadrado_mm"] / 1000, self.cfg["cameras"])
                 except (ValueError, cv2.error):
-                    self.nota, self.vistas = "As vistas não bastaram. Varie mais a inclinação e a distância.", self.vistas[5:]
+                    self.nota, self.vistas = T("As vistas não bastaram. Varie mais a inclinação e a distância."), self.vistas[5:]
                     som("errado")
                     continue
                 self._salva(cal)
@@ -1090,11 +1094,11 @@ class CalibraCameras:
         salva_cal(cal)
         som("certo")
         erro = max([c["erro_px"] for c in cal["cameras"].values()] + ([cal["ext"]["erro_px"]] if "ext" in cal else []))
-        self.resultado = f"Erro de {erro:.1f} px." if erro <= 1.5 else f"Erro alto ({erro:.1f} px): refaça com o tabuleiro plano e parado."
+        self.resultado = T("Erro de {erro} px.", erro=dec(erro)) if erro <= 1.5 else T("Erro alto ({erro} px): refaça com o tabuleiro plano e parado.", erro=dec(erro))
         if "ext" in cal:
-            self.resultado += f" As câmeras estão a {np.linalg.norm(cal['ext']['t']):.2f} m uma da outra; confira com uma trena."
+            self.resultado += " " + T("As câmeras estão a {dist} m uma da outra; confira com uma trena.", dist=dec(np.linalg.norm(cal["ext"]["t"]), 2))
             if not 30 <= cal["ext"]["angulo"] <= 130:
-                self.resultado += f" O ângulo entre elas é {cal['ext']['angulo']:.0f}°; entre 60° e 100° a profundidade melhora."
+                self.resultado += " " + T("O ângulo entre elas é {ang:.0f}°; entre 60° e 100° a profundidade melhora.", ang=cal["ext"]["angulo"])
         self.pronto = True
 
     def quadros(self):
@@ -1110,16 +1114,16 @@ class CalibraCameras:
 
     def situacao(self):
         if self.erro:
-            return "erro", "A calibração parou", explica(self.erro)
+            return "erro", T("A calibração parou"), explica(self.erro)
         if self.pronto:
-            return "feito", "Câmeras calibradas", self.resultado
+            return "feito", T("Câmeras calibradas"), self.resultado
         if any(c.quadro is None for c in self.cams):
-            return "espera", "Abrindo as câmeras", "Leva alguns segundos."
+            return "espera", T("Abrindo as câmeras"), T("Leva alguns segundos.")
         nums, juntas = self.nums()
-        prog = ", ".join(f"câmera {i + 1}: {min(k, self.VISTAS)} de {self.VISTAS}" for i, k in enumerate(nums))
+        prog = ", ".join(T("câmera {i}: {k} de {total}", i=i + 1, k=min(k, self.VISTAS), total=self.VISTAS) for i, k in enumerate(nums))
         if len(nums) == 2:
-            prog += f", nas duas ao mesmo tempo: {min(juntas, self.JUNTAS)} de {self.JUNTAS}"
-        return "conta", "Mostre o tabuleiro e pare até ouvir o som", self.nota or prog[0].upper() + prog[1:] + "."
+            prog += T(", nas duas ao mesmo tempo: {k} de {total}", k=min(juntas, self.JUNTAS), total=self.JUNTAS)
+        return "conta", T("Mostre o tabuleiro e pare até ouvir o som"), self.nota or prog[0].upper() + prog[1:] + "."
 
 
 # ---------- instalação ----------
@@ -1149,23 +1153,23 @@ def conserta_vrto3d(cfg=PADRAO):
 def verifica(cfg=PADRAO):
     """{linha: (ok, texto, ação)} da instalação. ok None = não dá para saber aqui."""
     if os.name != "nt":
-        return {k: (None, "só dá para verificar no Windows", None) for k in ("steamvr", "cabeca", "maos")}
+        return {k: (None, T("só dá para verificar no Windows"), None) for k in ("steamvr", "cabeca", "maos")}
     steam, r = pasta_steam(), {}
     if not steam:
-        return dict(steamvr=(False, "Instale a Steam e o SteamVR", None), cabeca=(None, "depende do SteamVR", None), maos=(None, "depende do SteamVR", None))
+        return dict(steamvr=(False, T("Instale a Steam e o SteamVR"), None), cabeca=(None, T("depende do SteamVR"), None), maos=(None, T("depende do SteamVR"), None))
     try:  # sem CREATE_NO_WINDOW um terminal pisca na tela
         procs = subprocess.run(["tasklist"], capture_output=True, text=True, errors="ignore", timeout=10,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.lower()
     except (OSError, subprocess.SubprocessError):
         procs = ""
     aberto = "vrserver.exe" in procs
-    r["steamvr"] = (aberto, "Aberto" if aberto else "Fechado", None if aberto else "abrir_steamvr")
+    r["steamvr"] = (aberto, T("Aberto") if aberto else T("Fechado"), None if aberto else "abrir_steamvr")
     v = config_vrto3d()
     if not v:
-        r["cabeca"] = (False, "Instale o VRto3D e abra o SteamVR uma vez", "site_vrto3d")
+        r["cabeca"] = (False, T("Instale o VRto3D e abra o SteamVR uma vez"), "site_vrto3d")
     else:
         fora = [k for k, x in vrto3d_certo(cfg).items() if v.get(k, x if k in ("hmd_x", "hmd_y", "hmd_yaw", "pitch_enable", "yaw_enable") else None) != x]
-        r["cabeca"] = (not fora, "VRto3D pronto" if not fora else "VRto3D com ajustes errados", "conserta_vrto3d" if fora else None)
+        r["cabeca"] = (not fora, T("VRto3D pronto") if not fora else T("VRto3D com ajustes errados"), "conserta_vrto3d" if fora else None)
     try:
         drv = json.loads((Path(os.environ["LOCALAPPDATA"]) / "openvr/openvrpaths.vrpath").read_text("utf-8-sig")).get("external_drivers") or []
     except (OSError, ValueError, KeyError):
@@ -1175,15 +1179,15 @@ def verifica(cfg=PADRAO):
     except (OSError, ValueError):
         sv = {}
     if not any("vmt" in str(x).lower() for x in drv):
-        r["maos"] = (False, "Instale o VMT pelo VMT Manager", "site_vmt")
+        r["maos"] = (False, T("Instale o VMT pelo VMT Manager"), "site_vmt")
     elif sv.get("driver_vmt", {}).get("blocked_by_safe_mode"):
-        r["maos"] = (False, "Bloqueado: ligue o VMT em SteamVR, Manage Add-Ons", None)
+        r["maos"] = (False, T("Bloqueado: ligue o VMT em SteamVR, Manage Add-Ons"), None)
     elif "vmt_manager.exe" in procs:
-        r["maos"] = (False, "Feche o VMT Manager", None)
+        r["maos"] = (False, T("Feche o VMT Manager"), None)
     elif sv.get("TrackingOverrides"):
-        r["maos"] = (False, "Remova TrackingOverrides do steamvr.vrsettings", None)
+        r["maos"] = (False, T("Remova TrackingOverrides do steamvr.vrsettings"), None)
     else:
-        r["maos"] = (True, "VMT instalado", None)
+        r["maos"] = (True, T("VMT instalado"), None)
     return r
 
 

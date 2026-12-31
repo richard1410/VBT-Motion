@@ -12,11 +12,13 @@ import cv2
 import numpy as np
 import celular
 import gestos
+import idioma
 import mocap
 import nucleo as n
 import saida
 import sensores
 
+idioma.do_sistema = lambda: "pt"
 rng = np.random.default_rng(0)
 CFG = dict(mocap.PADRAO, giro_cabeca=1., gestos="completos", rosto=False)
 K = np.array([[1370., 0, 960], [0, 1370, 540], [0, 0, 1]])
@@ -1407,6 +1409,87 @@ def t_sessao_pessoa():
         s.fecha()
     finally:
         mocap.Rastreador, mocap.CAL, mocap.CalibraPessoa.META = guarda
+
+
+def t_idioma():
+    """Todo texto de tela tem inglês, com os mesmos campos, e nada sobra no dicionário."""
+    import ast
+    import re
+    import string
+
+    import dialogos
+    import janela
+    campos = lambda x: {c[1] for c in string.Formatter().parse(x) if c[1]}
+    usados, soltos = set(), set()
+    for arq in mocap.AQUI.glob("*.py"):
+        if arq.name in ("teste.py", "idioma.py"):
+            continue
+        for x in ast.walk(ast.parse(arq.read_text("utf8"))):
+            if isinstance(x, ast.Call) and getattr(x.func, "id", "") == "T":
+                usados |= {a.value for a in x.args if isinstance(a, ast.Constant)}
+            elif isinstance(x, ast.Constant) and isinstance(x.value, str):
+                soltos.add(x.value)
+    usados |= {x for t in (janela.CONTROLES, janela.GESTOS, janela.GESTOS_COMPLETOS) for linha in t for x in linha if re.search("[a-z]{2}", x)}
+    usados |= {x[0] for t in (janela.ONDE, gestos.ACOES.values(), sensores.PARTES.values()) for x in t} | {*gestos.NOMES.values(), *dialogos.PAIS.values(), *mocap.FALTA.values()}
+    assert not usados - set(idioma.EN), usados - set(idioma.EN)
+    assert not set(idioma.EN) - usados - soltos, set(idioma.EN) - usados - soltos
+    for pt, en in idioma.EN.items():
+        assert campos(pt) == campos(en) and en.strip(), pt
+    pagina = (mocap.AQUI / "celular.html").read_text("utf8")
+    corpo, js = pagina.split("<main>")[1].split("<script>")
+    tabela = dict(re.findall(r'^  "(.+?)": "(.+)",$', js, re.M))
+    textos = {x for x in re.findall(r">([^<>]+)<", corpo) if x.strip()} | set(re.findall(r'\bT\("(.+?)"\)', js)) | set(re.findall(r'\["(?:gatilho|punho|menu|pulo|virar)", "(.+?)"\]', js))
+    assert len(textos) > 30 and textos == set(tabela), textos ^ set(tabela)
+    try:
+        idioma.escolhe("en")
+        assert idioma.T("Medi {medida} m de altura, mas você informou {altura} m. Confira o tamanho do quadrado do tabuleiro.", medida=idioma.dec(1.5, 2), altura="2").startswith("I measured a height of 1.50 m")
+        assert idioma.T("SteamVR") == "SteamVR"
+        idioma.escolhe("pt")
+        assert idioma.T("Pausar") == "Pausar" and idioma.dec(1.5) == "1,5"
+    finally:
+        idioma.escolhe("pt")
+
+
+def t_telas_em_ingles():
+    """Abre todas as telas em inglês e procura português esquecido."""
+    import os
+    import re
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QLabel, QWidget
+
+    import dialogos
+    import janela
+
+    class Falsa:
+        achadas, fim = [], True
+        fecha = lambda s: None
+        situacao = lambda s: ("espera", "", "")
+        __init__ = lambda s, *a: None
+    app, guarda = QApplication.instance() or QApplication([]), (mocap.CFG, mocap.Procura, mocap.verifica)
+    mocap.CFG, mocap.Procura, mocap.verifica = Path(tempfile.mkdtemp()) / "c.json", Falsa, lambda *a: {}
+    mocap.CFG.write_text(json.dumps(dict(idioma="en")))
+    try:
+        j = janela.Janela()
+        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras):
+            j.abre(tela)
+        j.configurar()
+        j.controles()
+        app.processEvents()
+        achados = []
+        for x in j.findChildren(QWidget):
+            achados += [x.toolTip(), x.accessibleName(), x.windowTitle()]
+            achados += [x.text()] if isinstance(x, (QLabel, QAbstractButton)) else [x.itemText(i) for i in range(x.count())] if isinstance(x, QComboBox) else []
+        achados += [a.text() for m in j.menuBar().actions() for a in (m, *m.menu().actions())]
+        pt = {x for x in achados if x and idioma.EN.get(x, x) != x or re.search("[ãõçáéíóúâêô]", x)} - {"Português"}
+        assert len(set(achados)) > 150 and not pt, pt
+        c = j.findChild(janela.Configuracoes)
+        assert c.novos()["idioma"] == "en"
+        c.idioma.setCurrentIndex(0)
+        c.accept()
+        assert j.de_novo and mocap.le(mocap.CFG, {})[0]["idioma"] == "pt"
+    finally:
+        mocap.CFG, mocap.Procura, mocap.verifica = guarda
+        idioma.escolhe("pt")
 
 
 if __name__ == "__main__":
