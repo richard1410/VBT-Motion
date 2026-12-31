@@ -2,7 +2,6 @@ name: Aplicativo
 # Monta o aplicativo Android e o prova num emulador, falando com o servidor de verdade. Ao publicar uma release, ele é anexado a ela.
 on:
   push:
-    branches: [main]
     paths: ["celular/**", "app/celular.*", "app/idiomas/**", ".github/workflows/aplicativo.yml"]
   release:
     types: [published]
