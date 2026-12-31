@@ -174,8 +174,12 @@ toca("mesmo PC", "same PC")
 toca("Dentro do VR Box", "Inside a VR Box")
 toca("Entrar no jogo", "Enter the game")
 espera(lambda: papel("headset") and papel("headset").q, nome="o headset não conectou")
-time.sleep(2)
+time.sleep(5)
 foto("headset")
+if b"ResumedActivity: ActivityRecord" not in (t := adb("shell", "dumpsys activity activities | grep -E 'ResumedActivity.*" + APP + "'", certo=False)) or not papel("headset"):
+    print(t.decode(), adb("logcat", "-b", "crash", "-d", certo=False).decode("utf8", "replace")[-6000:])
+    print(adb("shell", f"logcat -d -t 3000 | grep -i -E '{APP}|chromium|crash|FATAL|WebView|Tela|AndroidRuntime' | tail -80", certo=False).decode("utf8", "replace"))
+    raise AssertionError("o aplicativo saiu da tela no meio do jogo")
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
 espera(lambda: not papel("headset"), nome="Voltar não saiu do headset")
 
