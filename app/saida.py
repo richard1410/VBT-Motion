@@ -56,8 +56,9 @@ def mensagens(d):
         yield osc("/VMT/Input/Trigger", i, 1, 0., m["punho"])
         yield osc("/VMT/Input/Trigger", i, 2, 0., m["punho"])
         yield osc("/VMT/Input/Button", i, 3, 0., m["menu"])
-        yield osc("/VMT/Input/Button", i, 1, 0., m["pulo"])  # A direito pula, A esquerdo é mudo
+        yield osc("/VMT/Input/Button", i, 1, 0., m["pulo"])
         yield osc("/VMT/Input/Joystick", i, 1, 0., *m["eixo"])
+        yield osc("/VMT/Input/Joystick/Click", i, 1, 0., int(m["aperta"]))
     for nome, pr in d["trackers"].items():
         yield pose(TRACKERS[nome], 7, *pr)
 

@@ -18,12 +18,20 @@ import gestos
 import idioma
 import mocap
 import nucleo as n
+import perfis
 import saida
 import sensores
 
 idioma.do_sistema = lambda: "pt"
 rng = np.random.default_rng(0)
-CFG = dict(mocap.PADRAO, giro_cabeca=1., gestos="completos", rosto=False)
+
+
+def joga(cfg, **k):
+    """Configuração com um perfil de jogo só deste teste."""
+    return {**cfg, "perfil": "t", "perfis": dict(t={**perfis.PRONTOS["outro"], **k})}
+
+
+CFG = joga(dict(mocap.PADRAO, giro_cabeca=1., rosto=False), gestos="completos")
 K = np.array([[1370., 0, 960], [0, 1370, 540], [0, 0, 1]])
 
 
@@ -89,7 +97,7 @@ def t_protocolos():
         assert np.allclose(pos, p) and np.allclose(Rr, R, atol=1e-6)
         assert np.allclose(quat_R(*n.quat(R)), R)
     tipos = {"/VMT/Raw/Driver": "iifffffff" + "f", "/VMT/Skeleton/Scalar": "iifii", "/VMT/Skeleton/Apply": "if", "/VMT/Input/Trigger": "iiff",
-             "/VMT/Input/Trigger/Click": "iifi", "/VMT/Input/Button": "iifi", "/VMT/Input/Joystick": "iifff"}
+             "/VMT/Input/Trigger/Click": "iifi", "/VMT/Input/Button": "iifi", "/VMT/Input/Joystick": "iifff", "/VMT/Input/Joystick/Click": "iifi"}
     d = novo_corpo()(n.boneco(1.) @ CA[0].T + CA[1], np.ones(n.N), 0.)
     msgs = [decodifica(m) for m in saida.mensagens(d)]
     assert all(tipos[e] == t for e, t, _ in msgs) and {e for e, *_ in msgs} == set(tipos)
@@ -430,7 +438,7 @@ def t_figuras():
     import janela
     import visual
     _app = QApplication.instance() or QApplication([])
-    nomes = [*gestos.NOMES, *(f"onde_{o[3]}" for o in janela.ONDE), *(g[0] for g in janela.GESTOS + janela.GESTOS_COMPLETOS), *(f"veste_{i}" for i in range(1, 5))]
+    nomes = [*gestos.NOMES, *(f"onde_{o[3]}" for o in janela.ONDE), *dialogos.MAOS, *(f"veste_{i}" for i in range(1, 5))]
     assert not [x for x in nomes if janela.figura(x, 40).isNull()]
     guarda = mocap.CFG, mocap.Procura, mocap.verifica
     mocap.CFG, mocap.verifica = Path(tempfile.mkdtemp()) / "c.json", lambda *a: {}
@@ -521,7 +529,7 @@ def t_config():
     """Valor inválido volta sozinho ao padrão; arquivo ilegível é guardado e não impede de abrir."""
     assert not mocap.problemas(dict(mocap.PADRAO))
     for ruim in (dict(altura=175), dict(altura="1.75"), dict(cameras=[1, 1]), dict(cameras=[0, 1, 2]), dict(trackers=["cauda"]), dict(modelo="x"),
-                 dict(acoes={"paz": "voar"}), dict(sensores={"a": "custom:tem espaço"}), dict(quest_ip="8.8.8.8"), dict(quest_ip="casa"), dict(destino="x"), dict(virar="pe"), dict(virar_de=5), dict(andar="voar"),
+                 dict(perfis=dict(x={**perfis.PRONTOS["outro"], "acoes": {"paz": "voar"}})), dict(perfis=dict(x={})), dict(perfil="nada"), dict(sensores={"a": "custom:tem espaço"}), dict(quest_ip="8.8.8.8"), dict(quest_ip="casa"), dict(destino="x"), dict(virar="pe"), dict(virar_de=5), dict(andar="voar"),
                  dict(ausentes=["braco_e", "braco_d"]), dict(alcance=0), dict(headset=1.5), dict(pai={"a": "pe_e"})):
         assert list(mocap.problemas({**mocap.PADRAO, **ruim})) == list(ruim)
     with tempfile.TemporaryDirectory() as d:
@@ -741,7 +749,7 @@ def t_entrada_windows():
     """O caminho do Windows com DLLs de mentira: controle, teclado só com o jogo na frente e falha que não derruba nada."""
     import ctypes
     import entrada
-    e, est = entrada.Entrada(dict(teclado=True, interruptores={})), dict(pad=None, exe="Discord.exe", vk={0x57}, mouse=(0, 0))
+    e, est = entrada.Entrada(dict(teclado=True, interruptores={}, perfil="vrchat", perfis={})), dict(pad=None, exe="Discord.exe", vk={0x57}, mouse=(0, 0))
 
     class Estado(ctypes.Structure):
         _fields_ = [("n", ctypes.c_uint32), ("b", ctypes.c_uint16), ("lt", ctypes.c_uint8), ("rt", ctypes.c_uint8),
@@ -950,7 +958,7 @@ def corpo_com(cfg, **pose):
 
 def t_acoes():
     """Pose segurada vira botão; menu redondo pela mão; rosto; clique parado; uma mão só."""
-    cfg = {**CFG, "gestos": "simples", "acoes": dict(hang_loose="radial", paz="pulo", rock="pausar", boca="clique")}
+    cfg = joga(CFG, acoes=dict(hang_loose="radial", paz="a_d", rock="pausar", boca="gatilho", tres="mexe"))
     c, passo = corpo_com(cfg)
     pedidos, mao = [], mao_em
     a = gestos.Acoes(cfg, pedidos.append)
@@ -966,17 +974,21 @@ def t_acoes():
     roda(1, 1, (None, mao("rock")))
     assert pedidos == ["pausar"], pedidos
     roda(2, .6, (None, None))
-    d = roda(3, .8, (None, mao("hang_loose")))
-    assert d["maos"][1]["menu"] == 1 and d["maos"][1]["eixo"] == (0., 0.)
-    d = roda(3.8, .5, (None, mao("hang_loose")))
-    assert d["maos"][1]["menu"] == 0
+    d = roda(3, .62, (None, mao("hang_loose")))
+    assert d["maos"][1]["aperta"] == 1 and d["maos"][1]["eixo"] == (0., 0.)
+    d = roda(3.62, .6, (None, mao("hang_loose")))
+    assert d["maos"][1]["aperta"] == 0  # soltou: no jogo, segurar poderia ser outra coisa
     d = roda(4.3, .6, (None, mao("hang_loose")), desloca=lambda t: ((0, 0, 0), (.15 * min(t / .3, 1), 0, 0)))
     assert d["maos"][1]["eixo"][0] > .8 and abs(d["maos"][1]["eixo"][1]) < .2, d["maos"][1]
-    roda(5, .5, (None, None))
-    assert roda(6, .8, (None, None), dict(jawOpen=.9))["maos"][1]["gatilho"] == 1
+    roda(4.9, .3, (None, None))
+    roda(5.2, .6, (None, mao("tres")))
+    d = roda(5.8, .2, (None, mao("tres")), desloca=lambda t: ((0, 0, 0), (0, .15 * min(t / .1, 1), 0)))
+    assert d["maos"][1]["eixo"][1] > .8 and not d["maos"][1]["aperta"]  # só o analógico, sem apertar
+    roda(6, .3, (None, None))
+    assert roda(6.3, .65, (None, None), dict(jawOpen=.9))["maos"][1]["gatilho"] == 1
     assert roda(7, .8, (None, None), dict(jawOpen=.4))["maos"][1]["gatilho"] == 0  # falar não clica
     # clique parado: uma vez, e só de novo depois de mexer
-    cfg = {**CFG, "gestos": "desligados", "acoes": {}, "clique_parado_s": 1.}
+    cfg = {**joga(CFG, gestos="desligados"), "clique_parado_s": 1.}
     c, passo = corpo_com(cfg)
     a, cliques = gestos.Acoes(cfg), []
     for t in np.arange(0, 5, 1 / 30):
@@ -1435,7 +1447,7 @@ def t_celular_camera():
         assert cam.quadro[100, 200, 2] > 180 > 60 > cam.quadro[500, 200, 2]  # um quarto de volta no sentido do relógio: a esquerda vai para cima
         mocap.Celular, antes = lambda **_: c, mocap.Celular
         m = mocap.Procura({**CFG, "celular": True}, total=0)
-        ip, c.ip = c.ip, mocap.ip_local()
+        c.ip = mocap.ip_local()
         th = threading.Thread(target=filma, args=(a, e, range(240)), daemon=True)
         th.start()
         espera(lambda: m.achadas)
@@ -1659,7 +1671,8 @@ def t_idioma():
                 usados |= {a.value for a in x.args if isinstance(a, ast.Constant)}
             elif isinstance(x, ast.Constant) and isinstance(x.value, str):
                 soltos.add(x.value)
-    usados |= {x for t in (janela.CONTROLES, [g[1:] for g in janela.GESTOS + janela.GESTOS_COMPLETOS]) for linha in t for x in linha if re.search("[a-z]{2}", x)}
+    usados |= {x for linha in dialogos.LINHAS.values() for x in linha if re.search("[a-z]{2}", x)} | {*dialogos.EIXOS.values(), *dialogos.MAOS.values(), *dialogos.PAPEL.values(), "Nenhuma", "Espaço"}
+    usados |= {x for p in perfis.PRONTOS.values() for x in (p["nome"], p["nota"], *p["faz"].values()) if x and x not in ("VRChat", "Resonite", "ChilloutVR")}
     usados |= {x[0] for t in (janela.ONDE, gestos.ACOES.values(), sensores.PARTES.values()) for x in t} | {*gestos.NOMES.values(), *dialogos.PAIS.values(), *mocap.FALTA.values(), *mocap.VIRAR.values(), *mocap.ANDAR.values()}
     html, js = (mocap.AQUI / "celular.html").read_text("utf8").split("<main>")[1].split("<script>")
     cel = {x for x in re.findall(r">([^<>]+)<", html) if x.strip()} | set(re.findall(r'\bT\("(.+?)"\)', js))
@@ -1705,7 +1718,7 @@ def t_telas_em_ingles():
     mocap.CFG.write_text(json.dumps(dict(idioma="en")))
     try:
         j = janela.Janela()
-        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar):
+        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar, dialogos.CelularCamera):
             j.abre(tela)
         j.configurar()
         j.controles()
@@ -1844,10 +1857,46 @@ def t_movimento_brusco():
     assert np.linalg.norm(alcance["e"][1] - alcance[""][1]) > .02 and np.linalg.norm(alcance["d"][0] - alcance[""][0]) > .02
 
 
+def t_perfis():
+    """Os prontos são válidos, mexer guarda uma cópia, dá para criar, apagar e voltar, e a configuração antiga vem junto."""
+    import entrada
+    for k, p in perfis.PRONTOS.items():
+        assert perfis.vale(p, gestos.NOMES, gestos.ACOES) and entrada.teclas(p), k
+        assert len(set(filter(None, p["teclas"].values()))) == len([x for x in p["teclas"].values() if x]), k  # duas funções na mesma tecla
+    assert not {"punho", "aberta", "apontar", "joinha", "paz", "arminha", "rock"} & set(perfis.PRONTOS["vrchat"]["acoes"])  # as poses das expressões do VRChat ficam livres
+    assert entrada.do_teclado([0x20], entrada.teclas(perfis.PRONTOS["resonite"]))[1]["aperta"] == 1 and entrada.do_teclado([0x20], entrada.teclas(perfis.PRONTOS["vrchat"]))[1]["pulo"] == 1
+    c = mocap.copy.deepcopy(mocap.PADRAO)
+    original = json.dumps(perfis.PRONTOS)
+    perfis.meu(c)["acoes"]["paz"] = "grip"
+    perfis.meu(c)["faz"]["b_d"] = ""
+    assert perfis.perfil(c)["acoes"]["paz"] == "grip" and json.dumps(perfis.PRONTOS) == original and mocap.PADRAO["perfis"] == {} and perfis.efeito(perfis.perfil(c), "b_d") == ""
+    perfis.cria(c, "Meu jogo")
+    assert perfis.nomes(c)[c["perfil"]] == "Meu jogo" and perfis.perfil(c)["acoes"]["paz"] == "grip" and not mocap.problemas(c)
+    perfis.apaga(c)
+    assert c["perfil"] == "vrchat" and "paz" in perfis.perfil(c)["acoes"]
+    perfis.apaga(c)
+    assert c["perfis"] == {} and "paz" not in perfis.perfil(c)["acoes"]
+    guarda = mocap.CFG
+    try:
+        mocap.CFG = Path(tempfile.mkdtemp()) / "c.json"
+        mocap.CFG.write_text(json.dumps(dict(idioma="pt", acoes=dict(hang_loose="radial", paz="pulo", rock="mudo", boca="clique"), gestos="completos", interruptores=dict(espaco="clique", f9="pausar"))))
+        c, aviso = mocap.carrega_cfg()
+        p = perfis.perfil(c)
+        assert not aviso and p["gestos"] == "completos" and {k: p["acoes"][k] for k in ("paz", "rock", "boca")} == dict(paz="a_d", rock="a_e", boca="gatilho") and c["interruptores"] == dict(espaco="gatilho_d", f9="pausar")
+        assert "acoes" not in c and mocap.carrega_cfg()[0] == c
+    finally:
+        mocap.CFG = guarda
+    steam = Path(tempfile.mkdtemp())
+    (steam / "steamapps").mkdir()
+    (steam / "steamapps/libraryfolders.vdf").write_text('"libraryfolders" { "0" { "path" "%s" } }' % str(steam).replace("\\", "\\\\"))
+    (steam / "steamapps/appmanifest_438100.acf").write_text("")
+    assert perfis.instalados(steam) == {438100} and perfis.instalados(None) == set() == perfis.instalados(steam / "nada")
+
+
 def t_interruptores():
     import entrada
     pedidos, apertada = [], set()
-    e = entrada.Entrada(dict(CFG, interruptores=dict(espaco="clique", f9="pausar", enter="mudo")), pedidos.append)
+    e = entrada.Entrada(dict(CFG, interruptores=dict(espaco="gatilho_d", f9="pausar", enter="a_e")), pedidos.append)
     d = lambda: dict(maos=[dict(n.NADA), dict(n.NADA)])
     roda = lambda: (x := d(), e.interruptores(x, lambda vk: vk in apertada))[0]["maos"]
     assert roda()[1]["gatilho"] == 0
@@ -1870,7 +1919,8 @@ def t_proximo_passo():
         ok, msg = cal.fim(n.Corpo(cfg), cfg)
         assert ok and diz in msg, msg
     p = mocap.Procura({**mocap.PADRAO}, total=0)
-    p.th.join()
+    espera(lambda: p.fim)
+    p.fecha()
     assert p.situacao()[0] == "camera" and "webcam" in p.situacao()[2]
 
 

@@ -1,9 +1,12 @@
 """Telas de Dispositivos, Gestos, Virar e andar, Acessibilidade e o começo da calibração com duas câmeras."""
+import re
+from pathlib import Path
+
 import cv2
 import numpy as np
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QScrollArea, QVBoxLayout,
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QDialog, QGridLayout, QHBoxLayout, QFileDialog, QFrame, QInputDialog, QLabel, QLineEdit, QMessageBox, QScrollArea, QVBoxLayout,
                                QWidget)
 
 import mocap
@@ -12,9 +15,10 @@ from conforto import ANDAR, VIRAR
 from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, POSES
 from idioma import T, dec
+from perfis import BOTOES, LADOS, LETRAS, PRONTOS, apaga, cria, efeito, instalados, meu, nomes, perfil
 from saida import ip_local
 from sensores import PARTES, nome_custom
-from visual import ACESO, APAGADO, CAMPO, DIR, ESQ, PALCO, TEXTO, Barra, Opcoes, botao, cabe, campo, figura, fonte, rotulo, secao
+from visual import ACESO, CAMPO, DIR, ESQ, PALCO, TEXTO, Barra, Opcoes, botao, cabe, campo, figura, fonte, rotulo, secao
 
 PAIS = dict(quadril="Preso ao quadril", peito="Preso ao peito", cabeca="Preso à cabeça")
 
@@ -30,6 +34,47 @@ def combo(itens, atual, muda, nome=""):
     c.wheelEvent = lambda e: e.ignore()  # rolar a lista não pode trocar a escolha
     c.activated.connect(lambda i: muda(c.itemData(i)))
     return c
+
+
+class Teclas(QWidget):
+    """Texto com teclas e botões desenhados no meio."""
+
+    def __init__(self, txt, redondo=False):
+        super().__init__()
+        self.partes, self.redondo = [x for x in re.split(r"(\[[^\]]+\])", txt) if x.strip()], redondo
+        self.setAccessibleName(re.sub(r"[\[\]]", "", txt))
+        self.setFixedHeight(30)
+        self.setMinimumWidth(int(self._poe(None)))
+
+    def _poe(self, p):
+        x = 0.
+        for t in self.partes:
+            tecla = t[0] == "["
+            t = t.strip("[]") if tecla else t.strip()
+            f = fonte(13 if tecla else 14, QFont.Bold if tecla else QFont.Normal)
+            larg = QFontMetricsF(f).horizontalAdvance(t)
+            if tecla:
+                w = max(26., larg + 16)
+                if p:
+                    r, raio = QRectF(x + .5, 2.5, w - 1, 25), 13 if self.redondo else 5
+                    p.setPen(QPen(QColor("#191919"), 1))
+                    p.setBrush(QColor("#242424"))
+                    p.drawRoundedRect(r, raio, raio)
+                    p.setBrush(QColor("#6A6A6A"))
+                    p.drawRoundedRect(r.adjusted(0, 0, 0, -3), raio, raio)
+            else:
+                w = larg + 4
+            if p:
+                p.setPen(QColor(TEXTO))
+                p.setFont(f)
+                p.drawText(QRectF(x, 1 if tecla else 2, w, 25 if tecla else 27), Qt.AlignCenter, t)
+            x += w + 5
+        return x
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        self._poe(p)
 
 
 class Tela(QDialog):
@@ -318,7 +363,7 @@ class Pose(QAbstractButton):
         self.diz()
 
     def acao(self):
-        return self.tela.cfg["acoes"].get(self.k, "nada")
+        return perfil(self.tela.cfg)["acoes"].get(self.k, "nada")
 
     def diz(self):
         self.setAccessibleName(f"{T(NOMES[self.k])}: {T(ACOES[self.acao()][0])}")
@@ -448,10 +493,12 @@ class Gestos(Tela):
         self.agora.setAlignment(Qt.AlignCenter)
         dir_.addWidget(self.agora)
         dir_.addSpacing(8)
-        self.faz = combo({k: x[0] for k, x in ACOES.items()}, "nada", self._muda, T("O que esta pose faz"))
-        campo(dir_, T("O que esta pose faz"), self.faz)
-        dir_.addWidget(rotulo(T("Enquanto você faz uma pose com ação, a mão não clica nem agarra.")
-                              + (T(" Com headset, os botões são os do seu controle: aqui só valem pausar, recentrar e calibrar.") if self.cfg["destino"] in ("headset_pc", "quest") else ""), 13, "apagado"))
+        self.faz = combo({k: x[0] for k, x in ACOES.items()}, "nada", self._muda, T("O que esta pose aperta"))
+        campo(dir_, T("O que esta pose aperta em {nome}", nome=T(perfil(self.cfg)["nome"])), self.faz)
+        self.efeito = rotulo(px=14, peso=QFont.Bold)
+        dir_.addWidget(self.efeito)
+        dir_.addWidget(rotulo(T("Sem lado, o botão é o do controle da mão que fez a pose. Enquanto isso, essa mão não aperta mais nada.")
+                              + (" " + T("Com headset, os botões são os do seu controle: aqui só valem pausar, recentrar e calibrar.") if self.cfg["destino"] in ("headset_pc", "quest") else ""), 13, "apagado"))
         dir_.addSpacing(8)
         dir_.addWidget(Barra(T("Segurar a pose por"), (1, 30), round(self.cfg["segurar_s"] * 10), lambda x: f"{dec(x / 10)} s", lambda x: self.muda("segurar_s", x / 10)))
         dir_.addStretch()
@@ -459,8 +506,8 @@ class Gestos(Tela):
                                 "Expressão usada como botão também aparece no rosto do avatar."), 12, "apagado"))
         tudo.addWidget(lado)
         self.v.addLayout(tudo)
-        self.fim(botao(T("Pinça, punho e controles"), dona.controles))
-        self.escolhe(next((k for k in NOMES if self.cfg["acoes"].get(k, "nada") != "nada"), "punho"))
+        self.fim(botao(T("Botões e perfis de jogo"), dona.controles))
+        self.escolhe(next((k for k in NOMES if perfil(self.cfg)["acoes"].get(k, "nada") != "nada"), "punho"))
         self.poses[self.k].setFocus()
         self.vestindo = None if Vestindo.visto else Vestindo(self)
         self.passo = QTimer(self, interval=100)
@@ -473,11 +520,18 @@ class Gestos(Tela):
         self.poses[k].setChecked(True)
         self.grande.setPixmap(figura(k, 190))
         self.nome.setText(T(NOMES[k]))
-        self.faz.setCurrentIndex(self.faz.findData(self.cfg["acoes"].get(k, "nada")))
+        self.faz.setCurrentIndex(self.faz.findData(perfil(self.cfg)["acoes"].get(k, "nada")))
+        self._diz()
+
+    def _diz(self):
+        p = perfil(self.cfg)
+        t = no_jogo(p, p["acoes"].get(self.k, "nada"))
+        self.efeito.setText(T("No jogo: {efeito}", efeito=t) if t else "")
 
     def _muda(self, v):
-        self.cfg["acoes"][self.k] = v
+        meu(self.cfg)["acoes"][self.k] = v
         self.poses[self.k].diz()
+        self._diz()
 
     def atualiza(self):
         s = self.dona.sessao
@@ -490,6 +544,186 @@ class Gestos(Tela):
                 b.update()
         t = ", ".join(T(m, pose=T(NOMES[p])) for p, m in zip(ps, (T("{pose} na esquerda"), T("{pose} na direita"))) if p)
         self.agora.setText(T("Vendo agora: {pose}", pose=t) if t else T("Faça uma pose: a câmera acende a figura dela") if a else T("Abra a câmera para testar as poses aqui"))
+
+
+# botão -> como apertar em qualquer jogo: controle de Xbox, teclado e mouse. Entre colchetes vai uma tecla ou botão, desenhado como tal
+LINHAS = dict(gatilho=("[RT] [LT]", "Clique esquerdo"), grip=("[RB] [LB]", "Clique direito"), a_d=("[A]", ""), a_e=("[X]", ""), b_d=("[B]", ""), b_e=("[Y]", ""),
+              aperta_d=("[RS]", ""), aperta_e=("[LS]", ""), eixo_d=("Analógico direito", "[←] [→] [Q] [E]"), eixo_e=("Analógico esquerdo", "[W] [A] [S] [D]"))
+EIXOS = dict(eixo_d="Analógico direito", eixo_e="Analógico esquerdo")
+PINCAS = dict(simples=dict(gatilho=("pinca", "usar"), grip=("punho",)),
+              completos=dict(gatilho=("pinca", "usar"), grip=("punho",), a_d=("pinca_minimo",), b_d=("pinca_anelar",), b_e=("pinca_anelar",), eixo_d=("pinca_medio",), eixo_e=("pinca_medio",)), desligados={})
+MAOS = dict(pinca="Pinça", usar="Dobrar o indicador", punho="Punho", pinca_minimo="Pinça do mindinho", pinca_anelar="Pinça do anelar", pinca_medio="Pinça do médio e arrastar")
+
+
+def no_jogo(p, acao):
+    """O que a ação faz no jogo do perfil, no idioma da pessoa."""
+    if acao == "radial":
+        return no_jogo(p, "aperta")
+    if acao == "mexe":
+        return no_jogo(p, "eixo")
+    lados = [T(efeito(p, f"{acao}_{l}")) for l in LADOS if efeito(p, f"{acao}_{l}")] if acao in (*BOTOES, "eixo") else []
+    return T("{a} na esquerda, {b} na direita", a=lados[0], b=lados[1]) if len(set(lados)) == 2 else lados[0] if lados else T(efeito(p, acao))
+
+
+class Controles(Tela):
+    """Um perfil por jogo: cada botão do controle VR, o que ele faz ali e como apertar com as mãos, com o Xbox ou com o teclado."""
+
+    def __init__(self, dona):
+        super().__init__(dona, T("Controles"))
+        self.tem, self.quadro = instalados(mocap.pasta_steam()), None
+        self.resize(1120, 700)
+        self.fim(botao(T("Escolher gestos"), dona.gestos))
+        self.monta()
+        self.passo = QTimer(self, interval=60)
+        self.passo.timeout.connect(self.acende)
+        self.passo.start()
+
+    def monta(self):
+        """Tudo de novo: o perfil mudou."""
+        c, p, antes = self.cfg, perfil(self.cfg), self.quadro
+        self.quadro, v, topo, g = QWidget(), QVBoxLayout(), QHBoxLayout(), QGridLayout()
+        self.quadro.setLayout(v)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        lista = {k: T(t) + (f" ({T('instalado')})" if k in PRONTOS and PRONTOS[k]["steam"] in self.tem else "") for k, t in nomes(c).items()}
+        self.jogo = combo(lista, c["perfil"], lambda k: (self.muda("perfil", k), self.monta()), T("Jogo"))
+        topo.addWidget(rotulo(T("Jogo"), 17, peso=QFont.Bold))
+        topo.addWidget(self.jogo, 1)
+        topo.addWidget(botao(T("Criar perfil"), self.novo))
+        self.volta = botao(T("Voltar ao original") if c["perfil"] in PRONTOS else T("Apagar perfil"), self.tira)
+        self.volta.setEnabled(c["perfil"] in c["perfis"])
+        topo.addWidget(self.volta)
+        v.addLayout(topo)
+        if p["nota"]:
+            v.addWidget(rotulo(T(p["nota"]), 13, "apagado"))
+        if mocap.tampado(c):
+            v.addWidget(rotulo(T("Com headset, os botões são os do seu controle: aqui só valem pausar, recentrar e calibrar."), 13, "apagado"))
+        h = QHBoxLayout()
+        h.addWidget(rotulo(T("Gestos da mão")))
+        h.addWidget(Opcoes(T("Gestos da mão"), dict(simples=T("Gatilho e grip"), completos=T("Todos os botões"), desligados=T("Desligados")), p["gestos"], self._gestos), 1)
+        v.addLayout(h)
+        g.setHorizontalSpacing(18)
+        g.setVerticalSpacing(3)
+        for k, t in enumerate((T("Botão no controle VR"), T("O que faz no jogo"), T("Com as mãos"), T("Controle de Xbox"), T("Teclado e mouse"))):
+            g.addWidget(rotulo(t, 13, "apagado"), 0, k)
+        self.luzes, self.teclas = {}, {}
+        for i, (k, (xbox, fixo)) in enumerate(LINHAS.items(), 1):
+            luz = self.luzes[k] = QFrame()
+            luz.setFixedSize(5, 34)
+            luz.setAutoFillBackground(True)
+            nome = T(EIXOS[k] if k in EIXOS else ACOES[k][0])
+            faz = QLineEdit(T(efeito(p, k)), placeholderText=T("Escreva aqui"), maxLength=80)
+            faz.setAccessibleName(T("O que {botao} faz no jogo", botao=nome))
+            faz.textEdited.connect(lambda t, k=k: self._guarda("faz", k, t.strip()))
+            h = QHBoxLayout()
+            h.setSpacing(8)
+            h.addWidget(luz)
+            h.addWidget(rotulo(nome, peso=QFont.Bold), 1)
+            g.addLayout(h, i, 0)
+            g.addWidget(faz, i, 1)
+            g.addLayout(self._maos(p, k), i, 2)
+            g.addWidget(Teclas(T(xbox), True), i, 3)
+            h, tecla = QHBoxLayout(), dict(gatilho="gatilho_e", grip="grip_e").get(k, k)
+            h.setSpacing(6)
+            if fixo:
+                h.addWidget(Teclas(T(fixo)), 1)
+            if k not in EIXOS:
+                if fixo:
+                    h.addWidget(rotulo(T("na esquerda"), 13, "apagado"))
+                w = self.teclas[tecla] = combo({"": "Nenhuma", **{x: "Espaço" if x == "espaco" else x.upper() for x in LETRAS}}, p["teclas"].get(tecla, ""), lambda x, a=tecla: self._tecla(a, x),
+                                               T("Tecla de {botao}", botao=T(ACOES[tecla][0])))
+                w.setFixedWidth(122)
+                h.addWidget(w)
+            if not fixo:
+                h.addStretch()
+            g.addLayout(h, i, 4)
+        g.setColumnMinimumWidth(0, 200)
+        g.setColumnStretch(1, 3)
+        g.setColumnStretch(2, 2)
+        v.addLayout(g)
+        h = QHBoxLayout()
+        exe = ", ".join(p["exe"])
+        h.addWidget(rotulo(T("O teclado só vale com a janela do jogo na frente ({exe}). Arrastar com o botão do meio do mouse também mexe o analógico direito.", exe=exe) if exe else
+                           T("Falta dizer qual é o programa do jogo. Sem isso, o teclado só vale com a janela do SteamVR na frente."), 13, "apagado"), 1)
+        h.addWidget(botao(T("Escolher o programa do jogo"), self.programa))
+        v.addLayout(h)
+        v.addWidget(rotulo(T("Com o controle de Xbox ligado, os gestos param sozinhos. Controle de PlayStation: abra antes o DS4Windows."), 13, "apagado"))
+        v.addStretch()
+        self.v.addWidget(self.quadro)
+        if antes:
+            self.v.removeWidget(antes)
+            antes.hide()
+            antes.deleteLater()
+
+    def _maos(self, p, k):
+        """As figuras do que as mãos fazem para apertar este botão."""
+        h, base = QHBoxLayout(), k.split("_")[0]
+        quais = [(x, T(MAOS[x])) for x in PINCAS[p["gestos"]].get(k, ())]
+        quais += [(x, T(NOMES[x])) for x, a in p["acoes"].items() if a in (k, base) or a == "radial" and base == "aperta" or a == "mexe" and base == "eixo" or base == k and a.split("_")[0] == k]
+        h.setSpacing(4)
+        for x, t in quais:
+            fig = QLabel()
+            fig.setPixmap(figura(x, 36))
+            fig.setToolTip(t)
+            fig.setAccessibleName(t)
+            h.addWidget(fig)
+            if len(quais) < 2:
+                h.addWidget(rotulo(t, 13), 1)
+        if len(quais) > 1:
+            h.addWidget(rotulo(", ".join(t for _, t in quais), 13), 1)
+        return h
+
+    def _mudou(self):
+        self.volta.setEnabled(True)
+
+    def _guarda(self, onde, k, x):
+        meu(self.cfg)[onde][k] = x
+        self._mudou()
+
+    def _gestos(self, x):
+        meu(self.cfg)["gestos"] = x
+        self.monta()
+
+    def _tecla(self, a, x):
+        t = meu(self.cfg)["teclas"]
+        for b in [b for b, y in t.items() if x and y == x and b != a]:  # uma tecla por botão: escolher aqui libera o outro
+            t[b] = ""
+            self.teclas[b].setCurrentIndex(0)
+        self._guarda("teclas", a, x)
+
+    def novo(self):
+        nome, ok = QInputDialog.getText(self, T("Criar perfil"), T("Nome do jogo ou do seu jeito de jogar. Ele começa igual ao perfil de agora:"))
+        if ok and nome.strip():
+            cria(self.cfg, nome.strip()[:60])
+            self.dona.salva()
+            self.monta()
+
+    def tira(self):
+        q = QMessageBox(QMessageBox.NoIcon, self.volta.text(), T("As mudanças que você fez em {nome} vão sumir.", nome=T(perfil(self.cfg)["nome"])), parent=self)
+        sim = q.addButton(self.volta.text(), QMessageBox.AcceptRole)
+        q.addButton(T("Cancelar"), QMessageBox.RejectRole)
+        q.exec()
+        if q.clickedButton() is sim:
+            apaga(self.cfg)
+            self.dona.salva()
+            self.monta()
+
+    def programa(self):
+        arq = QFileDialog.getOpenFileName(self, T("Escolher o programa do jogo"), str(mocap.pasta_steam() or ""), T("Programas") + " (*.exe)")[0]
+        if arq:
+            meu(self.cfg)["exe"] = [Path(arq).name.lower()]
+            self.monta()
+
+    def acende(self):
+        """A linha acende enquanto o botão está apertado: dá para testar gesto, controle e tecla olhando esta tela."""
+        d = self.dona.maos.d
+        for k, luz in self.luzes.items():
+            base, _, l = k.partition("_")
+            campo_ = "eixo" if base == "eixo" else BOTOES[base][1]
+            cor = next((c for i, c in enumerate((ESQ, DIR)) if d and l in ("", "ed"[i]) and np.any(np.asarray(d["maos"][i][campo_]) > .5 if campo_ != "eixo" else np.abs(d["maos"][i]["eixo"]) > .1)), None)
+            pal = luz.palette()
+            pal.setColor(luz.backgroundRole(), QColor(cor) if cor else self.palette().window().color())
+            luz.setPalette(pal)
 
 
 class Virar(Tela):
@@ -555,8 +789,8 @@ class Acessibilidade(Tela):
         poe(e, Opcoes(T("Clicar parando a mão"), {0: T("Não"), **{s: f"{dec(s) if s % 1 else s} s" for s in (.6, 1, 1.5, 2.5)}}, c["clique_parado_s"], lambda v: self.muda("clique_parado_s", v)), "parado", T("Clicar parando a mão"))
         secao(d, T("Interruptores adaptados"))
         teclas = {"": "Nenhum", **{k: x[0] for k, x in INTERRUPTORES.items()}}
-        acoes = {k: x[0] for k, x in ACOES.items() if k not in ("nada", "radial")}
-        self.inter = (list(c["interruptores"].items()) + [("", "clique")] * 2)[:2]
+        acoes = {k: x[0] for k, x in ACOES.items() if k not in ("nada", "radial", "mexe", *BOTOES)}
+        self.inter = (list(c["interruptores"].items()) + [("", "gatilho_d")] * 2)[:2]
         for i in (0, 1):  # muita gente joga com dois
             h, nome = QHBoxLayout(), T("Interruptor {i}", i=i + 1)
             h.setSpacing(6)
@@ -575,7 +809,7 @@ class Acessibilidade(Tela):
         for v in (e, d):
             v.addStretch()
         self.v.addLayout(lados)
-        self.v.addWidget(rotulo(T("Sem usar as mãos: em Gestos, a boca, as sobrancelhas e o sorriso também clicam, abrem o menu e pausam."), 13, "apagado"))
+        self.v.addWidget(rotulo(T("Sem usar as mãos: em Gestos, a boca, as sobrancelhas e o sorriso também apertam botões e pausam."), 13, "apagado"))
         self.fim(botao(T("Abrir Gestos"), dona.gestos))
         self.resize(1120, 640)
 

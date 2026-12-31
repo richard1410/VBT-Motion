@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 
 import nucleo as n
+import perfis
 import saida as sai
 from celular import FOV, GIRA, Celular, Fonte
 from conforto import ANDAR, VIRAR, Conforto
@@ -30,8 +31,8 @@ VERSAO = "5.1"
 CFG, CAL = DADOS / "config.json", DADOS / "calibracao.json"
 PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, quadrado_mm=38.0, modo="completo",
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, virar="corpo", virar_de=25, virar_vel=90, andar="nao", andar_cm=12, inclinacao_mao=0.0, suavizacao_ms=40,
-              contagem_s=6, gestos="simples", teclado=True, rosto=True, vrto3d_hmd_height=None,
-              acoes=dict(hang_loose="radial"), segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
+              contagem_s=6, teclado=True, rosto=True, vrto3d_hmd_height=None,
+              perfil="vrchat", perfis={}, segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
               interruptores={}, luz=False, avisos_vr=True, descanso_min=0, tamanho=100, giros={},
               idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False)
 relogio = time.perf_counter
@@ -62,7 +63,6 @@ def grava(p, d):
     os.replace(tmp, p)
 
 
-GESTOS = ("simples", "completos", "desligados")
 DESTINOS = ("steamvr", "headset_pc", "quest", "vmc")  # sem headset; headset ligado ao PC; VRChat rodando no Quest; só outros programas
 WINDOWS = os.name == "nt"
 
@@ -97,14 +97,16 @@ def problemas(c):
         erros["cameras"] = "precisa ter até 2 câmeras diferentes"
     if not isinstance(c["trackers"], list) or not all(isinstance(t, str) and t in n.GRUPOS for t in c["trackers"]):
         erros["trackers"] = f"só aceita {list(n.GRUPOS)}"
-    for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), gestos=GESTOS, virar=tuple(VIRAR), andar=tuple(ANDAR), idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
+    for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), virar=tuple(VIRAR), andar=tuple(ANDAR), idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
                      destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "avisos_vr"), (True, False))).items():
         if c[k] not in v:
             erros[k] = f"precisa ser um de {v}"
     tabela = lambda k, ok: isinstance(c[k], dict) and all(isinstance(a, str) and isinstance(b, str) and ok(a, b) for a, b in c[k].items())
-    if not tabela("acoes", lambda a, b: a in NOMES and b in ACOES):
-        erros["acoes"] = "tem uma pose ou ação que não existe"
-    if not tabela("interruptores", lambda a, b: a in INTERRUPTORES and b in ACOES and b != "radial"):
+    if not (isinstance(c["perfis"], dict) and all(perfis.vale(p, NOMES, ACOES) for p in c["perfis"].values())):
+        erros["perfis"] = "tem uma pose, tecla ou botão que não existe"
+    if not isinstance(c["perfil"], str) or c["perfil"] not in perfis.PRONTOS and ("perfis" in erros or c["perfil"] not in c["perfis"]):
+        erros["perfil"] = "não existe"
+    if not tabela("interruptores", lambda a, b: a in INTERRUPTORES and b in ACOES and b not in ("radial", "mexe")):
         erros["interruptores"] = "tem uma tecla ou ação que não existe"
     if not (isinstance(c["giros"], dict) and all(g in (90, 180, 270) for g in c["giros"].values())):
         erros["giros"] = "só aceita 90, 180 e 270 graus"
@@ -138,13 +140,16 @@ def carrega_cfg():
     """(configuração utilizável, aviso): só o valor inválido volta ao padrão, o resto é mantido."""
     nova = not CFG.exists()
     c, aviso = le(CFG, PADRAO)
+    perfis.migra(c)
     if nova:
         c.update(jeito_do_instalador())
+        tem = perfis.instalados(pasta_steam())
+        c["perfil"] = next((k for k, p in perfis.PRONTOS.items() if p["steam"] in tem), "vrchat")
     ruins = problemas(c)
     escolhe("" if "idioma" in ruins else c["idioma"])
     if ruins:
         aviso = T("Voltei ao padrão o que estava inválido: {lista}", lista=", ".join(ruins))
-    c |= {k: PADRAO[k] for k in ruins}
+    c |= {k: copy.deepcopy(PADRAO[k]) for k in ruins}
     if not WINDOWS and c["destino"] == "steamvr":  # sem o VMT não há mãos virtuais: no Linux é preciso um headset
         c.update(destino="headset_pc", headset=False)
     return c, aviso
@@ -153,9 +158,9 @@ def carrega_cfg():
 def importa(arq):
     """Configurações válidas de um arquivo guardado, sem as câmeras. {} se não servir."""
     try:
-        d = json.loads(Path(arq).read_text("utf-8-sig"))
+        d = perfis.migra(json.loads(Path(arq).read_text("utf-8-sig")))
         c = {k: v for k, v in d.items() if k in PADRAO and k not in ("cameras", "giros")}
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, TypeError):
         return {}
     ruins = problemas({**PADRAO, **c})
     return {k: v for k, v in c.items() if k not in ruins}

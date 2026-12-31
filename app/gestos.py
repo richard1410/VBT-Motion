@@ -2,6 +2,7 @@
 import numpy as np
 
 from nucleo import NADA, unit
+from perfis import BOTOES, LADOS, perfil
 
 # Dedos esticados (polegar, indicador, médio, anelar, mínimo). None = tanto faz.
 POSES = dict(punho=(0, 0, 0, 0, 0), aberta=(1, 1, 1, 1, 1), apontar=(0, 1, 0, 0, 0), paz=(0, 1, 1, 0, 0), rock=(0, 1, 0, 0, 1),
@@ -14,8 +15,9 @@ NUMERO = {k: i + 1 for i, k in enumerate(POSES)}
 ROSTO = dict(boca=("jawOpen",), bochecha=("cheekPuff",), sobrancelha=("browInnerUp",), sorriso=("mouthSmileLeft", "mouthSmileRight"),
              bico=("mouthPucker",), olhos=("eyeBlinkLeft", "eyeBlinkRight"))
 # ação -> (texto, mão que aperta: None = a que fez a pose, campo). Sem campo, dispara uma vez por pose.
-ACOES = dict(nada=("Nada", None, None), menu=("Abrir o menu", None, "menu"), radial=("Menu redondo: segure e mexa a mão", None, "radial"),
-             clique=("Clicar", None, "gatilho"), agarrar=("Agarrar", None, "punho"), pulo=("Pular", 1, "pulo"), mudo=("Ligar ou desligar o microfone", 0, "pulo"),
+ACOES = dict(nada=("Nada", None, None), **{k: (t, None, c) for k, (t, c) in BOTOES.items()},
+             mexe=("Analógico: a mão empurra", None, "mexe"), radial=("Apertar o analógico e empurrar com a mão", None, "radial"),
+             **{f"{k}_{l}": (LADOS[l].format(botao=t), "ed".index(l), c) for k, (t, c) in BOTOES.items() for l in LADOS},
              pausar=("Pausar o rastreamento", None, None), calibrar=("Calibrar a pose", None, None), recentrar=("Recentrar a visão", None, None))
 
 
@@ -65,7 +67,7 @@ class Acoes:
         self.parada = [None, None]
 
     def _aplica(self, d, l, nome, novo, t, m=None):
-        acao = self.cfg["acoes"].get(nome, "nada")
+        acao = perfil(self.cfg)["acoes"].get(nome, "nada")
         if acao not in ACOES or acao == "nada":
             return
         _, mao, campo = ACOES[acao]
@@ -73,16 +75,16 @@ class Acoes:
             self.avisa()
             if campo is None:
                 self.pede(acao)
-        if campo == "radial":
-            self._radial(d["maos"][l], l, t, m)
+        if campo in ("radial", "mexe"):
+            self._empurra(d["maos"][l], l, t, m, campo == "radial")
         elif campo:
             d["maos"][l if mao is None else mao][campo] = 1
 
-    def _radial(self, mao, l, t, m):
-        """O VRChat abre o menu redondo segurando o botão; depois o analógico escolhe. Aqui quem empurra é a mão."""
+    def _empurra(self, mao, l, t, m, aperta):
+        """A mão vira o analógico: a origem é onde ela estava. No menu redondo, primeiro ele é apertado, para o menu abrir."""
         r = self.radial[l] = self.radial[l] or (t, m)
-        if t - r[0] < .7:
-            mao["menu"], self.radial[l] = 1, (r[0], m)  # a mão ainda não conta: a origem é onde ela estiver quando abrir
+        if aperta and t - r[0] < .3:
+            mao["aperta"], self.radial[l] = int(t - r[0] < .15), (r[0], m)  # a mão ainda não conta: a origem é onde ela estiver quando abrir
             return
         e = np.clip((m - r[1])[:2] / (.12 / self.cfg["alcance"]), -1, 1)
         mao["eixo"] = tuple(float(x) for x in np.sign(e) * np.maximum(np.abs(e) - .2, 0) / .8)
@@ -97,17 +99,18 @@ class Acoes:
 
     def __call__(self, d, corpo, formas, t):
         """Muda os botões de `d`. corpo: nucleo.Corpo já atualizado neste quadro."""
-        W, tempo, usa = corpo.ultimo, self.cfg["segurar_s"], any(a != "nada" for a in self.cfg["acoes"].values())
+        W, tempo, acoes = corpo.ultimo, self.cfg["segurar_s"], perfil(self.cfg)["acoes"]
+        usa = any(a != "nada" for a in acoes.values())
         for l in (0, 1):
             k = 33 + 21 * l
             viva = t - corpo.visto[l] < .05
             self.poses[l] = pose(W[k:k + 21], corpo.ab[l], self.poses[l]) if viva else None
             nome, novo = self.segura[l](self.poses[l] if usa else None, t, tempo)
             pulso = W[15 + l] - W[11 + l]  # em relação ao ombro: andar não mexe o menu
-            if self.cfg["acoes"].get(nome, "nada") != "nada":
+            if acoes.get(nome, "nada") != "nada":
                 d["maos"][l].update(NADA)  # joinha também é punho: com ação própria, não agarra junto
                 self._aplica(d, l, nome, novo, t, pulso)
-            if self.cfg["acoes"].get(nome) != "radial":
+            if acoes.get(nome) not in ("radial", "mexe"):
                 self.radial[l] = None
             if self.cfg["clique_parado_s"] and viva and pulso[1] > -.28:
                 self._parada(d, l, W[15 + l], t)
@@ -115,7 +118,7 @@ class Acoes:
                 self.parada[l] = None
         cara = None
         if formas:  # exagerada de propósito: falar e sorrir não pode clicar
-            forte = {k: min(formas.get(x, 0.) for x in v) for k, v in ROSTO.items() if self.cfg["acoes"].get(k, "nada") != "nada"}
+            forte = {k: min(formas.get(x, 0.) for x in v) for k, v in ROSTO.items() if acoes.get(k, "nada") != "nada"}
             cara = max(forte, key=forte.get) if forte and max(forte.values()) > .6 else None
         nome, novo = self.rosto(cara, t, tempo)
         if nome:
@@ -129,7 +132,7 @@ def uma_mao(d, ausentes, radial=False):
     """Joga com um braço só: os botões de qualquer mão valem na que existe, e o analógico dela anda e vira."""
     l = 0 if "braco_d" in ausentes else 1
     a, b = d["maos"][l], d["maos"][1 - l]
-    for k in ("gatilho", "punho", "menu"):
+    for k in ("gatilho", "punho", "menu", "aperta"):
         a[k] = max(a[k], b[k])
         b[k] = NADA[k]
     if any(a["eixo"]) and not radial:  # frente e trás é do analógico esquerdo; virar, do direito

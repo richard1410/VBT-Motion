@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 
 from idioma import T
+from perfis import perfil
 
 # Índices MediaPipe Pose. Mãos vêm depois: 33..53 esquerda, 54..74 direita.
 NARIZ, OLHO_E, OLHO_D, ORELHA_E, ORELHA_D = 0, 2, 5, 7, 8
@@ -344,7 +345,7 @@ def abertura(m):
     return np.array([pol] + [1 - np.clip((_ang(m[b] - m[0], m[b + 3] - m[b + 1]) - 25) / 120, 0, 1) for b in (5, 9, 13, 17)])
 
 
-NADA = dict(gatilho=0., punho=0., menu=0, pulo=0, eixo=(0., 0.))
+NADA = dict(gatilho=0., punho=0., menu=0, pulo=0, aperta=0, eixo=(0., 0.))  # menu é o botão B, pulo o A, aperta o clique do analógico
 
 
 class Gestos:
@@ -388,7 +389,7 @@ class Gestos:
             e = np.clip((rel - self.origem)[:2] / self.CURSO, -1, 1)
             eixo = np.sign(e) * np.maximum(np.abs(e) - self.ZONA, 0) / (1 - self.ZONA)
         gat = self.dedo == 0 or (self.punho and self.armado and ab[1] < .35)
-        return dict(gatilho=float(gat), punho=float(self.punho), menu=int(self.dedo == 2), pulo=int(self.dedo == 3),
+        return dict(gatilho=float(gat), punho=float(self.punho), menu=int(self.dedo == 2), pulo=int(self.dedo == 3), aperta=0,
                     eixo=tuple(map(float, eixo)))
 
 
@@ -602,9 +603,9 @@ class Corpo:
                 lado = m[5] - m[17]  # mínimo -> indicador = "cima" do controle em pose de aperto de mão
                 self.Rmao[l] = base(np.cross(lado, z), lado) @ rot("x", np.radians(self.cfg["inclinacao_mao"]))
                 self.ab[l] = abertura(m)
-                self.g_ant[l] = self.gestos[l](m + W[PULSO[l]], self.ab[l], W[OMBRO[l]], self.cfg["gestos"])
+                self.g_ant[l] = self.gestos[l](m + W[PULSO[l]], self.ab[l], W[OMBRO[l]], perfil(self.cfg)["gestos"])
                 if l == 0:
-                    self.g_ant[l]["pulo"] = 0  # ali seria o mudo: nunca por acidente
+                    self.g_ant[l]["pulo"] = 0  # em muito jogo é o microfone: nunca por acidente
             else:
                 if Bmao is not None and self.Bmao[l] is not None:  # a câmera perdeu a mão, o sensor não
                     self.Rmao[l] = self.Bmao[l] @ Bmao.T @ self.Rmao[l]

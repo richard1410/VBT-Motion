@@ -2,7 +2,6 @@
 import json
 import os
 import platform
-import re
 import socket
 import subprocess
 import sys
@@ -22,9 +21,10 @@ import mascote
 import mocap
 import nucleo as n
 from bvh import Gravacao
-from dialogos import Acessibilidade, CelularCamera, Dispositivos, DuasCameras, Gestos, Virar
+from dialogos import Acessibilidade, CelularCamera, Controles, Dispositivos, DuasCameras, Gestos, Virar
 from idioma import IDIOMAS, LINGUAS, T, atual
 from painel_vr import ALTURA, LARGURA, Painel
+from perfis import BOTOES, perfil
 from saida import procura_quest
 from visual import (ACESO, APAGADO, BOTAO, CAMPO, DIR, ESQ, LINHA, PALCO, RUIM, TEXTO, Barra, Opcoes, botao, cabe, campo, figura, fonte, icone, pinta, rotulo, secao,
                     tubo, veste)
@@ -202,13 +202,10 @@ class Palco(QWidget):
         return r
 
 
-def acao_da_mao(m, esquerda=False):
-    if m["punho"]:
-        return T("Usando") if m["gatilho"] else T("Agarrando")
-    x, y = m["eixo"]
-    if x or y:
-        return T("Analógico")
-    return T("Clique") if m["gatilho"] else T("Menu") if m["menu"] else (T("Mudo") if esquerda else T("Pulo")) if m["pulo"] else ""
+def acao_da_mao(m):
+    """O que esta mão está apertando no controle."""
+    q = [T(BOTOES[k][0]) for k in ("gatilho", "grip", "b", "a") if m[BOTOES[k][1]]] + ([T("Analógico")] if any(m["eixo"]) or m["aperta"] else [])
+    return " + ".join(q)
 
 
 class Maos(QWidget):
@@ -243,7 +240,7 @@ class Maos(QWidget):
                 p.setPen(QPen(cor, g, Qt.SolidLine, Qt.RoundCap))
                 p.drawLine(QPointF(ax, ay), QPointF(ax + (bx - ax) * v, ay + (by - ay) * v))
             p.restore()
-            faz = m and self.botoes and acao_da_mao(m, not l)
+            faz = m and self.botoes and acao_da_mao(m)
             p.setPen(QColor(TEXTO if m else APAGADO))
             p.setFont(fonte(14, QFont.Bold if faz else QFont.Normal))
             p.drawText(QRectF(x0 - meia / 2, 130, meia, 24), Qt.AlignHCenter, faz or nome)
@@ -368,10 +365,6 @@ class Configuracoes(QDialog):
         self.acha, self.achou = botao(T("Procurar"), self.procura), None
         linha_ip.addWidget(self.ip, 1)
         linha_ip.addWidget(self.acha)
-        self.gestos = QComboBox()
-        self.gestos.addItems([T("Simples: só clicar e agarrar"), T("Completos: também andar, menu e pular"), T("Desligados")])
-        self.gestos.setCurrentIndex(mocap.GESTOS.index(c["gestos"]))
-        self.gestos.setAccessibleName(T("Gestos da mão"))
         self.teclado = caixa(T("Jogar também com teclado e mouse"), c["teclado"], T("Só valem com a janela do jogo na frente."))
         self.rosto = caixa(T("Levar meu rosto: olhos, boca e sobrancelhas"), c["rosto"], T("No VRChat, precisa do OSC ligado."))
         self.avisos = caixa(T("Mostrar avisos dentro do jogo"), c["avisos_vr"], T("Contagem da calibração, câmera sem imagem e outros avisos, por cima do SteamVR."))
@@ -416,7 +409,6 @@ class Configuracoes(QDialog):
         secao(d, T("Movimento"))
         campo(d, T("Rastreamento"), self.modelo)
         d.addWidget(lisa)
-        q_gestos = campo(d, T("Gestos da mão"), self.gestos)
         d.addWidget(mao)
         q_extras = campo(d, T("Trackers extras"), extras)
         secao(e, T("Junto com o corpo"))
@@ -427,7 +419,7 @@ class Configuracoes(QDialog):
 
         def arruma(*_):  # com um headset, mãos, visão e rosto são dele: essas linhas não fariam nada
             destino, headset = self.onde.valor()
-            for x, sim in ((q_ip, destino == "quest"), (q_gestos, destino == "steamvr"), (mao, destino == "steamvr"), (self.teclado, destino == "steamvr"), (q_extras, destino != "vmc"),
+            for x, sim in ((q_ip, destino == "quest"), (mao, destino == "steamvr"), (self.teclado, destino == "steamvr"), (q_extras, destino != "vmc"),
                            (self.vmc, destino != "vmc"), (self.avisos, destino in ("steamvr", "headset_pc")), (self.rosto, destino in ("steamvr", "vmc") and not headset)):
                 x.setVisible(sim)
         self.onde.mudou.connect(arruma)
@@ -476,62 +468,15 @@ class Configuracoes(QDialog):
         destino, headset = self.onde.valor()
         ip = self.ip.text().strip()
         return dict(idioma=self.idioma.currentData() if self.idioma.currentData() != atual() else self.dona.cfg["idioma"], destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), avisos_vr=self.avisos.isChecked(), altura=self.altura.value() / 100, modo=self.modo.valor(), modelo=self.modelo.valor(),
-                    gestos=mocap.GESTOS[self.gestos.currentIndex()], teclado=self.teclado.isChecked(), rosto=self.rosto.isChecked(),
+                    teclado=self.teclado.isChecked(), rosto=self.rosto.isChecked(),
                     quadrado_mm=self.quad.value(), trackers=["quadril", "pes"] + [k for k, x in self.extras.items() if x.isChecked()])
 
 
-# entre colchetes vai uma tecla ou botão, desenhado como tal
-CONTROLES = (("Andar", "Analógico esquerdo", "[W] [A] [S] [D]"), ("Virar e mexer nos menus redondos", "Analógico direito", "[←] [→] [Q] [E] ou arrastar com o botão do meio"),
-             ("Clicar", "Gatilho", "Botão esquerdo"), ("Agarrar", "[LB] [RB]", "Botão direito"), ("Abrir o menu", "[B] direita, [Y] esquerda", "[R]"),
-             ("Pular", "[A]", "[Espaço]"), ("Mudo", "[X]", "[V]"), ("Mão esquerda", "Os botões da esquerda", "[F] clica, [G] agarra"))
-GESTOS = (("pinca", "Clicar"), ("punho", "Agarrar"), ("usar", "Usar o que está segurando"))
-GESTOS_COMPLETOS = (("pinca_medio", "Pinçar e arrastar: anda ou vira"), ("pinca_anelar", "Menu"), ("pinca_minimo", "Pular (mão direita)"))
 CASA = "https://github.com/richard1410/VBT-Motion"
 LINKS = dict(site_vrto3d="https://github.com/oneup03/VRto3D/releases", site_vmt="https://github.com/gpsnmeajp/VirtualMotionTracker/releases")
 
 PASSOS = dict(site_vrto3d=("Instalar o VRto3D", "1. Na página que abriu, baixe o VRto3D-Installer.exe.\n2. Rode o instalador.\n3. Abra o SteamVR uma vez e volte aqui. Se faltar algum ajuste, aparece o botão Corrigir."),
               site_vmt=("Instalar o VMT", "1. Na página que abriu, baixe o VirtualMotionTrackerSetup, em Assets, e rode.\n2. Abra o VMT Manager, libere no firewall e clique em Install.\n3. Reinicie o SteamVR e feche o VMT Manager."))
-
-
-class Teclas(QWidget):
-    """Texto com teclas e botões desenhados no meio."""
-
-    def __init__(self, txt, redondo=False):
-        super().__init__()
-        self.partes, self.redondo = [x for x in re.split(r"(\[[^\]]+\])", txt) if x.strip()], redondo
-        self.setAccessibleName(re.sub(r"[\[\]]", "", txt))
-        self.setFixedHeight(30)
-        self.setMinimumWidth(int(self._poe(None)))
-
-    def _poe(self, p):
-        x = 0.
-        for t in self.partes:
-            tecla = t[0] == "["
-            t = t.strip("[]") if tecla else t.strip()
-            f = fonte(13 if tecla else 14, QFont.Bold if tecla else QFont.Normal)
-            larg = QFontMetricsF(f).horizontalAdvance(t)
-            if tecla:
-                w = max(26., larg + 16)
-                if p:
-                    r, raio = QRectF(x + .5, 2.5, w - 1, 25), 13 if self.redondo else 5
-                    p.setPen(QPen(QColor("#191919"), 1))
-                    p.setBrush(QColor("#242424"))
-                    p.drawRoundedRect(r, raio, raio)
-                    p.setBrush(QColor("#6A6A6A"))
-                    p.drawRoundedRect(r.adjusted(0, 0, 0, -3), raio, raio)
-            else:
-                w = larg + 4
-            if p:
-                p.setPen(QColor(TEXTO))
-                p.setFont(f)
-                p.drawText(QRectF(x, 1 if tecla else 2, w, 25 if tecla else 27), Qt.AlignCenter, t)
-            x += w + 5
-        return x
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        self._poe(p)
 
 
 class Janela(QMainWindow):
@@ -740,48 +685,7 @@ class Janela(QMainWindow):
         self.abre(Gestos)
 
     def controles(self):
-        q = QDialog(self)
-        q.setWindowTitle(T("Controles"))
-        q.setAttribute(Qt.WA_DeleteOnClose)
-        v, f, h, pe = QVBoxLayout(q), QGridLayout(), QHBoxLayout(), QHBoxLayout()
-        v.setContentsMargins(20, 16, 20, 14)
-        v.setSpacing(10)
-        gestos = dict(desligados=(), simples=GESTOS, completos=GESTOS + GESTOS_COMPLETOS)[self.cfg["gestos"]]
-        secao(v, T("Com as mãos"))
-        if gestos:
-            h.setSpacing(8)
-            for nome, efeito in gestos:
-                peca, fig, txt = QVBoxLayout(), QLabel(), rotulo(T(efeito))
-                fig.setPixmap(figura(nome, 104))
-                txt.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
-                peca.addWidget(fig, 0, Qt.AlignHCenter)
-                peca.addWidget(txt, 1)
-                h.addLayout(peca, 1)
-            v.addLayout(h)
-        v.addWidget(rotulo(T("Com o controle de Xbox ligado, os gestos param sozinhos.") if gestos else T("Os gestos estão desligados. Ligue em Configurações."), 13, "apagado"))
-        if not mocap.tampado(self.cfg) and self.cfg["virar"] == "corpo":
-            v.addWidget(rotulo(T("Para virar, gire o tronco e continue olhando a tela.") + " " + T("Ajuste em Virar e andar, no menu.")))
-        secao(v, T("Com controle ou teclado"))
-        f.setHorizontalSpacing(30)
-        f.setVerticalSpacing(5)
-        for k, t in enumerate(("", T("Controle de Xbox"), T("Teclado e mouse"))):
-            f.addWidget(rotulo(t, 13, "apagado"), 0, k)
-        for i, (faz, xbox, tecla) in enumerate(CONTROLES, 1):
-            f.addWidget(rotulo(T(faz), peso=QFont.Bold), i, 0)
-            f.addWidget(Teclas(T(xbox), True), i, 1)
-            f.addWidget(Teclas(T(tecla)), i, 2)
-        f.setColumnMinimumWidth(0, 250)
-        f.setColumnStretch(2, 1)
-        v.addLayout(f)
-        v.addWidget(rotulo(T("Menu redondo: abra, aponte com o analógico direito ou arraste com o botão do meio, e clique.\n"
-                           "O teclado só vale com a janela do jogo na frente. Controle de PlayStation: abra antes o DS4Windows."), 13, "apagado"))
-        pe.addWidget(botao(T("Escolher gestos"), self.gestos))
-        pe.addStretch()
-        pe.addWidget(botao(T("Fechar"), q.close, "principal"))
-        v.addSpacing(4)
-        v.addLayout(pe)
-        cabe(q)
-        q.show()
+        self.abre(Controles)
 
     def configurar(self):
         q = Configuracoes(self)
@@ -1076,7 +980,7 @@ class Janela(QMainWindow):
         elif self.cfg["teclado"]:
             ok, t = bool(e and e.no_jogo) or None, T("Teclado e mouse") if e and e.no_jogo else T("Teclado: clique na janela do jogo")
         else:
-            ok, t = None, T("Só gestos da mão") if self.cfg["gestos"] != "desligados" else T("Nenhum ligado")
+            ok, t = None, T("Só gestos da mão") if perfil(self.cfg)["gestos"] != "desligados" else T("Nenhum ligado")
         self.linhas["controle"].poe(ok, t, None)
 
     def _destino(self, m):

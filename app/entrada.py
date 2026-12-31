@@ -6,14 +6,14 @@ import numpy as np
 
 from gestos import ACOES
 from nucleo import NADA
+from perfis import LETRAS, perfil
 
-# Tecla virtual do Windows -> o que faz. Botões: (mão, campo); movimento: (mão, eixo, sinal).
-TECLAS = {0x57: (0, 1, 1), 0x53: (0, 1, -1), 0x41: (0, 0, -1), 0x44: (0, 0, 1), 0x51: (1, 0, -1), 0x45: (1, 0, 1),  # W S A D, Q E
-          0x25: (1, 0, -1), 0x27: (1, 0, 1), 0x26: (1, 1, 1), 0x28: (1, 1, -1),  # setas: o analógico direito inteiro
-          0x01: (1, "gatilho"), 0x02: (1, "punho"), 0x20: (1, "pulo"), 0x46: (0, "gatilho"), 0x47: (0, "punho"),  # mouse, espaço, F, G
-          0x52: (1, "menu"), 0x56: (0, "pulo")}  # R menu, V mudo
+# Tecla virtual do Windows -> o que faz em qualquer jogo: (mão, eixo, sinal) no analógico ou (mão, campo) no botão. As outras são do perfil.
+FIXAS = {0x57: (0, 1, 1), 0x53: (0, 1, -1), 0x41: (0, 0, -1), 0x44: (0, 0, 1), 0x51: (1, 0, -1), 0x45: (1, 0, 1),  # W S A D, Q E
+         0x25: (1, 0, -1), 0x27: (1, 0, 1), 0x26: (1, 1, 1), 0x28: (1, 1, -1),  # setas: o analógico direito inteiro
+         0x01: (1, "gatilho"), 0x02: (1, "punho")}  # mouse
 INTERRUPTORES = dict(espaco=("Espaço", 0x20), enter=("Enter", 0x0D), **{f"f{i}": (f"F{i}", 0x6F + i) for i in range(1, 13)})  # teclas que os interruptores adaptados costumam mandar
-JOGO = {"vrchat.exe", "vrserver.exe", "vrcompositor.exe", "vrmonitor.exe"}  # a janela do VRto3D é do SteamVR
+STEAMVR = {"vrserver.exe", "vrcompositor.exe", "vrmonitor.exe"}  # a janela do VRto3D é do SteamVR
 
 
 def eixo(x, y, morta=.2):
@@ -23,11 +23,16 @@ def eixo(x, y, morta=.2):
     return float(x * k), float(y * k)
 
 
-def do_teclado(vks):
+def teclas(p):
+    """Código de cada tecla -> o que aperta, no perfil `p`."""
+    return {**FIXAS, **{LETRAS[t]: ACOES[a][1:] for a, t in p["teclas"].items() if t}}
+
+
+def do_teclado(vks, mapa=FIXAS):
     """Teclas apertadas -> [mão esquerda, mão direita]"""
     m, e = [dict(NADA), dict(NADA)], np.zeros((2, 2))
     for vk in vks:
-        a = TECLAS[vk]
+        a = mapa[vk]
         if len(a) == 3:
             e[a[0], a[1]] += a[2]
         else:
@@ -46,8 +51,8 @@ def do_controle(b, lt, rt, lx, ly, rx, ry):
     """Estado do XInput -> [mão esquerda, mão direita]"""
     f = lambda bit: int(bool(b & bit))
     g = lambda v: 0. if v < 30 else v / 255
-    return [dict(gatilho=g(lt), punho=float(f(0x100)), menu=f(0x8000), pulo=f(0x4000), eixo=eixo(lx / 32767, ly / 32767)),  # LT LB Y X
-            dict(gatilho=g(rt), punho=float(f(0x200)), menu=f(0x2000), pulo=f(0x1000), eixo=eixo(rx / 32767, ry / 32767))]  # RT RB B A
+    return [dict(gatilho=g(lt), punho=float(f(0x100)), menu=f(0x8000), pulo=f(0x4000), aperta=f(0x40), eixo=eixo(lx / 32767, ly / 32767)),  # LT LB Y X, apertar o analógico
+            dict(gatilho=g(rt), punho=float(f(0x200)), menu=f(0x2000), pulo=f(0x1000), aperta=f(0x80), eixo=eixo(rx / 32767, ry / 32767))]  # RT RB B A, apertar o analógico
 
 
 class Entrada:
@@ -94,7 +99,7 @@ class Entrada:
             return False
         self.k.QueryFullProcessImageNameW(c.c_void_p(h), 0, nome, c.byref(n))
         self.k.CloseHandle(c.c_void_p(h))
-        return nome.value.rsplit("\\", 1)[-1].lower() in JOGO
+        return nome.value.rsplit("\\", 1)[-1].lower() in {*STEAMVR, *perfil(self.cfg)["exe"]}
 
     def le(self):
         """(controle ou None, teclado ou None)"""
@@ -109,7 +114,8 @@ class Entrada:
             self.origem = None
             return pad, None
         meus = {INTERRUPTORES[k][1] for k in self.cfg["interruptores"]}
-        tec = do_teclado([v for v in TECLAS if v not in meus and self.u.GetAsyncKeyState(v) & 0x8000])
+        mapa = teclas(perfil(self.cfg))
+        tec = do_teclado([v for v in mapa if v not in meus and self.u.GetAsyncKeyState(v) & 0x8000], mapa)
         if self.u.GetAsyncKeyState(0x04) & 0x8000:  # botão do meio segurado: arrastar o mouse vira o analógico, bom para os radiais
             p = (self.c.c_long * 2)()
             self.u.GetCursorPos(self.c.byref(p))
@@ -169,7 +175,7 @@ def junta(d, pad, tec):
             m.update(NADA)
             m["abertura"] = np.full(5, .85)
         for f in filter(None, (pad, tec)):
-            for k in ("gatilho", "punho", "menu", "pulo"):
+            for k in ("gatilho", "punho", "menu", "pulo", "aperta"):
                 m[k] = max(m[k], f[l][k])
             if any(f[l]["eixo"]):
                 m["eixo"] = f[l]["eixo"]
