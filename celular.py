@@ -21,7 +21,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from idioma import T
+from idioma import LINGUAS, T
 from nucleo import NADA, euler, rot
 from saida import ip_local
 from sensores import EIXOS, matriz
@@ -56,6 +56,12 @@ def certificado(ip, arq):
          .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(ip))]), False).sign(k, hashes.SHA256()))
     arq.write_bytes(k.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()) + c.public_bytes(ser.Encoding.PEM))
     return arq
+
+
+def pagina():
+    """A página do celular com as traduções dentro; quem escolhe o idioma é o navegador."""
+    textos = json.dumps({k: d["celular"] for k, d in LINGUAS.items()}, ensure_ascii=False).replace("<", "\\u003c")
+    return (AQUI / "celular.html").read_text("utf8").replace("LINGUAS = {}", "LINGUAS = " + textos, 1).encode()
 
 
 def tela_vrto3d():
@@ -125,7 +131,7 @@ class Celular:
     def __init__(self, sensores=None, pede=lambda x: None, porta=PORTA, porta_usb=PORTA_USB, tela=tela_vrto3d, pasta=AQUI):
         self.sensores, self.pede, self.tela, self.chave, self.viva = sensores, pede, tela, secrets.token_urlsafe(16), True
         self.ligacoes, self.trava, self.aviso, self.imagem = [], threading.Lock(), None, None
-        self.html, self.ip, self.servidores = (AQUI / "celular.html").read_bytes(), ip_local(), []
+        self.html, self.ip, self.servidores = pagina(), ip_local(), []
         for onde, p, seguro in (("127.0.0.1", porta_usb, False), ("0.0.0.0", porta, True)):
             try:
                 s = http.server.ThreadingHTTPServer((onde, p), type("P", (_Pagina,), dict(cel=self)))

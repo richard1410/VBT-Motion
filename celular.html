@@ -58,49 +58,12 @@ canvas{display:block;width:100%;aspect-ratio:2;background:#000;margin:0 0 1.25re
 <div id="jogo" hidden><canvas id="tela"></canvas></div>
 <script>
 "use strict";
-const EN = {
-  "Como você vai usar este celular?": "How will you use this phone?",
-  "Preso no corpo": "Attached to my body",
-  "Vira um sensor de movimento para o quadril, a perna ou outra parte.": "Becomes a motion sensor for your hips, a leg or another part.",
-  "Dentro do VR Box": "Inside a VR Box",
-  "Vira o headset: mostra o jogo e acompanha a sua cabeça.": "Becomes the headset: shows the game and follows your head.",
-  "Conectando": "Connecting",
-  "Recentrar": "Recenter",
-  "Configurar o joystick": "Set up the joystick",
-  "Parar": "Stop",
-  "Ajuste a imagem ao seu VR Box": "Fit the picture to your VR Box",
-  "Coloque o celular e olhe. As duas cruzes devem virar uma só, e as linhas devem ficar retas.": "Put the phone in and look. The two crosses should merge into one, and the lines should look straight.",
-  "Distância entre as imagens": "Distance between pictures",
-  "Tamanho da imagem": "Picture size",
-  "Curva da lente": "Lens curve",
-  "Entrar no jogo": "Enter the game",
-  "Voltar": "Back",
-  "Ligue o joystick": "Turn on the joystick",
-  "Pular este": "Skip this one",
-  "O programa foi reaberto no PC. Leia o QR de novo.": "The program was reopened on the PC. Scan the QR code again.",
-  "Enviando": "Sending",
-  "Prenda o celular firme e escolha no PC, em Dispositivos, a parte do corpo. Pode deixar a tela ligada e virada para fora.": "Strap the phone on firmly and choose the body part on the PC, under Devices. You can leave the screen on, facing out.",
-  "Abra o SteamVR no PC": "Open SteamVR on the PC",
-  "Reconectando": "Reconnecting",
-  "Confira se o programa está aberto no PC e se os dois estão na mesma rede.": "Check that the program is open on the PC and that both are on the same network.",
-  "Abra esta página pelo QR que aparece no PC.": "Open this page with the QR code shown on the PC.",
-  "Este celular não liberou o sensor de movimento. Permita o acesso, ou tente outro navegador. Celular sem giroscópio não serve.": "This phone did not allow access to its motion sensor. Allow it, or try another browser. A phone without a gyroscope won't work.",
-  "Este navegador não desenha 3D. Atualize o Chrome.": "This browser can't draw 3D. Update Chrome.",
-  "Procurando o PC": "Looking for the PC",
-  "Esperando a imagem do PC": "Waiting for the PC picture",
-  "Clicar": "click",
-  "Agarrar": "grab",
-  "Abrir o menu": "open the menu",
-  "Pular": "jump",
-  "Segurar para virar em vez de andar": "hold to turn instead of walk",
-  "Aperte o botão para:": "Press the button for:",
-  "Pareie o joystick com este celular pelo Bluetooth. No VR Box, segure @ e B para ele virar controle de jogo.": "Pair the joystick with this phone over Bluetooth. On the VR Box one, hold @ and B to turn it into a game controller.",
-};
-const ingles = !navigator.language.startsWith("pt"), T = txt => ingles && EN[txt] || txt;
-if (ingles) {
-  document.documentElement.lang = "en";
+const LINGUAS = {};  // o programa preenche com o que está em idiomas/
+const lingua = navigator.language.slice(0, 2), textos = lingua === "pt" ? {} : { ...LINGUAS.en, ...LINGUAS[lingua] }, T = txt => textos[txt] || txt;
+if (lingua !== "pt") {
+  document.documentElement.lang = LINGUAS[lingua] ? lingua : "en";
   const w = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
-  while (w.nextNode()) if (EN[w.currentNode.data]) w.currentNode.data = EN[w.currentNode.data];
+  while (w.nextNode()) w.currentNode.data = T(w.currentNode.data);
 }
 const $ = id => document.getElementById(id), LS = localStorage;
 const chave = location.hash.slice(1) || sessionStorage.chave || "";

@@ -18,6 +18,7 @@ import numpy as np
 import nucleo as n
 import saida as sai
 from celular import FOV, Celular
+from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, NUMERO, Acoes
 from idioma import IDIOMAS, T, dec, escolhe
 from rosto import Rosto
@@ -28,7 +29,8 @@ CFG, CAL = AQUI / "config.json", AQUI / "calibracao.json"
 PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, quadrado_mm=38.0, modo="completo",
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, inclinacao_mao=0.0, suavizacao_ms=40,
               contagem_s=6, gestos="simples", teclado=True, rosto=True, vrto3d_hmd_height=None,
-              acoes=dict(hang_loose="radial"), segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., tremor=0,
+              acoes=dict(hang_loose="radial"), segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
+              interruptores={}, luz=False, descanso_min=0, tamanho=100, giros={},
               idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False)
 relogio = time.perf_counter
 
@@ -86,20 +88,24 @@ def problemas(c):
     """{chave: o que está errado} da configuração."""
     num = lambda k, a, b: isinstance(c[k], (int, float)) and not isinstance(c[k], bool) and a <= c[k] <= b
     faixas = dict(largura=(160, 7680), altura_img=(120, 4320), fps=(1, 240), altura=(.8, 2.5), quadrado_mm=(5, 300), giro_cabeca=(0, 2),
-                  inclinacao_mao=(-180, 180), suavizacao_ms=(0, 200), contagem_s=(1, 60), segurar_s=(.1, 5), clique_parado_s=(0, 10), alcance=(.5, 4), tremor=(0, 100))
+                  inclinacao_mao=(-180, 180), suavizacao_ms=(0, 200), contagem_s=(1, 60), segurar_s=(.1, 5), clique_parado_s=(0, 10), alcance=(.5, 4), tremor=(0, 100), brusco=(0, 10), descanso_min=(0, 240))
     erros = {k: f"precisa ser um número entre {a} e {b}" for k, (a, b) in faixas.items() if not num(k, a, b)}
     if not (isinstance(c["cameras"], list) and len(c["cameras"]) <= 2 and all(isinstance(x, (int, str)) for x in c["cameras"])
             and len(set(map(str, c["cameras"]))) == len(c["cameras"])):
         erros["cameras"] = "precisa ter até 2 câmeras diferentes"
     if not isinstance(c["trackers"], list) or not all(isinstance(t, str) and t in n.GRUPOS for t in c["trackers"]):
         erros["trackers"] = f"só aceita {list(n.GRUPOS)}"
-    for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), gestos=GESTOS, idioma=("", *IDIOMAS),
-                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset"), (True, False))).items():
+    for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), gestos=GESTOS, idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
+                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz"), (True, False))).items():
         if c[k] not in v:
             erros[k] = f"precisa ser um de {v}"
     tabela = lambda k, ok: isinstance(c[k], dict) and all(isinstance(a, str) and isinstance(b, str) and ok(a, b) for a, b in c[k].items())
     if not tabela("acoes", lambda a, b: a in NOMES and b in ACOES):
         erros["acoes"] = "tem uma pose ou ação que não existe"
+    if not tabela("interruptores", lambda a, b: a in INTERRUPTORES and b in ACOES and b != "radial"):
+        erros["interruptores"] = "tem uma tecla ou ação que não existe"
+    if not (isinstance(c["giros"], dict) and all(g in (90, 180, 270) for g in c["giros"].values())):
+        erros["giros"] = "só aceita 90, 180 e 270 graus"
     if not tabela("sensores", lambda a, b: parte_vale(b)):
         erros["sensores"] = "tem uma parte do corpo que não existe"
     if not tabela("pai", lambda a, b: b in ("cabeca", "peito", "quadril")):
@@ -126,6 +132,17 @@ def carrega_cfg():
     return c, aviso
 
 
+def importa(arq):
+    """Configurações válidas de um arquivo guardado, sem as câmeras. {} se não servir."""
+    try:
+        d = json.loads(Path(arq).read_text("utf-8-sig"))
+        c = {k: v for k, v in d.items() if k in PADRAO and k not in ("cameras", "giros")}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    ruins = problemas({**PADRAO, **c})
+    return {k: v for k, v in c.items() if k not in ruins}
+
+
 def pasta_steam():
     try:
         import winreg
@@ -147,19 +164,23 @@ def ip_vrchat(cfg):
     return cfg["quest_ip"] if cfg["destino"] == "quest" and cfg["quest_ip"] else "127.0.0.1"
 
 
-def cria_saida(cfg):
+def cria_saida(cfg, pede=lambda x: None):
     if por_osc(cfg):
-        return sai.Transmissor(sai.SaidaQuest(ip_vrchat(cfg)), cfg)
+        return sai.Transmissor(sai.SaidaQuest(ip_vrchat(cfg)), cfg, pede)
     if cfg["destino"] == "headset_pc":
-        return sai.Transmissor(sai.SaidaHeadset(), cfg)
+        return sai.Transmissor(sai.SaidaHeadset(), cfg, pede)
     v = config_vrto3d()
     alt = cfg["vrto3d_hmd_height"]
-    return sai.Transmissor(sai.Saida(v.get("hmd_height", 1.) if alt is None else alt, v.get("open_track_port", 4242)), cfg)
+    return sai.Transmissor(sai.Saida(v.get("hmd_height", 1.) if alt is None else alt, v.get("open_track_port", 4242)), cfg, pede)
+
+
+ultimo_som = ["", -9.]
 
 
 def som(nome):
     """O usuário está a 2,5 m do teclado: o som diz o que a tela não alcança. Arquivos em sons/, trocáveis pela pessoa."""
     arq = str(AQUI / "sons" / f"{nome}.wav")
+    ultimo_som[:] = nome, relogio()  # a tela pisca junto, para quem não ouve
     try:
         if os.name == "nt":
             import winsound
@@ -173,6 +194,9 @@ def som(nome):
 
 
 # ---------- captura ----------
+
+GIRA = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
+
 
 class Camera:
     """Thread que guarda só o quadro mais novo, com o instante da captura; reconecta sozinha."""
@@ -213,6 +237,9 @@ class Camera:
                     continue
                 # O instante de chegada oscila com o USB; a média do período dá uma velocidade bem mais limpa.
                 dt, falhas, self.conectada = agora - self.t, 0, True
+                giro = self.cfg["giros"].get(str(self.nome))
+                if giro:
+                    q = cv2.rotate(q, GIRA[giro])
                 periodo = dt if not periodo or dt > 3 * periodo else periodo + .05 * (dt - periodo)
                 self.quadro, self.t = q, max(agora if dt > 3 * periodo else min(self.t + periodo + .1 * (dt - periodo), agora), self.t + 1e-4)
                 if passo:
@@ -255,6 +282,7 @@ class Detector:
             running_mode=v.RunningMode.VIDEO)) for _ in (0, 1)]
         self.face = rosto and v.FaceLandmarker.create_from_options(v.FaceLandmarkerOptions(
             base_options=op("face_landmarker.task"), output_face_blendshapes=True, num_faces=1, running_mode=v.RunningMode.VIDEO))
+        self.vez, self.custo = False, 0.
         self.pool, self.ms, self.ant, self.formas, self.falhou = ThreadPoolExecutor(3), -1, None, None, [0, 0]
 
     def fecha(self):
@@ -308,8 +336,10 @@ class Detector:
             a, b = self.ant
             prev = b if a is None else b + np.clip(b - a, -.04 * w, .04 * w)
             maos = [self.pool.submit(self._mao, l, q, prev) for l in (0, 1)]
-            face = self.face and self.pool.submit(self._rosto, q, prev)
-        menor = cv2.resize(q, (960, round(960 * h / w)), interpolation=cv2.INTER_AREA) if w > 960 else q  # o modelo usa 256 px
+            self.vez = not self.vez
+            face = self.face and (self.vez or self.custo < .05) and self.pool.submit(self._rosto, q, prev)  # PC apertado: o corpo passa na frente do rosto
+        k = 960 / max(w, h)
+        menor = cv2.resize(q, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else q  # o modelo usa 256 px
         r = self.pose.detect_for_video(self._img(menor), self.ms)
         maos, self.formas = [m and m.result() for m in maos], face and face.result()
         if not r.pose_landmarks:
@@ -342,12 +372,57 @@ def intrinsecos(cal, fonte, tam):
     c = cal.get("cameras", {}).get(str(fonte))
     if c and c["tamanho"] == [w, h]:
         return np.array(c["K"]), np.array(c["dist"])
-    return np.array([[.714 * w, 0, w / 2], [0, .714 * w, h / 2], [0, 0, 1]]), np.zeros(5)
+    f = .714 * max(w, h)  # em pé, a câmera é a mesma, só virada
+    return np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1]]), np.zeros(5)
 
 
 def tampado(cfg):
     """Tem um headset na frente do rosto?"""
     return cfg["headset"] or cfg["destino"] != "steamvr"
+
+
+class Vigia:
+    """De vez em quando olha o fundo da imagem: a câmera saiu do lugar? A luz atrapalha?"""
+
+    def __init__(self):
+        self.t, self.ref, self.vezes, self.mexeu, self.luz = 0., None, 0, False, None
+
+    def zera(self):
+        self.ref, self.vezes, self.mexeu = None, 0, False
+
+    def __call__(self, q, uv, conf, t):
+        self.t = t
+        g = cv2.cvtColor(cv2.resize(q, (320, round(320 * q.shape[0] / q.shape[1])), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        h = g.shape[0]
+        p = (uv[:33][conf[:33] > .3] if (conf[:33] > .3).any() else uv[:33]) * (320, h)
+        gente = np.zeros((h, 320), bool)
+        (xa, ya), (xb, yb) = np.clip(p.min(0) - 24, 0, (320, h)).astype(int), np.clip(p.max(0) + 24, 0, (320, h)).astype(int)
+        gente[ya:yb, xa:xb] = True
+        (ta, tb), (tc, td) = np.clip(uv[[11, 12, 23, 24]].min(0) * (320, h), 0, (319, h - 1)).astype(int), np.clip(uv[[11, 12, 23, 24]].max(0) * (320, h), 1, (320, h)).astype(int)
+        corpo, fundo = float(g[tb:max(td, tb + 1), ta:max(tc, ta + 1)].mean()), g[~gente]
+        self.luz = "escuro" if g.mean() < 40 else "contra" if corpo < 60 and fundo.size > 2000 and np.mean(fundo > 247) > .25 else None  # janela estourada; roupa preta em parede clara não é problema
+        if self.ref is None or self.ref[0].shape != g.shape:
+            self.ref = g, gente
+            return
+        self.vezes = self.vezes + 1 if self._andou(g, gente) else 0
+        self.mexeu = self.vezes >= 3
+
+    def _andou(self, g, gente, lado=64):
+        """Pedaços do fundo sem ninguém, nas duas imagens: se quase todos andaram o mesmo tanto, foi a câmera. shortcut: só pega giro e tranco; câmera que só rolou no próprio eixo passa."""
+        antes, gente0 = self.ref
+        jan, d = cv2.createHanningWindow((lado, lado), cv2.CV_32F), []
+        for y in range(0, g.shape[0] - lado + 1, 29):
+            for x in range(0, 320 - lado + 1, 64):
+                c = slice(y, y + lado), slice(x, x + lado)
+                if gente[c].any() or gente0[c].any() or min(antes[c].std(), g[c].std()) < 8:
+                    continue
+                v, certeza = cv2.phaseCorrelate(antes[c].astype(np.float32), g[c].astype(np.float32), jan)
+                if certeza > .15:
+                    d.append(v)
+        if len(d) < 4:
+            return False
+        meio = np.median(d, 0)
+        return bool(np.linalg.norm(meio) > 4 and np.mean(np.linalg.norm(np.array(d) - meio, axis=1) < 2.5) > .7)
 
 
 class Rastreador:
@@ -356,7 +431,7 @@ class Rastreador:
     def __init__(self, fonte, cfg, cal):
         self.cam, self.modelo, self.rosto, self.cal, self.formas = Camera(fonte, cfg), cfg["modelo"], cfg["rosto"] and not tampado(cfg), cal, None
         self.hist, self.trava, self.vista, self.fps, self.erro, self.ia = deque(maxlen=600), threading.Lock(), None, 0., None, 0.
-        self.tam, self.det = None, None
+        self.tam, self.det, self.vigia = None, None, Vigia()
         self.th = threading.Thread(target=self._loop, daemon=True)
         self.th.start()
 
@@ -385,6 +460,9 @@ class Rastreador:
                     break
                 continue
             self.ia += .1 * (relogio() - ini - self.ia)
+            self.det.custo = self.ia
+            if r and novo - self.vigia.t > 2:
+                self.vigia(q, r[1] / q.shape[1::-1], r[0][2], novo)
             if t:
                 self.fps += .1 * (1 / max(novo - t, 1e-3) - self.fps)
             t = novo
@@ -591,6 +669,7 @@ class Motor:
         self.rs, self.corpo, self.d, self.erro, self.calib, self.sincr = [], n.Corpo(cfg), None, None, None, None
         self.sensores = self.cel = self.saida = None
         self.acoes, self.osc, self.gesto_ant, self.t_corpo = Acoes(cfg, self.pede, lambda: som("gesto")), None, {}, 0.
+        self.grava, self.descanso = None, relogio()
         self.pausa, self.medida, self.conf, self.vmt, self.ultimo, self.P, self.ext = False, 0., None, "SEM RESPOSTA", 0., None, None
         self.th = threading.Thread(target=self._protege, daemon=True)
         self.th.start()
@@ -605,7 +684,7 @@ class Motor:
     def _protege(self):
         saida, cfg = None, self.cfg
         try:
-            saida = cria_saida(cfg)
+            saida = cria_saida(cfg, self.pede)
             self.saida = saida.saida
             self.entrada, self.osc = saida.entrada, socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             if not self.boneco:
@@ -664,6 +743,9 @@ class Motor:
             return
         self.d = d
         saida.novo(t, d)
+        g = self.grava
+        if g:
+            g(corpo, t)
         if self.sensores:
             self.sensores.custom(corpo, agora, self._parametro)
         if self.cfg["vmc"]:
@@ -718,7 +800,7 @@ class Motor:
                 self.aviso = aviso or self.aviso
                 leitor = Leitor(self.rs, self.ext, cal.get("atraso", 0.), corpo.tronco)
                 leitor.k_mao = cal.get("k_mao", [1., 1.])
-                self.chave = ["v5", cfg["modo"], cfg["altura"], bool(self.ext), *map(str, cfg["cameras"])]
+                self.chave = ["v5", cfg["modo"], cfg["altura"], bool(self.ext), *(f"{c}" + (f" girada {g}" if (g := cfg["giros"].get(str(c))) else "") for c in cfg["cameras"])]
                 if cal.get("corpo", {}).get("chave") == self.chave:
                     corpo.carrega(cal["corpo"])
                     leitor.elos = np.array(corpo.estado["elos"])
@@ -748,6 +830,9 @@ class Motor:
             elif agora - self.ultimo > .4:  # ninguém na imagem: não deixar botão preso
                 saida.solta()
             self._atende(saida, agora, leitor, corpo)
+            if cfg["descanso_min"] and agora - self.descanso > 60 * cfg["descanso_min"]:
+                self.descanso, self.aviso = agora, T("Já são {m:.0f} minutos. Que tal beber uma água e esticar o corpo?", m=cfg["descanso_min"])
+                som("centro")
             time.sleep(.002)
 
     def _atende(self, saida, agora, leitor, corpo):
@@ -765,6 +850,8 @@ class Motor:
                     leitor.k_mao = self.cal["k_mao"] = [k or ks[1 - l] or 1. for l, k in enumerate(ks)]  # sem ver uma, vale a outra
                 self.calib = None
                 som("certo" if ok else "errado")
+                for r in self.rs if ok else ():
+                    r.vigia.zera()
                 if ok and self.rosto and len(self.neutros) > 5:
                     self.rosto.neutro = self.cal["rosto"] = {k: float(np.median([f[k] for f in self.neutros])) for k in self.neutros[0]}
                 if ok:
@@ -799,6 +886,10 @@ class Motor:
                 if self.pausa:
                     saida.solta()
 
+    def tempos(self):
+        """Para o relatório: onde vai o tempo de cada câmera."""
+        return [f"câmera {r.cam.nome}: {r.tam}, {r.fps:.0f} fps, IA {r.ia * 1000:.0f} ms, da imagem ao envio {1000 * (r.ia + 1 / max(r.fps, 1) / 2):.0f} ms em média" for r in self.rs]
+
     # --- o que a janela mostra
     def contagem(self):
         return int(np.ceil(self.calib.falta())) if self.calib and self.calib.falta() > 0 else None
@@ -811,6 +902,9 @@ class Motor:
             return [(None, np.stack([.5 + p[:, 0] / 3.4, .97 - p[:, 1] / 1.9], 1), self.conf)]
         return [r.quadro() for r in self.rs]
 
+    def _gravando(self):
+        return T("Gravando"), T("{s:.0f} segundos. Para terminar, use Mocap, Parar e salvar a gravação.", s=self.grava.segundos())
+
     def situacao(self):
         """(estado, título curto para ler de longe, detalhe para ler de perto)"""
         agora = relogio()
@@ -819,6 +913,8 @@ class Motor:
         if self.boneco:
             if self.pausa:
                 return "pausa", T("Pausado"), T("O boneco parou de se mexer no SteamVR.")
+            if self.grava:
+                return "teste", *self._gravando()
             return "teste", T("Teste sem câmera"), (T("Veja no SteamVR se a visão, as mãos e os dedos se mexem.") if self.vmt == "OK"
                                                  else T("O SteamVR ainda não respondeu. Veja o que falta ao lado."))
         if not self.rs or not self.rs[0].tam or not any(r.cam.conectada for r in self.rs):
@@ -840,6 +936,10 @@ class Motor:
             return "ninguem", T("Não estou vendo você"), T("Os botões foram soltos. Volte para a frente da câmera.")
         if not self.corpo.pronto:
             return "calibrar", T("Falta calibrar a pose"), self.aviso or T("Vá para o seu lugar e levante as duas mãos acima da cabeça, ou use o botão.")
+        if any(r.vigia.mexeu for r in self.rs):
+            return "mexeu", T("A câmera saiu do lugar"), (T("Calibre as duas câmeras de novo, no menu Câmeras.") if self.ext else T("Volte a câmera para onde estava, ou calibre a pose de novo."))
+        if self.grava:
+            return "ativo", *self._gravando()
         if self.corpo.nomes and self.conf[list(n.TORNOZELO)].min() < .3:
             return "aviso", T("Pés fora da imagem"), T("Afaste-se ou incline a câmera para baixo. Ou use Jogar sentado, que ignora as pernas.")
         return "ativo", T("Rastreando"), self.aviso or ""

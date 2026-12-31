@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QGrid
                                QWidget)
 
 import mocap
+from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, POSES
 from idioma import T, dec
 from saida import ip_local
@@ -261,30 +262,66 @@ class Gestos(Tela):
 
 class Acessibilidade(Tela):
     def __init__(self, dona):
-        super().__init__(dona, T("Acessibilidade"), 580)
-        c, f = self.cfg, QFormLayout()
-        self.antes = {k: c[k] if k != "ausentes" else list(c[k]) for k in ("ausentes", "modo", "tremor")}
-        f.setHorizontalSpacing(20)
-        f.setVerticalSpacing(14)
+        super().__init__(dona, T("Acessibilidade"), 940)
+        c, lados = self.cfg, QHBoxLayout()
+
+        def grupo(nome, onde):
+            caixa = QGroupBox(nome)
+            f = QFormLayout(caixa)
+            f.setHorizontalSpacing(20)
+            f.setVerticalSpacing(14)
+            onde.addWidget(caixa)
+            return f
+        direita, f = QVBoxLayout(), grupo(T("Movimento"), lados)
+        self.antes = {k: c[k] if k != "ausentes" else list(c[k]) for k in ("ausentes", "modo", "tremor", "tamanho")}
         maos = "e" if c["ausentes"] == ["braco_d"] else "d" if c["ausentes"] else "uma" if c["mao_unica"] else "duas"
         f.addRow(T("Mãos"), combo(dict(duas=T("Uso as duas"), d=T("Só a direita"), e=T("Só a esquerda"), uma=T("Uso as duas, mas os botões ficam todos na direita")), maos, self._maos, T("Mãos")))
         f.addRow(T("Posição"), combo(dict(completo=T("Em pé, corpo inteiro"), tronco=T("Sentado ou na cadeira de rodas")), c["modo"], lambda v: self.muda("modo", v), T("Posição")))
         f.addRow(T("Firmar mão que treme"), deslizante((0, 100), round(c["tremor"]), lambda x: f"{x}%" if x else T("Não"), lambda x: self.muda("tremor", x), T("Firmar mão que treme")))
         f.addRow(T("Alcance do braço"), deslizante((10, 40), round(c["alcance"] * 10), lambda x: T("Normal") if x == 10 else T("{x} vezes", x=dec(x / 10)),
                                                 lambda x: self.muda("alcance", x / 10), T("Alcance do braço")))
+        f.addRow(T("Aumentar o alcance"), combo({"": "Nos dois braços", "e": "Só no esquerdo", "d": "Só no direito"}, c["alcance_lado"], lambda v: self.muda("alcance_lado", v), T("Aumentar o alcance")))
+        f.addRow(T("Segurar movimento brusco"), combo({0: "Não", 1.5: "Um pouco", .7: "Bastante"}, c["brusco"], lambda v: self.muda("brusco", v), T("Segurar movimento brusco")))
         f.addRow(T("Clicar parando a mão"), combo({0: T("Não"), **{s: T("Depois de {s} s", s=dec(s) if s % 1 else s) for s in (.6, 1, 1.5, 2.5)}}, c["clique_parado_s"],
                                                lambda v: self.muda("clique_parado_s", v), T("Clicar parando a mão")))
         f.addRow(T("Tempo para se posicionar"), deslizante((3, 20), round(c["contagem_s"]), lambda x: f"{x} s", lambda x: self.muda("contagem_s", x), T("Tempo para se posicionar")))
-        self.v.addLayout(f)
+        lados.addLayout(direita)
+        f = grupo(T("Interruptores adaptados"), direita)
+        teclas = {"": "Nenhum", **{k: x[0] for k, x in INTERRUPTORES.items()}}
+        acoes = {k: x[0] for k, x in ACOES.items() if k not in ("nada", "radial")}
+        self.inter = (list(c["interruptores"].items()) + [("", "clique")] * 2)[:2]
+        for i in (0, 1):  # muita gente joga com dois
+            h, nome = QHBoxLayout(), T("Interruptor {i}", i=i + 1)
+            h.addWidget(combo(teclas, self.inter[i][0], lambda v, i=i: self._inter(i, 0, v), nome), 2)
+            h.addWidget(combo(acoes, self.inter[i][1], lambda v, i=i: self._inter(i, 1, v), T("Ação do interruptor {i}", i=i + 1)), 5)
+            f.addRow(nome, h)
+        f.addRow(rotulo(T("Escolha a tecla que o seu acionador manda. Vale com o jogo na frente, no Windows."), 13, "apagado"))
+        f = grupo(T("Conforto"), direita)
+        f.addRow(T("Lembrar de descansar"), combo({0: "Não", 30: "A cada 30 minutos", 60: "A cada hora"}, c["descanso_min"], lambda v: self.muda("descanso_min", v), T("Lembrar de descansar")))
+        f.addRow(T("Tamanho das letras"), combo({100: "Normal", 125: "Grande", 150: "Muito grande"}, c["tamanho"], lambda v: self.muda("tamanho", v), T("Tamanho das letras")))
+        luz = QCheckBox(T("Piscar a tela junto com cada som"))
+        luz.setChecked(c["luz"])
+        luz.toggled.connect(lambda x: self.muda("luz", x))
+        f.addRow(T("Para quem não ouve"), luz)
+        direita.addStretch()
+        self.v.addLayout(lados)
         self.v.addWidget(rotulo(T("Sem usar as mãos: em Gestos, a boca, as sobrancelhas e o sorriso também clicam, abrem o menu e pausam."), 13, "apagado"))
         self.fim(botao(T("Abrir Gestos"), dona.gestos))
+
+    def _inter(self, i, qual, v):
+        x = list(self.inter[i])
+        x[qual] = v
+        self.inter[i] = tuple(x)
+        self.muda("interruptores", {k: a for k, a in self.inter if k})
 
     def _maos(self, v):
         self.cfg.update(ausentes=dict(d=["braco_e"], e=["braco_d"]).get(v, []), mao_unica=v != "duas")
 
     def closeEvent(self, e):
         super().closeEvent(e)
-        if any(self.cfg[k] != v for k, v in self.antes.items()):
+        if self.cfg["tamanho"] != self.antes["tamanho"]:
+            self.dona.reabre()
+        elif any(self.cfg[k] != v for k, v in self.antes.items()):
             self.antes = {k: self.cfg[k] for k in self.antes}
             self.dona.voltar()
 

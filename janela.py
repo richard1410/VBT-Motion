@@ -8,6 +8,7 @@ import sys
 import threading
 import traceback
 import webbrowser
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
 
 import mocap
 import nucleo as n
+from bvh import Gravacao
 from dialogos import Acessibilidade, Dispositivos, DuasCameras, Gestos
 from idioma import IDIOMAS, T, atual
 from saida import procura_quest
@@ -52,7 +54,7 @@ class Palco(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.quadros, self.conta, self.espelho, self.titulo, self.detalhe, self.grave = [], None, True, "", "", False
+        self.quadros, self.conta, self.espelho, self.titulo, self.detalhe, self.grave, self.luz = [], None, True, "", "", False, None
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMinimumSize(420, 260)
 
@@ -103,6 +105,11 @@ class Palco(QWidget):
             c.translate(QPointF(self.width() / 2, alto / 2) - c.boundingRect().center())
             p.strokePath(c, QPen(QColor(0, 0, 0, 170), 10, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.fillPath(c, QColor(TEXTO))
+
+        if self.luz:  # o som, para quem não ouve
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(self.luz), 28))
+            p.drawRect(self.rect())
 
     def _quadro(self, p, area, img, pts, extra):
         prop = img.shape[1] / img.shape[0] if img is not None else 3.4 / 1.9
@@ -374,6 +381,7 @@ CONTROLES = (("Andar", "Analógico esquerdo", "W A S D"), ("Virar e mexer nos me
              ("Pular", "A", "Espaço"), ("Mudo", "X", "V"), ("Mão esquerda", "Os botões da esquerda", "F clica, G agarra"))
 GESTOS = (("Pinça com o indicador", "Clicar"), ("Fechar a mão", "Agarrar"), ("Mão fechada: esticar e dobrar o indicador", "Usar o que está segurando"))
 GESTOS_COMPLETOS = (("Pinça com o médio e arrastar", "Andar (esquerda) ou virar (direita)"), ("Pinça com o anelar", "Menu"), ("Pinça com o mínimo, mão direita", "Pular"))
+CASA = "https://github.com/richard1410/VBT-Motion"
 LINKS = dict(site_vrto3d="https://github.com/oneup03/VRto3D/releases", site_vmt="https://github.com/gpsnmeajp/VirtualMotionTracker/releases")
 
 
@@ -400,6 +408,10 @@ class Janela(QMainWindow):
         linha.setContentsMargins(0, 0, 0, 0)
         linha.addWidget(rotulo(T("Sua altura")))
         linha.addWidget(self.altura)
+        self.b_gira = botao(T("Girar a imagem"), self.gira)
+        self.b_gira.setToolTip(T("Para câmera de lado ou de cabeça para baixo. Celular em pé pega o corpo inteiro de mais perto."))
+        linha.addSpacing(18)
+        linha.addWidget(self.b_gira)
         ve.setContentsMargins(24, 20, 24, 20)
         ve.addWidget(self.titulo)
         ve.addWidget(self.detalhe)
@@ -447,7 +459,8 @@ class Janela(QMainWindow):
         self.setCentralWidget(centro)
         self._menus()
         self.resize(1120, 700)
-        self.setMinimumSize(860, 620)
+        tela = self.screen().availableSize()
+        self.setMinimumSize(min(860, tela.width()), min(620, tela.height() - 40))  # com letra grande, a tela do notebook encolhe
 
         self.passo = QTimer(self, interval=33)
         self.passo.timeout.connect(self.atualiza)
@@ -473,12 +486,15 @@ class Janela(QMainWindow):
         self.a_pausa = item(m, T("Pausar ou voltar"), lambda: self.pede("pausar"), "P")
         self.a_centro = item(m, T("Recentrar"), lambda: self.pede("recentrar"), "R")
         item(m, T("Testar sem câmera"), self.testar)
+        self.a_grava = item(m, T("Gravar movimento (BVH)"), self.gravar, "Ctrl+R")
         m.addSeparator()
         item(m, T("Tela cheia, para ver de longe"), self.longe, "F11")
         item(m, T("Dispositivos"), lambda: self.abre(Dispositivos), "Ctrl+D")
         item(m, T("Gestos"), self.gestos, "Ctrl+G")
         item(m, T("Acessibilidade"), lambda: self.abre(Acessibilidade), "Ctrl+B")
         item(m, T("Configurações"), self.configurar, "Ctrl+,")
+        item(m, T("Guardar configurações em arquivo"), self.exporta)
+        item(m, T("Abrir configurações de arquivo"), self.importa)
         m.addSeparator()
         item(m, T("Sair"), self.close, "Ctrl+Q")
         m = self.menuBar().addMenu(T("&Câmeras"))
@@ -491,6 +507,9 @@ class Janela(QMainWindow):
         item(m, T("Controles"), self.controles, "F1")
         item(m, T("Verificar instalação de novo"), self.quer_ver.set)
         item(m, T("Copiar relatório de erro"), self.relatorio)
+        m.addSeparator()
+        item(m, T("Ver se há versão nova"), lambda: webbrowser.open(CASA + "/releases"))
+        item(m, T("Contar um problema ou uma ideia"), lambda: webbrowser.open(CASA + "/issues"))
 
     # --- sessões: só uma por vez usa as câmeras
     def troca(self, cria):
@@ -500,6 +519,7 @@ class Janela(QMainWindow):
         if self.trocando:  # clique durante a troca: atende assim que ela terminar
             self.proxima = cria
             return
+        self._nao_perde()
         velha, self.sessao, res = self.sessao, None, {}
 
         def faz():
@@ -628,12 +648,45 @@ class Janela(QMainWindow):
             self.avisa(T("Tabuleiro salvo"), T("Imprima em A4, paisagem, em tamanho real (100%), e cole em algo rígido.\n\n"
                                           "Meça um quadrado com a régua. Se não der 38 mm, informe o valor em Configurações."))
 
+    def _nao_perde(self):
+        """Trocar de sessão ou fechar no meio de uma gravação oferece salvar antes."""
+        if getattr(self.sessao, "grava", None):
+            self.gravar()
+
+    def gravar(self):
+        s = self.sessao
+        if not s.grava:
+            s.grava = Gravacao()
+            return
+        g, s.grava = s.grava, None
+        if g.segundos() < .5:
+            return self.avisa(T("Gravação vazia"), T("Fique na frente da câmera enquanto grava."))
+        arq = QFileDialog.getSaveFileName(self, T("Salvar movimento"), T("movimento.bvh"), "BVH (*.bvh)")[0]
+        if arq:
+            self.tenta(lambda: g.salva(arq))
+
+    def exporta(self):
+        arq = QFileDialog.getSaveFileName(self, T("Guardar configurações em arquivo"), "mocap.json", "JSON (*.json)")[0]
+        if arq:
+            self.tenta(lambda: mocap.grava(Path(arq), self.cfg))
+
+    def importa(self):
+        """Troca tudo menos as câmeras, que são de cada computador. O que não servir é ignorado."""
+        arq = QFileDialog.getOpenFileName(self, T("Abrir configurações de arquivo"), "", "JSON (*.json)")[0]
+        if arq:
+            novos = mocap.importa(arq)
+            if not novos:
+                return self.avisa(T("Esse arquivo não serve"), T("Escolha um arquivo guardado por Guardar configurações em arquivo."))
+            self.cfg.update(novos)
+            self.salva()
+            self.reabre()
+
     def relatorio(self):
         log = mocap.AQUI / "mocap.log"
         fim = log.read_text("utf-8", errors="replace")[-6000:] if log.exists() else ""
         QApplication.clipboard().setText("\n".join([
             f"Mocap VRChat, {platform.platform()}, Python {platform.python_version()}", json.dumps(self.cfg, ensure_ascii=False),
-            json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim]))
+            json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", *(self.sessao.tempos() if isinstance(self.sessao, mocap.Motor) else ()), f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim]))
         self.avisa(T("Relatório copiado"), T("Cole na conversa com Ctrl+V."))
 
     def conserta(self, o_que):
@@ -689,6 +742,8 @@ class Janela(QMainWindow):
             motor = isinstance(s, mocap.Motor)
             if not isinstance(s, mocap.Procura):
                 self.palco.mostra(s.quadros() if s else [], s.contagem() if motor else None, not (motor and s.boneco))
+            toca = self.cfg["luz"] and mocap.relogio() - mocap.ultimo_som[1] < .4
+            self.palco.luz = (RUIM if mocap.ultimo_som[0] == "errado" else "#FFFFFF") if toca else None
             self.maos.mostra(s.d if motor and not s.pausa else None)
             self._lista(s if motor else None)
 
@@ -727,6 +782,7 @@ class Janela(QMainWindow):
                     b.setText(x[0])
         if isinstance(s, mocap.Procura) and s.achadas:
             self.b1.setEnabled(bool(self.marcadas))
+            self.b_gira.setEnabled(bool(self.marcadas))
         else:
             self.b1.setEnabled(True)
         usando = motor and not s.boneco
@@ -735,6 +791,10 @@ class Janela(QMainWindow):
         self.a_centro.setEnabled(bool(usando and s.corpo.pronto))
         self.a_calcam.setEnabled(len(self.cfg["cameras"]) == 2)
         self.a_sinc.setEnabled(bool(usando and s.ext))
+        self.a_grava.setEnabled(bool(motor and s.corpo.pronto))
+        grava = T("Parar e salvar a gravação") if motor and s.grava else T("Gravar movimento (BVH)")
+        if self.a_grava.text() != grava:
+            self.a_grava.setText(grava)
 
     def _miniaturas(self, s):
         proc = isinstance(s, mocap.Procura)
@@ -753,16 +813,32 @@ class Janela(QMainWindow):
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             b.setCheckable(True)
             pinta(b, Button=PALCO)
-            b.setIcon(QIcon(QPixmap.fromImage(imagem(a["img"], 240, 240 * h / w))))
-            b.setIconSize(QSize(240, int(240 * h / w)))
+            self._icone(b, a)
             b.setAccessibleName(T("Câmera {i}", i=a["id"]))
-            b.de, b.id = s, a["id"]
+            b.de, b.id, b.achada = s, a["id"], a
             b.toggled.connect(lambda sim, i=a["id"], b=b: (pinta(b, Button="#5285A6" if sim else PALCO), self._marca(i, sim)))
             self.grade.addWidget(b, len(self.minis) // 3, len(self.minis) % 3)
             self.minis.append(b)
         if s and proc and s.fim and len(achadas) == 1 and not self.marcadas and not getattr(s, "sugeriu", False):
             s.sugeriu = True
             self.minis[0].setChecked(True)
+
+    def _icone(self, b, a):
+        h, w = a["img"].shape[:2]
+        k = min(240 / w, 180 / h)
+        b.setIcon(QIcon(QPixmap.fromImage(imagem(a["img"], w * k, h * k))))
+        b.setIconSize(QSize(240, 180))
+
+    def gira(self):
+        """Um quarto de volta em cada câmera marcada."""
+        for b in self.minis:
+            if b.isChecked():
+                k = str(b.id)
+                self.cfg["giros"][k] = (self.cfg["giros"].get(k, 0) + 90) % 360
+                if not self.cfg["giros"][k]:
+                    del self.cfg["giros"][k]
+                b.achada["img"] = cv2.rotate(b.achada["img"], cv2.ROTATE_90_CLOCKWISE)
+                self._icone(b, b.achada)
 
     def _marca(self, i, sim):
         if sim:
@@ -858,6 +934,8 @@ class Janela(QMainWindow):
             self.linhas["camera"].poe(False, T("A segunda câmera está sem imagem. Usando a primeira"), None)
         elif m.ultimo and 0 < min(fps) < 12 and self.cfg["modelo"] == "full" and mocap.relogio() - m.ultimo < .5:
             self.linhas["camera"].poe(False, T("Lenta demais para jogar bem"), (T("Usar modelo leve"), self.leve))
+        elif luz := next((r.vigia.luz for r in m.rs if r.vigia.luz), None):
+            self.linhas["camera"].poe(None, T("Está escuro. Acenda uma luz na sua frente") if luz == "escuro" else T("Luz forte atrás de você. Feche a cortina ou vire a câmera"), None)
         else:
             self.linhas["camera"].poe(True, T("Profundidade medida por duas câmeras") if m.medida else T("Profundidade estimada por uma câmera"), None)
         self.linhas["pose"].poe(m.corpo.pronto, T("Calibrada") if m.corpo.pronto else T("Falta calibrar"), None)
@@ -869,6 +947,7 @@ class Janela(QMainWindow):
 
     def closeEvent(self, e):
         """Só fecha depois de soltar os botões do avatar e a câmera."""
+        self._nao_perde()
         self.fechando = True
         self.quer_ver.set()
         self.passo.stop()
@@ -892,9 +971,10 @@ def registra(txt):
 def main():
     if sys.stdout is None:  # pythonw não tem terminal, e bibliotecas que escrevem nele quebrariam
         sys.stdout = sys.stderr = open(os.devnull, "w")
+    cfg = mocap.carrega_cfg()[0]  # escolhe também o idioma, antes do primeiro aviso
+    os.environ["QT_SCALE_FACTOR"] = str(cfg["tamanho"] / 100)
     app = QApplication(sys.argv)
     veste(app)
-    mocap.carrega_cfg()  # escolhe o idioma antes do primeiro aviso
     trava = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         trava.bind(("127.0.0.1", 39599))

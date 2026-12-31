@@ -2,7 +2,7 @@
 
 Corpo, mãos, dedos e rosto no VRChat com o que você já tem: uma webcam ou um celular. Dá para somar uma segunda câmera, trackers SlimeVR, celulares velhos, VR Box ou um Quest. De graça, de código aberto (GPL-3.0), sem conta e sem mandar nenhuma imagem para fora do seu PC.
 
-> **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, joystick, Linux com VRChat e calibração sem tabuleiro. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
+> **O que já foi testado.** O rastreamento por câmera foi usado de verdade no VRChat na versão 4. Tudo o que é novo na versão 5 passou nos testes do programa, em simulação. Ainda **não foi testado em aparelho**: Quest, VR Box, trackers SlimeVR, owoTrack, joystick, interruptores adaptados, Linux com VRChat e calibração sem tabuleiro. Se algo falhar, use *Ajuda, Copiar relatório de erro*.
 
 ## Escolha o seu caso
 
@@ -36,7 +36,7 @@ Quando o Windows perguntar sobre o firewall, libere em **redes privadas**. Celul
 
 ## Usar
 
-1. Celular como câmera: abra o Iriun no celular e no PC. Celular na horizontal, em tripé, câmera traseira, sem espelhar, corpo inteiro na imagem, boa luz.
+1. Celular como câmera: abra o Iriun no celular e no PC. Em tripé, câmera traseira, sem espelhar, corpo inteiro na imagem, boa luz. Em quarto pequeno, deixe o celular em pé e use *Girar a imagem* na escolha da câmera: o corpo cabe de mais perto.
 2. Abra o **Mocap VRChat**, clique na imagem da sua câmera e informe sua altura.
 3. Em *Configurações, Onde você vê o jogo*, escolha monitor, VR Box, headset ligado ao PC ou Quest sozinho.
 4. Veja a lista à direita. O que tiver `!` diz o que falta, e quando dá para resolver dali aparece um botão.
@@ -136,7 +136,7 @@ Uma na sua frente e a outra a **60° para a direita**, as duas na altura do peit
 
 1. *Câmeras, Escolher câmera*: marque primeiro a da frente, depois a outra.
 2. *Câmeras, Calibrar as duas câmeras* e ande devagar por 20 segundos. O programa descobre a posição delas olhando você e diz o ângulo que ficou.
-3. Não mexa mais nelas. Se uma sair do lugar, calibre de novo.
+3. Não mexa mais nelas. Se uma sair do lugar, o programa avisa: calibre de novo.
 
 Quer mais precisão? *Usar tabuleiro impresso*, na mesma tela. Imprima em A4 no tamanho real por *Câmeras, Salvar tabuleiro para imprimir*, cole em algo rígido e confira se cada quadrado mede 38 mm. Depois use *Câmeras, Sincronizar as duas câmeras*.
 
@@ -166,9 +166,13 @@ Controle de PlayStation precisa do DS4Windows aberto.
 - **Mãos.** Usar só uma, com todos os botões nela. O braço ausente fica em repouso e não é pedido na calibração.
 - **Sentado ou na cadeira de rodas.** Só cabeça e ombros precisam aparecer.
 - **Firmar mão que treme.** Quanto mais alto, mais firme.
-- **Alcance do braço.** O avatar alcança até 4 vezes mais longe.
+- **Segurar movimento brusco.** A mão do avatar não dispara, e o que você estava segurando não cai. Quanto mais forte, mais devagar a mão anda.
+- **Alcance do braço.** O avatar alcança até 4 vezes mais longe, nos dois braços ou só em um.
 - **Clicar parando a mão.** Para quem não consegue fazer pinça.
 - **Tempo para se posicionar.** Até 20 segundos antes da calibração.
+- **Interruptores adaptados.** Até dois, cada um com a ação que você escolher. Escolha a tecla que o seu acionador manda (Espaço, Enter ou F1 a F12). No Windows, com o jogo na frente.
+- **Lembrar de descansar.** A cada 30 ou 60 minutos.
+- **Letras maiores** e **tela que pisca** junto com cada som.
 
 Sem usar as mãos: boca, sobrancelhas, bochechas e sorriso viram botões em *Gestos*. A calibração também tem botão na tela, tecla `C` e pode ser uma pose.
 
@@ -182,6 +186,12 @@ Olhar e piscar funcionam em avatares com olhos configurados. Boca e sobrancelhas
 ## VTuber e animação
 
 *Configurações, Mandar também para* envia o corpo e os dedos por VMC para `127.0.0.1`, porta `39540`. VSeeFace, Warudo e o Blender com um complemento de VMC recebem. Funciona junto com o VRChat.
+
+*Mocap, Gravar movimento* guarda o corpo e os dedos em um arquivo BVH, que o Blender e a maioria dos programas de animação abrem. Precisa da pose calibrada.
+
+## Outro idioma
+
+O programa segue o idioma do computador. Troque em *Configurações*. Se o seu não está lá, [dá para acrescentar](CONTRIBUINDO.md#traduzir) sem programar, e a ajuda é muito bem-vinda.
 
 ## Trocar os sons
 
@@ -204,6 +214,7 @@ São seis arquivos `.wav` na pasta `sons`. Troque qualquer um por outro com o me
 | Rosto não mexe | OSC ligado? Trocou de avatar depois? A linha *Rosto* diz o que o avatar aceita |
 | Movimento treme ou atrasa | Configurações, *Suavização*: mais alto é mais liso e mais lento |
 | Câmera lenta | Configurações, *Rastreamento, Leve* |
+| Aviso de luz forte atrás | Feche a cortina, ou fique com a janela na sua frente |
 | Outro erro | *Ajuda, Copiar relatório de erro* |
 
 ## Limites

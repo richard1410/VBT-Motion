@@ -2,6 +2,12 @@
 
 O que mais falta é **teste em aparelho de verdade**: Quest, VR Box, trackers SlimeVR, owoTrack, joysticks e webcams variadas. Diga o que usou, o que fez e o que aconteceu, com o texto de *Ajuda, Copiar relatório de erro*. Confira o texto antes de publicar: ele mostra pastas do seu PC.
 
+## Traduzir
+
+Não precisa programar. Copie `idiomas/en.json`, dê ao arquivo a sigla do seu idioma (`es.json`, `fr.json`), mude `"nome"` e traduza o texto da **direita** de cada linha. O da esquerda e o que está entre `{ }` ficam como estão. Ao abrir o programa, o idioma aparece em *Configurações*, e a página do celular também o usa.
+
+Pode mandar pela metade: o que faltar sai em inglês. Se nunca usou Git, anexe o arquivo numa issue.
+
 ## Mexer no código
 
 ```
@@ -24,11 +30,13 @@ No Linux: `sh instalar.sh` e depois `.venv/bin/python teste.py`.
 | `celular.py`, `celular.html` | Página do celular: sensor, headset e joystick |
 | `saida.py` | SteamVR, Quest, OSC e VMC |
 | `entrada.py`, `rosto.py` | Controle e teclado; rosto |
+| `bvh.py` | Gravação de movimento |
+| `idioma.py`, `idiomas/` | Traduções |
 | `janela.py`, `dialogos.py`, `visual.py` | Telas |
 
 ## Regras
 
-- Texto de tela curto, em português simples, dizendo o que fazer.
+- Texto de tela curto, em português simples, dizendo o que fazer, dentro de `T("...")` e com a versão em `idiomas/en.json`.
 - Erro sempre explica o próximo passo.
 - Nenhuma imagem sai do PC.
 - Nada de modelo de IA com licença que proíba uso comercial: impediria a GPL.

@@ -1,3 +1,14 @@
+# Versão 5.1
+
+- **Inglês:** o programa e a página do celular seguem o idioma do computador, e dá para trocar em *Configurações*. Qualquer pessoa pode acrescentar o seu idioma.
+- **Acessibilidade:** interruptores adaptados, movimento brusco, alcance maior em um braço só, tela que pisca junto com o som, letras maiores e lembrete de descanso.
+- **Câmera de lado:** botão *Girar a imagem*. Celular em pé pega o corpo inteiro de mais perto.
+- **Avisos** quando a câmera sai do lugar, quando está escuro e quando há luz forte atrás de você.
+- **Gravar movimento** em BVH, para o Blender e outros programas.
+- Guardar as configurações em arquivo e abrir em outro computador.
+
+Interruptores, câmera girada e avisos de luz ainda não foram testados em aparelho.
+
 # Versão 5
 
 Agora livre, sob a GPL-3.0. O que é novo passou nos testes em simulação e ainda não foi testado em aparelho.

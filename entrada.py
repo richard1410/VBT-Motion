@@ -4,6 +4,7 @@ import time
 
 import numpy as np
 
+from gestos import ACOES
 from nucleo import NADA
 
 # Tecla virtual do Windows -> o que faz. Botões: (mão, campo); movimento: (mão, eixo, sinal).
@@ -11,6 +12,7 @@ TECLAS = {0x57: (0, 1, 1), 0x53: (0, 1, -1), 0x41: (0, 0, -1), 0x44: (0, 0, 1), 
           0x25: (1, 0, -1), 0x27: (1, 0, 1), 0x26: (1, 1, 1), 0x28: (1, 1, -1),  # setas: o analógico direito inteiro
           0x01: (1, "gatilho"), 0x02: (1, "punho"), 0x20: (1, "pulo"), 0x46: (0, "gatilho"), 0x47: (0, "punho"),  # mouse, espaço, F, G
           0x52: (1, "menu"), 0x56: (0, "pulo")}  # R menu, V mudo
+INTERRUPTORES = dict(espaco=("Espaço", 0x20), enter=("Enter", 0x0D), **{f"f{i}": (f"F{i}", 0x6F + i) for i in range(1, 13)})  # teclas que os interruptores adaptados costumam mandar
 JOGO = {"vrchat.exe", "vrserver.exe", "vrcompositor.exe", "vrmonitor.exe"}  # a janela do VRto3D é do SteamVR
 
 
@@ -49,7 +51,8 @@ def do_controle(b, lt, rt, lx, ly, rx, ry):
 
 
 class Entrada:
-    def __init__(self, cfg):
+    def __init__(self, cfg, pede=lambda x: None):
+        self.pede, self.presas = pede, set()
         self.cfg, self.controle, self.no_jogo = cfg, False, False
         self.x = self.u = self.k = None
         self.pad, self.t_pad, self.t_jan, self.origem, self.erro = 0, -9., -9., None, None
@@ -104,7 +107,8 @@ class Entrada:
         if not self.no_jogo:
             self.origem = None
             return pad, None
-        tec = do_teclado([v for v in TECLAS if self.u.GetAsyncKeyState(v) & 0x8000])
+        meus = {INTERRUPTORES[k][1] for k in self.cfg["interruptores"]}
+        tec = do_teclado([v for v in TECLAS if v not in meus and self.u.GetAsyncKeyState(v) & 0x8000])
         if self.u.GetAsyncKeyState(0x04) & 0x8000:  # botão do meio segurado: arrastar o mouse vira o analógico, bom para os radiais
             p = (self.c.c_long * 2)()
             self.u.GetCursorPos(self.c.byref(p))
@@ -113,6 +117,18 @@ class Entrada:
         else:
             self.origem = None
         return pad, tec
+
+    def interruptores(self, d, apertada):
+        """Tecla de interruptor -> ação de gesto. A de botão vale enquanto segura; pausar, calibrar e recentrar, uma vez por aperto."""
+        agora = {k for k in self.cfg["interruptores"] if apertada(INTERRUPTORES[k][1])}
+        for k in agora:
+            acao = self.cfg["interruptores"][k]
+            _, mao, campo = ACOES[acao]
+            if campo:
+                d["maos"][1 if mao is None else mao][campo] = 1
+            elif acao != "nada" and k not in self.presas:
+                self.pede(acao)
+        self.presas = agora
 
     def aplica(self, d):
         try:
@@ -123,6 +139,8 @@ class Entrada:
             self.erro = f"{type(e).__name__}: {e}"
             return
         junta(d, pad, tec)
+        if self.u and self.cfg["interruptores"] and (self.no_jogo or self._janela()):
+            self.interruptores(d, lambda vk: self.u.GetAsyncKeyState(vk) & 0x8000)
 
 
 def junta(d, pad, tec):

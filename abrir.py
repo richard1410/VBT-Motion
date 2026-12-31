@@ -8,7 +8,8 @@ try:
     codigo = janela.main()
 except Exception as e:
     falta = isinstance(e, ImportError)
-    msg = ("Falta uma parte do programa. Rode instalar.bat de novo." if falta else "O Mocap não conseguiu abrir. Rode instalar.bat de novo.") + f"\n\nDetalhe: {e}"
+    msg = ("Falta uma parte do programa. Rode o instalador de novo.\nPart of the program is missing. Run the installer again." if falta else
+           "O Mocap não conseguiu abrir. Rode o instalador de novo.\nMocap could not open. Run the installer again.") + f"\n\n{e}"
     try:
         with open(Path(__file__).parent / "mocap.log", "a", encoding="utf8") as f:
             f.write(traceback.format_exc())

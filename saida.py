@@ -115,12 +115,17 @@ def ossos_vmc(corpo):
     return r
 
 
+def pai_de(nome):
+    """Osso do Unity ao qual este está preso, ou None no quadril."""
+    return VMC_PAI.get(nome) or next((nome[:-len(a)] + c for a, c in (("Intermediate", "Proximal"), ("Distal", "Intermediate")) if nome.endswith(a)),
+                                     ("Left" if nome.startswith("Left") else "Right") + "Hand" if nome != "Hips" else None)
+
+
 def pacotes_vmc(corpo, t):
     r = ossos_vmc(corpo)
     msgs = [osc("/VMC/Ext/OK", 1), osc("/VMC/Ext/T", float(t)), osc_txt("/VMC/Ext/Root/Pos", "root", 0., 0., 0., 0., 0., 0., 1.)]
     for nome, (p, R) in r.items():
-        pai = VMC_PAI.get(nome) or next((nome[:-len(a)] + c for a, c in (("Intermediate", "Proximal"), ("Distal", "Intermediate")) if nome.endswith(a)),
-                                        ("Left" if nome.startswith("Left") else "Right") + "Hand" if nome != "Hips" else None)
+        pai = pai_de(nome)
         P0, R0 = r[pai] if pai else (np.zeros(3), np.eye(3))
         q = quat(R0.T @ R)
         msgs.append(osc_txt("/VMC/Ext/Bone/Pos", nome, *map(float, F @ (R0.T @ (p - P0))), float(q[0]), float(q[1]), float(-q[2]), float(-q[3])))
@@ -289,9 +294,9 @@ class SaidaQuest:
 class Transmissor:
     """Envia a 90 Hz em thread própria, suavizando entre as leituras (que chegam a 15-40 por segundo)."""
 
-    def __init__(self, saida, cfg):
+    def __init__(self, saida, cfg, pede=lambda x: None):
         self.saida, self.cfg, self.suave, self.trava, self.erro = saida, cfg, Suavizador(), threading.Lock(), None
-        self.vmt, self.ativo, self.pausado, self.entrada = saida.vmt, True, False, Entrada(cfg)
+        self.vmt, self.ativo, self.pausado, self.entrada = saida.vmt, True, False, Entrada(cfg, pede)
         self.cabeca = self.mandos = lambda: None  # o celular, quando há um: rotação da cabeça e joystick
         self.recentra = saida.recentra if hasattr(saida, "recentra") else lambda yaw: None
         self.th = threading.Thread(target=self._loop, daemon=True)

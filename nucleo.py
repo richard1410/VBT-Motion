@@ -467,7 +467,7 @@ class Corpo:
         self.salto, self.yaw, self.yaw0, self.trava = np.zeros(N, int), 0., 0., [None, None]
         self.Rmao, self.ab = [np.eye(3), np.eye(3)], [np.ones(5), np.ones(5)]
         self.ante, self.g_ant = [None, None], [g.solta() for g in self.gestos]
-        self.Rb = {}
+        self.Rb, self.freio = {}, [None, None]
 
     def calibra(self, P, medido):
         """P: mediana da pose neutra na câmera. Devolve a altura medida (m); sem triangulação, a escala vem da altura informada."""
@@ -588,6 +588,7 @@ class Corpo:
 
         for l, i in enumerate(MAO):
             m, ante = W[i:i + 21], W[PULSO[l]] - W[COTOVELO[l]]
+            solto = self.g_ant[l]
             Bmao, self.Bmao[l] = self.Bmao[l], firme.get("mao_" + "ed"[l], (None,))[0]
             if conf[i] > .5:
                 self.visto[l], self.ante[l] = t, ante
@@ -608,11 +609,24 @@ class Corpo:
                 if t - self.visto[l] > .3:  # solta tudo, senão o avatar sai andando sozinho
                     self.g_ant[l] = self.gestos[l].solta()
             pos = W[PULSO[l]] - self.Rmao[l] @ np.array([0, 0, .07])
-            if self.cfg["alcance"] != 1:  # amplia a partir do repouso: braço parado continua no lugar
+            if self.cfg["alcance"] != 1 and self.cfg["alcance_lado"] in ("", "ed"[l]):  # amplia a partir do repouso: braço parado continua no lugar
                 repouso = self.neutro_P[PULSO[l]] - self.neutro_P[OMBRO[l]]
                 pos = pos + (self.cfg["alcance"] - 1) * (W[PULSO[l]] - W[OMBRO[l]] - repouso)
+            if self.cfg["brusco"]:
+                pos = self._freia(l, pos, W[OMBRO[l]], solto, dt)
             disp["maos"].append(dict(pos=pos, R=self.Rmao[l], abertura=self.ab[l], **self.g_ant[l]))
         return disp
+
+    def _freia(self, l, pos, ombro, botoes, dt):
+        """Movimento brusco sem querer: a mão do avatar tem velocidade máxima e, enquanto ela corre atrás, os botões ficam como estavam."""
+        rel, ant = pos - ombro, self.freio[l]
+        if ant is not None:
+            d, lim = rel - ant, self.cfg["brusco"] * dt
+            corre = np.linalg.norm(d)
+            if corre > lim:
+                rel, self.g_ant[l] = ant + d * lim / corre, botoes
+        self.freio[l] = rel
+        return ombro + rel
 
     def _pe(self, l, p, antes, dt):
         """Pé de apoio fica cravado: sem isto o avatar patina parado."""

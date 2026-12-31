@@ -40,11 +40,11 @@ Partly. We'd rather tell you now than have you find out after an evening of setu
 
 **Used for real:** webcam tracking in VRChat on Windows, in version 4.
 
-**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, joysticks, VRChat on Linux, and calibrating two cameras by walking. All 44 automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
+**New in version 5, tested only in simulation:** Quest, VR Box, SlimeVR, owoTrack, joysticks, adaptive switches, VRChat on Linux, and calibrating two cameras by walking. The automated tests pass, but nobody has tried these on the real devices yet, because we don't have them all.
 
 If you own one, **you can help a lot** just by trying it and [telling us what happened](https://github.com/richard1410/VBT-Motion/issues). "It didn't work" is a useful answer too.
 
-The app and its full guide are in **Brazilian Portuguese** for now. The steps below include the button names you'll see. Translations are very welcome.
+The app speaks **English and Brazilian Portuguese** and follows your computer's language. The full guide is still only in Portuguese. If your language is missing, [you can add it](#bring-your-language).
 
 ## Get started on Windows
 
@@ -59,14 +59,14 @@ The app and its full guide are in **Brazilian Portuguese** for now. The steps be
    | Quest on its own | No | No | No |
 
 4. Double-click `instalar.bat`. It installs everything, tests itself, and puts a **Mocap VRChat** shortcut on your desktop.
-5. Open it, click the picture from your camera, and type your height.
-6. Under *Mocap > Configurações*, choose where you see the game.
-7. Get in front of the camera and **raise both hands above your head**, or just click *Calibrar pose*. Playing seated? Click *Jogar sentado* first. Then hold still until you hear a sound. Going up means it worked. Going down means try again, and the screen tells you why.
+5. Open it, click the picture from your camera, and type your height. Is the picture sideways? Click *Rotate picture*.
+6. Under *Mocap > Settings*, choose where you see the game.
+7. Get in front of the camera and **raise both hands above your head**, or just click *Calibrate pose*. Playing seated? Click *Play seated* first. Then hold still until you hear a sound. Going up means it worked. Going down means try again, and the screen tells you why.
 8. In VRChat, choose **Calibrate FBT**.
 
 Got stuck? That's normal, there are a lot of moving parts here, and it isn't your fault. The list on the right side of the app shows what's missing, and often has a button that fixes it. If that doesn't help, [ask us](https://github.com/richard1410/VBT-Motion/issues). No question is too basic.
 
-**Before you spend money on a webcam**, open the app and click *Testar sem câmera* (test without a camera). If the dummy moves your view, hands and fingers in VRChat, your PC side is ready.
+**Before you spend money on a webcam**, open the app and click *Try without a camera*. If the dummy moves your view, hands and fingers in VRChat, your PC side is ready.
 
 <details>
 <summary><b>On Linux</b></summary>
@@ -89,6 +89,10 @@ If the window doesn't open on Ubuntu or Debian: `sudo apt install libxcb-cursor0
 
 **Two cameras measure it.** After placing them, walk around slowly for 20 seconds and the app works out where they are.
 
+**Small room?** Stand your phone upright and rotate the picture in the app. Your whole body fits from closer up.
+
+If the light is bad or somebody bumps the camera, the app tells you.
+
 720p works up close and 1080p is plenty. Spend your effort on good light before you spend money on 4K.
 
 ## Your hands are the controller
@@ -103,14 +107,18 @@ Prefer buttons? Plug in an Xbox controller and the gestures step aside.
 
 There's no "right" way to stand in front of the camera. Tell the app how you move, and it adapts to you.
 
-![The accessibility screen: hands, position, tremor, arm reach, clicking by holding still, and time to get in place](docs/accessibility.png)
+![The accessibility screen: options for movement, adaptive switches and comfort](docs/accessibility.png)
 
 - **You use one hand.** Every button moves to it. If you don't have the other arm, your avatar's rests naturally and calibration never asks you to raise it.
 - **You sit, or use a wheelchair.** The camera only needs to see your head and shoulders.
 - **Your hands shake.** Choose how much to steady them.
-- **Your arms don't reach far.** Your avatar's can go up to four times further.
+- **Your body moves when you didn't ask it to.** Sudden movements are softened, and your avatar won't drop what it's holding.
+- **Your arms don't reach far.** Your avatar's can go up to four times further. You can choose just one side.
 - **Pinching is hard or it hurts.** Click by holding your hand still.
 - **You don't use your hands.** Your mouth, eyebrows, cheeks and smile can click and open menus.
+- **You use adaptive switches.** Set up to two of them to click, jump, mute, pause or calibrate.
+- **You can't hear the sounds.** The screen can flash with each one.
+- **You need bigger text.** There are two larger sizes.
 - **You need more time.** Take up to 20 seconds to get in place. Nothing is rushing you.
 
 We won't have thought of everything. If something here doesn't fit you, [tell us](https://github.com/richard1410/VBT-Motion/issues). You know your body better than we ever will, and that's exactly the kind of help this project needs.
@@ -124,6 +132,10 @@ Scan a QR code and the phone becomes a motion sensor strapped to your leg, or th
 ![The devices screen: a tracker on the left foot, an old phone not in use, and owoTrack driving the avatar's tail](docs/devices.png)
 
 Each sensor can go on any of 15 body parts. It can also drive something your body doesn't have, like your avatar's **tail, ears or wings**.
+
+## Take your moves with you
+
+Dance, act, fall off a chair on purpose. *Mocap > Record motion* saves what your body and fingers did as a BVH file, which Blender and most animation programs can open. It can also send your movement live to VSeeFace, Warudo and Blender.
 
 ## How it works
 
@@ -141,19 +153,29 @@ flowchart LR
 
 The AI is Google's [MediaPipe](https://github.com/google-ai-edge/mediapipe), running on your own computer. About 94% of the time spent on each frame is already fast C++ code. The rest is Python, which keeps the project easy to read and change.
 
+## Bring your language
+
+Being able to read the buttons shouldn't depend on where you were born either. You can add your language without writing any code:
+
+1. Copy [`idiomas/en.json`](idiomas/en.json) and name it after your language, like `es.json` or `fr.json`.
+2. Change `"nome"` to your language's name, and translate the text on the **right** side of each line. Leave the left side and anything inside `{ }` as it is.
+3. Open the app. Your language will be waiting in *Settings*, and the phone page uses it too.
+
+You don't have to finish. Anything missing shows up in English, so half a translation already helps someone. Send it as a pull request or, if you've never used Git, [attach the file to an issue](https://github.com/richard1410/VBT-Motion/issues) and we'll take it from there. Fixing one clumsy sentence counts too, and so does translating the [guide](LEIA-ME.md).
+
 ## Dig deeper
 
 - [Full guide](LEIA-ME.md): every setup, avatar parameters and troubleshooting *(Portuguese)*
 - [The plan](PLANO.md): how it was designed, with 300 flaws we looked for and 300 ideas, and what became of each *(Portuguese)*
 - [What changed](MUDANCAS.md) in each version *(Portuguese)*
-- [How to contribute](CONTRIBUINDO.md) *(Portuguese, but issues in English are welcome)*
+- [How to contribute](CONTRIBUTING.md)
 
 ## Help out
 
 You don't need to write code. The most useful things right now are:
 
-1. **Try it on real hardware** and say what happened, good or bad. The menu *Ajuda > Copiar relatório de erro* copies a report. Read it before posting, since it shows folder names from your PC.
-2. **Translate** the app or the guide.
+1. **Try it on real hardware** and say what happened, good or bad. The menu *Help > Copy error report* copies a report. Read it before posting, since it shows folder names from your PC.
+2. **[Translate](#bring-your-language)** the app or the guide.
 3. **Show it to someone** who gave up on full-body tracking because of the price, or who was told it wasn't made for them.
 
 Thank you for being here. We hope to see you in there.

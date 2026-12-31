@@ -118,10 +118,10 @@ Pronto quer dizer: tem teste que passa. O que depende de Windows, SteamVR, VRCha
 
 ## Contagem
 
-| | entra na v5 | já existia | depois | limite |
-|---|---|---|---|---|
-| 300 furos | 175 | 36 | 61 | 28 |
-| 300 melhorias | 146 | 39 | 115 | 0 |
+| | entra na v5 | já existia | feito na 5.1 | depois | limite |
+|---|---|---|---|---|---|
+| 300 furos | 175 | 36 | 13 | 48 | 28 |
+| 300 melhorias | 146 | 39 | 21 | 94 | 0 |
 
 ## 300 furos
 
@@ -154,7 +154,7 @@ Cada furo tem a resposta e a situação. `limite` quer dizer que não tem conser
 23. `já existia` Pé fora do quadro vira chute. **Resposta:** Confiança cai para 30% fora da imagem.
 24. `já existia` Câmera inclinada entorta o mundo. **Resposta:** A pose neutra define o chão e a vertical.
 25. `entra na v5` Sentado a câmera é tida como nivelada. **Resposta:** Com celular ou sensor calibrado a vertical vem da gravidade no sensor.
-26. `depois` Mexeram na câmera durante o jogo e ninguém notou. **Resposta:** Vigiar o fundo e pedir nova calibração.
+26. `feito` Mexeram na câmera durante o jogo e ninguém notou. **Resposta:** Vigiar o fundo e pedir nova calibração.
 27. `limite` 4K não melhora a pose: o modelo reduz tudo a 256 px. **Resposta:** Medido: 0,4 a 1,0 px de diferença. Dizer isso em vez de vender 4K.
 28. `entra na v5` O usuário acha que 4K é obrigatório. **Resposta:** O guia diz que 720p serve de perto e 1080p basta.
 29. `limite` Dançar de costas troca esquerda e direita. **Resposta:** Segunda câmera ou sensor no peito desempata.
@@ -191,7 +191,7 @@ Cada furo tem a resposta e a situação. `limite` quer dizer que não tem conser
 57. `depois` Notebook fraco não aguenta duas. **Resposta:** Rodar a segunda câmera em outro PC pela rede.
 58. `já existia` A troca entre uma e duas câmeras faz o avatar pular. **Resposta:** Aprende escala e deslocamento enquanto as duas veem.
 59. `entra na v5` O usuário faz a caminhada longe do teclado. **Resposta:** Sons guiam começo, progresso e fim.
-60. `depois` Câmera de cabeça para baixo ou de lado. **Resposta:** Opção de girar a imagem.
+60. `feito` Câmera de cabeça para baixo ou de lado. **Resposta:** Opção de girar a imagem.
 
 ### Captura e desempenho
 
@@ -205,10 +205,10 @@ Cada furo tem a resposta e a situação. `limite` quer dizer que não tem conser
 68. `entra na v5` Capturar a tela para o celular consome o PC. **Resposta:** Só captura com celular conectado, e no ritmo que ele consegue receber.
 69. `entra na v5` Fila de quadros aumenta o atraso a cada segundo. **Resposta:** Só vai um quadro novo depois que o celular confirma o anterior.
 70. `entra na v5` Python tem trava global entre threads. **Resposta:** O peso está em OpenCV e MediaPipe, que soltam a trava.
-71. `depois` O atraso total não é medido. **Resposta:** Mostrar o tempo da câmera ao envio.
+71. `feito` O atraso total não é medido. **Resposta:** Mostrar o tempo da câmera ao envio.
 72. `já existia` A IA falha num quadro e tudo para. **Resposta:** Recria o detector antes de desistir.
 73. `já existia` Programa fecha e a câmera fica presa. **Resposta:** Fecha a câmera antes de sair.
-74. `depois` Log não diz qual parte está lenta. **Resposta:** Tempo por etapa no relatório.
+74. `feito` Log não diz qual parte está lenta. **Resposta:** Tempo por etapa no relatório.
 75. `entra na v5` Dois envios a 90 Hz enchem a rede no modo OSC. **Resposta:** OSC de trackers vai a 45 Hz.
 76. `já existia` Câmera virtual entrega imagem parada. **Resposta:** Reconhecida como câmera lenta.
 77. `depois` HDR do celular muda o brilho e perde a mão. **Resposta:** Guia: desligar HDR.
@@ -405,17 +405,17 @@ Cada furo tem a resposta e a situação. `limite` quer dizer que não tem conser
 247. `já existia` Só cor indica estado. **Resposta:** Forma muda junto com a cor.
 248. `já existia` Texto pequeno a 2,5 m. **Resposta:** Tela cheia com letra grande e sons.
 249. `depois` Quem não enxerga usa leitor de tela. **Resposta:** Nomes acessíveis existem; falta testar com NVDA.
-250. `depois` Surdo não ouve os sons. **Resposta:** A tela conta junto; falta piscar o fundo.
+250. `feito` Surdo não ouve os sons. **Resposta:** Opção de piscar a tela a cada som.
 251. `limite` Modelos de pose erram mais em cadeirantes. **Resposta:** Sem dado de treino; sensor no tronco compensa. Está escrito.
 252. `limite` Prótese e membro diferente confundem a IA. **Resposta:** Marcar como ausente ou usar sensor.
-253. `depois` Espasmo gera ação. **Resposta:** Estabilização ajuda; falta filtro próprio.
+253. `feito` Espasmo gera ação. **Resposta:** Opção que limita a velocidade da mão e segura os botões.
 254. `depois` Comando de voz. **Resposta:** Reconhecimento local pesa; depois.
 255. `depois` Rastreio dos olhos como ponteiro. **Resposta:** O rosto dá só direção grosseira.
 256. `entra na v5` Configuração cheia de opção assusta. **Resposta:** Acessibilidade em uma tela só, com uma frase por opção.
-257. `depois` Só português. **Resposta:** Textos num lugar só para tradução.
+257. `feito` Só português. **Resposta:** Inglês pronto; outro idioma é um arquivo em `idiomas/`.
 258. `limite` Não testamos com pessoas com deficiência. **Resposta:** Precisa ser feito antes de prometer qualquer coisa.
 259. `entra na v5` Dizer que serve para todos seria mentira. **Resposta:** O guia lista o que não funciona.
-260. `depois` Interruptor adaptado externo. **Resposta:** Os que viram tecla já funcionam; falta mapear.
+260. `feito` Interruptor adaptado externo. **Resposta:** Dois interruptores por tecla, com ação à escolha. Falta testar em aparelho.
 
 ### Instalação e uso
 
@@ -435,7 +435,7 @@ Cada furo tem a resposta e a situação. `limite` quer dizer que não tem conser
 274. `depois` Falta vídeo mostrando. **Resposta:** Precisa do usuário real.
 275. `entra na v5` Testes só rodam no meu ambiente. **Resposta:** O instalador roda os testes na máquina da pessoa.
 276. `já existia` Duas cópias abertas brigam. **Resposta:** Só abre uma.
-277. `depois` Linux e Mac. **Resposta:** O núcleo roda; faltam SteamVR e captura.
+277. `feito` Linux e Mac. **Resposta:** Linux funciona com headset ou Quest; Mac fica de fora.
 278. `entra na v5` Tecla de calibrar com jogo na frente não chega. **Resposta:** Gesto escolhido e botão do tracker fazem.
 279. `entra na v5` Sensor novo aparece no meio do jogo. **Resposta:** Entra na lista sem reiniciar.
 280. `já existia` Tela do PC apaga. **Resposta:** Impedida enquanto o programa roda.
@@ -452,16 +452,16 @@ Cada furo tem a resposta e a situação. `limite` quer dizer que não tem conser
 288. `entra na v5` Servidor web vira porta de entrada. **Resposta:** Só entrega um arquivo fixo; nenhum caminho vem do cliente.
 289. `entra na v5` Site malicioso conecta no WebSocket local. **Resposta:** Origem conferida e chave exigida.
 290. `entra na v5` Relatório de erro pode levar dado pessoal. **Resposta:** Leva configuração e log; a chave do celular não entra.
-291. `depois` Ninguém revisa contribuição de fora. **Resposta:** CONTRIBUTING diz o mínimo: teste junto e uma mudança por vez.
+291. `feito` Ninguém revisa contribuição de fora. **Resposta:** CONTRIBUTING diz o mínimo: teste junto e uma mudança por vez.
 292. `entra na v5` Projeto de uma pessoa só morre. **Resposta:** Código curto, testes e protocolos abertos para outro assumir.
 293. `limite` "Vai trocar o SlimeVR" é promessa grande. **Resposta:** Hoje complementa: usa os sensores dele e soma câmera.
 294. `entra na v5` Sem repositório público ninguém acha. **Resposta:** Publicado em github.com/richard1410/VBT-Motion.
 295. `entra na v5` Prometer cura de barreira para deficientes. **Resposta:** Linguagem honesta e lista de limites.
-296. `depois` Falta política de segurança. **Resposta:** SECURITY.md quando houver repositório.
-297. `depois` Nome do programa genérico. **Resposta:** Escolher nome antes de publicar.
+296. `feito` Falta política de segurança. **Resposta:** SECURITY.md.
+297. `feito` Nome do programa genérico. **Resposta:** VBT-Motion.
 298. `entra na v5` Dependência com versão solta quebra um dia. **Resposta:** Versões fixas.
 299. `limite` Aparelho médico tem regra própria. **Resposta:** Isto é jogo e acesso a VR, não tratamento.
-300. `depois` Marca SteamVR, VRChat e Index. **Resposta:** Citar só como compatibilidade.
+300. `feito` Marca SteamVR, VRChat e Index. **Resposta:** Citar só como compatibilidade.
 
 ## 300 melhorias
 
@@ -486,13 +486,13 @@ Mesma marcação.
 15. `depois` Detector de pessoa para recortar e ganhar nitidez de longe.
 16. `depois` Recorte automático do corpo em 4K, para aproveitar a resolução.
 17. `depois` Seguir uma pessoa só quando houver várias.
-18. `depois` Aviso de contraluz.
-19. `depois` Aviso de câmera mexida.
+18. `feito` Aviso de contraluz.
+19. `feito` Aviso de câmera mexida.
 20. `já existia` Correção de pernas trocadas.
 21. `já existia` Rejeição de salto impossível.
 22. `já existia` Trava do pé de apoio.
 23. `depois` Suavização diferente para dança e para conversa.
-24. `depois` Mostrar na tela quais partes são medidas e quais são estimadas.
+24. `feito` Mostrar na tela quais partes são medidas e quais são estimadas.
 25. `entra na v5` Comparação medida em simulação guardada nos testes.
 
 ### Duas câmeras
@@ -536,9 +536,9 @@ Mesma marcação.
 59. `já existia` Recuperação automática da câmera.
 60. `já existia` Recuperação automática da IA.
 61. `depois` Pose em ONNX com GPU opcional.
-62. `depois` Tempo de cada etapa no relatório.
-63. `depois` Medir atraso da câmera à saída.
-64. `depois` Pular o rosto quando a CPU aperta.
+62. `feito` Tempo de cada etapa no relatório.
+63. `feito` Medir atraso da câmera à saída.
+64. `feito` Pular o rosto quando a CPU aperta.
 65. `depois` Pular a mão que não mexe.
 66. `depois` Captura por DXGI, com menos custo.
 67. `depois` H.264 pela placa de vídeo para o celular.
@@ -676,7 +676,7 @@ Mesma marcação.
 187. `depois` Suporte a Sunshine e Moonlight.
 188. `depois` Usar a câmera do celular na cabeça para achar a posição.
 189. `depois` Borda de segurança da sala.
-190. `depois` Alerta de pausa a cada 30 minutos.
+190. `feito` Alerta de pausa a cada 30 ou 60 minutos.
 
 ### Joystick do VR Box
 
@@ -706,7 +706,7 @@ Mesma marcação.
 211. `já existia` Olhos nativos do VRChat.
 212. `já existia` Um pacote por atualização.
 213. `depois` Achar o VRChat sozinho por OSCQuery.
-214. `depois` Gravar movimento em BVH.
+214. `feito` Gravar movimento em BVH.
 215. `depois` Gravar em VMD para dança.
 216. `depois` Gravar em FBX.
 217. `depois` Tocar um movimento gravado.
@@ -741,16 +741,16 @@ Mesma marcação.
 243. `já existia` Funciona com braço escondido.
 244. `depois` Voz para comandos.
 245. `depois` Leitor de tela testado.
-246. `depois` Aviso por luz para surdos.
+246. `feito` Aviso por luz para surdos.
 247. `depois` Outra pessoa ajudando com o controle dela.
 248. `depois` Perfis por pessoa.
-249. `depois` Filtro de espasmo.
+249. `feito` Filtro de espasmo.
 250. `depois` Andar olhando ou inclinando o corpo.
-251. `depois` Interruptor adaptado mapeável.
+251. `feito` Interruptor adaptado mapeável.
 252. `depois` Pernas do avatar andando sozinhas para quem está sentado.
-253. `depois` Alcance diferente por braço.
+253. `feito` Alcance diferente por braço.
 254. `depois` Teste com pessoas com deficiência.
-255. `depois` Contraste alto.
+255. `feito` Contraste alto: o texto já passa de 7:1.
 
 ### Instalação e uso
 
@@ -771,14 +771,14 @@ Mesma marcação.
 270. `já existia` Fecha soltando os botões do avatar.
 271. `depois` Instalador único.
 272. `depois` Aviso de versão nova.
-273. `depois` Inglês e espanhol.
+273. `feito` Inglês, e qualquer outro idioma por arquivo.
 274. `depois` Vídeo curto de cada passo.
 275. `depois` Modo assistente na primeira vez.
-276. `depois` Exportar e importar configuração.
+276. `feito` Exportar e importar configuração.
 277. `depois` Perfil por jogo.
 278. `depois` Ícone na bandeja.
 279. `depois` Pacote no winget.
-280. `depois` Linux.
+280. `feito` Linux.
 
 ### Projeto aberto
 
@@ -793,13 +793,13 @@ Mesma marcação.
 289. `entra na v5` Dependências fixas.
 290. `entra na v5` Nenhuma imagem sai do PC.
 291. `entra na v5` Tamanho pequeno de código, legível por uma pessoa.
-292. `depois` Repositório público.
-293. `depois` Integração contínua no Windows.
+292. `feito` Repositório público.
+293. `feito` Integração contínua no Windows.
 294. `depois` Assinatura gratuita pela SignPath.
-295. `depois` Modelo de relato de problema.
+295. `feito` Modelo de relato de problema.
 296. `depois` Comunidade no Discord.
 297. `depois` Lista de aparelhos testados por usuários.
-298. `depois` Política de segurança.
-299. `depois` Nome e identidade próprios.
+298. `feito` Política de segurança.
+299. `feito` Nome e identidade próprios.
 300. `depois` Parceria com grupo de acessibilidade em jogos.
 

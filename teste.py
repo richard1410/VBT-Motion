@@ -487,7 +487,7 @@ def t_maos_para_cima():
     class Falso:
         def __init__(self, nome, cfg, cal):
             self.cam = type("C", (), dict(nome=nome, conectada=True, falhas=0))()
-            self.tam, self.erro, self.vista, self.formas, self.sobe = (1920, 1080), None, None, None, False
+            self.tam, self.erro, self.vista, self.formas, self.sobe, self.vigia = (1920, 1080), None, None, None, False, mocap.Vigia()
 
         def historico(self, k=None):
             P = n.boneco(parado=True)
@@ -606,7 +606,7 @@ def t_entrada_windows():
     """O caminho do Windows com DLLs de mentira: controle, teclado só com o jogo na frente e falha que não derruba nada."""
     import ctypes
     import entrada
-    e, est = entrada.Entrada(dict(teclado=True)), dict(pad=None, exe="Discord.exe", vk={0x57}, mouse=(0, 0))
+    e, est = entrada.Entrada(dict(teclado=True, interruptores={})), dict(pad=None, exe="Discord.exe", vk={0x57}, mouse=(0, 0))
 
     class Estado(ctypes.Structure):
         _fields_ = [("n", ctypes.c_uint32), ("b", ctypes.c_uint16), ("lt", ctypes.c_uint8), ("rt", ctypes.c_uint8),
@@ -1243,6 +1243,7 @@ class RastreadorFalso:
     def __init__(self, nome, cfg, cal):
         self.cam = type("C", (), dict(nome=nome, conectada=True, falhas=0))()
         self.tam, self.erro, self.vista, self.formas, self.K, self.dist, self.fps = (1920, 1080), None, None, None, K, np.zeros(5), 30.
+        self.vigia = mocap.Vigia()
         self.antigo, self.ini = [], time.perf_counter()
 
     def historico(self, k=None):
@@ -1431,15 +1432,20 @@ def t_idioma():
                 soltos.add(x.value)
     usados |= {x for t in (janela.CONTROLES, janela.GESTOS, janela.GESTOS_COMPLETOS) for linha in t for x in linha if re.search("[a-z]{2}", x)}
     usados |= {x[0] for t in (janela.ONDE, gestos.ACOES.values(), sensores.PARTES.values()) for x in t} | {*gestos.NOMES.values(), *dialogos.PAIS.values(), *mocap.FALTA.values()}
-    assert not usados - set(idioma.EN), usados - set(idioma.EN)
-    assert not set(idioma.EN) - usados - soltos, set(idioma.EN) - usados - soltos
-    for pt, en in idioma.EN.items():
-        assert campos(pt) == campos(en) and en.strip(), pt
-    pagina = (mocap.AQUI / "celular.html").read_text("utf8")
-    corpo, js = pagina.split("<main>")[1].split("<script>")
-    tabela = dict(re.findall(r'^  "(.+?)": "(.+)",$', js, re.M))
-    textos = {x for x in re.findall(r">([^<>]+)<", corpo) if x.strip()} | set(re.findall(r'\bT\("(.+?)"\)', js)) | set(re.findall(r'\["(?:gatilho|punho|menu|pulo|virar)", "(.+?)"\]', js))
-    assert len(textos) > 30 and textos == set(tabela), textos ^ set(tabela)
+    html, js = (mocap.AQUI / "celular.html").read_text("utf8").split("<main>")[1].split("<script>")
+    cel = {x for x in re.findall(r">([^<>]+)<", html) if x.strip()} | set(re.findall(r'\bT\("(.+?)"\)', js))
+    cel |= set(re.findall(r'\["(?:gatilho|punho|menu|pulo|virar)", "(.+?)"\]', js))
+    assert "en" in idioma.LINGUAS and len(usados) > 200 and len(cel) > 30
+    assert len(idioma.LINGUAS) == len(list((mocap.AQUI / "idiomas").glob("*.json"))), "um arquivo de idioma está com defeito"
+    for k, d in idioma.LINGUAS.items():
+        for pt, tr in {**d["programa"], **d["celular"]}.items():
+            assert tr.strip() and campos(pt) == campos(tr), (k, pt, tr)
+        if k == "en":  # os outros podem estar pela metade: o que falta sai em inglês
+            en = d["programa"]
+            assert not usados - set(en), usados - set(en)
+            assert not set(en) - usados - soltos, set(en) - usados - soltos
+            assert cel == set(d["celular"]), cel ^ set(d["celular"])
+    assert b'LINGUAS = {"en"' in celular.pagina()
     try:
         idioma.escolhe("en")
         assert idioma.T("Medi {medida} m de altura, mas você informou {altura} m. Confira o tamanho do quadrado do tabuleiro.", medida=idioma.dec(1.5, 2), altura="2").startswith("I measured a height of 1.50 m")
@@ -1480,7 +1486,7 @@ def t_telas_em_ingles():
             achados += [x.toolTip(), x.accessibleName(), x.windowTitle()]
             achados += [x.text()] if isinstance(x, (QLabel, QAbstractButton)) else [x.itemText(i) for i in range(x.count())] if isinstance(x, QComboBox) else []
         achados += [a.text() for m in j.menuBar().actions() for a in (m, *m.menu().actions())]
-        pt = {x for x in achados if x and idioma.EN.get(x, x) != x or re.search("[ãõçáéíóúâêô]", x)} - {"Português"}
+        pt = {x for x in achados if x and idioma.LINGUAS["en"]["programa"].get(x, x) != x or re.search("[ãõçáéíóúâêô]", x)} - {"Português"}
         assert len(set(achados)) > 150 and not pt, pt
         c = j.findChild(janela.Configuracoes)
         assert c.novos()["idioma"] == "en"
@@ -1490,6 +1496,148 @@ def t_telas_em_ingles():
     finally:
         mocap.CFG, mocap.Procura, mocap.verifica = guarda
         idioma.escolhe("pt")
+
+
+def t_vigia():
+    """Avisa quando a câmera sai do lugar ou a luz atrapalha; pessoa andando e ruído não contam."""
+    fundo = cv2.GaussianBlur(rng.integers(0, 255, (800, 1400), np.uint8), (0, 0), 9)
+    fundo = cv2.cvtColor(cv2.normalize(fundo, None, 40, 200, cv2.NORM_MINMAX), cv2.COLOR_GRAY2BGR)
+
+    def cena(x, dx=0, dy=0, ganho=1., corpo=110):
+        q = np.clip(fundo[40 + dy:760 + dy, 60 + dx:1340 + dx] * ganho + rng.normal(0, 4, (720, 1280, 3)), 0, 255).astype(np.uint8)
+        q[120:700, x:x + 220] = corpo
+        uv = np.zeros((n.N, 2))
+        uv[:33] = [((x + 110) / 1280, .5)]
+        uv[[n.NARIZ, 27, 28]] = [((x + 110) / 1280, .2), (x / 1280, .95), ((x + 220) / 1280, .95)]
+        uv[[11, 12, 23, 24]] = [((x + 30) / 1280, .3), ((x + 190) / 1280, .3), ((x + 30) / 1280, .6), ((x + 190) / 1280, .6)]
+        return q, uv, np.ones(n.N)
+    v = mocap.Vigia()
+    for i in range(12):
+        v(*cena(300 + 50 * (i % 6), ganho=1 + .02 * i), float(i))
+        assert not v.mexeu and v.luz is None, i
+    for i in range(4):
+        v(*cena(400 + 30 * i, dx=40, dy=12), 20. + i)
+    assert v.mexeu
+    v.zera()
+    v(*cena(400, dx=40, dy=12), 30.)
+    assert not v.mexeu
+    v(*cena(400, ganho=.15, corpo=10), 31.)
+    assert v.luz == "escuro"
+    q, *resto = cena(400, corpo=25)
+    q[:, :380] = q[:, 640:] = 215  # roupa preta na frente de parede clara
+    v(q, *resto, 32.)
+    assert v.luz is None
+    q[:, :380] = q[:, 640:] = 255  # janela
+    v(q, *resto, 33.)
+    assert v.luz == "contra"
+
+
+def t_camera_girada():
+    pasta = Path(tempfile.mkdtemp())
+    arq = str(pasta / "a.avi")
+    w = cv2.VideoWriter(arq, cv2.VideoWriter_fourcc(*"MJPG"), 30, (320, 180))
+    q = np.zeros((180, 320, 3), np.uint8)
+    q[:60, :100] = 255  # canto de cima, à esquerda
+    for _ in range(20):
+        w.write(q)
+    w.release()
+    for giro, canto in ((90, (slice(0, 80), slice(-40, None))), (180, (slice(-40, None), slice(-80, None))), (270, (slice(-80, None), slice(0, 40)))):
+        c = mocap.Camera(arq, {**CFG, "giros": {arq: giro}})
+        try:
+            x = c.espera()[0]
+            assert x.shape[:2] == ((180, 320) if giro == 180 else (320, 180)) and x[canto].mean() > 230 and x.mean() < 60, giro
+        finally:
+            c.fecha()
+    em_pe, deitada = mocap.intrinsecos({}, 0, (1080, 1920))[0], mocap.intrinsecos({}, 0, (1920, 1080))[0]
+    assert em_pe[0, 0] == deitada[0, 0] and em_pe[0, 2] == 540
+
+
+def t_bvh():
+    """O arquivo, lido de volta por conta própria, põe cada osso onde ele estava."""
+    import bvh
+    c, g = novo_corpo(), bvh.Gravacao()
+    certo = []
+    for i in range(45):
+        t = i / 20
+        c(n.boneco(t) @ CA[0].T + CA[1], np.ones(n.N), t)
+        g(c, t)
+        certo.append(saida.ossos_vmc(c))
+    arq = Path(tempfile.mkdtemp()) / "m.bvh"
+    g.salva(arq)
+    alto, baixo = arq.read_text().split("MOTION\n")
+    pilha, nome, pai, off = [], None, {}, {}
+    for x in alto.split("\n"):
+        p = x.split()
+        if p and p[0] in ("ROOT", "JOINT", "End"):
+            nome = p[1] + (pilha[-1] if p[0] == "End" else "")
+            pai[nome] = pilha[-1] if pilha else None
+        elif p and p[0] == "{":
+            pilha.append(nome)
+        elif p and p[0] == "}":
+            pilha.pop()
+        elif p and p[0] == "OFFSET":
+            off[nome] = np.array(p[1:], float)
+    ossos, linhas = [k for k in pai if not k.startswith("Site")], baixo.strip().split("\n")
+    assert not pilha and len(ossos) == len(certo[0]) and linhas[0] == f"Frames: {len(linhas) - 2}" and len(linhas) - 2 == 67
+    pior = 0.
+    for k in (0, 30, 60):
+        v = np.array(linhas[2 + k].split(), float)
+        assert len(v) == 3 + 3 * len(ossos)
+        P, R = {}, {}
+        for j, o in enumerate(ossos):
+            z, x, y = np.radians(v[3 + 3 * j:6 + 3 * j])
+            local = n.rot("z", z) @ n.rot("x", x) @ n.rot("y", y)
+            P[o], R[o] = (v[:3], local) if pai[o] is None else (P[pai[o]] + R[pai[o]] @ off[o], R[pai[o]] @ local)
+        real = certo[round(k / 30 * 20)]
+        pior = max(pior, *(np.linalg.norm(P[o] / 100 * (-1, 1, -1) - real[o][0]) for o in ("LeftHand", "RightHand", "LeftFoot", "RightFoot", "Head", "RightIndexDistal")))
+    assert pior < .05, pior
+    return f"pior erro {pior * 100:.1f} cm"
+
+
+def t_movimento_brusco():
+    """Espasmo: a mão do avatar não dispara nem solta o que segurava; sem a opção, nada muda."""
+    def corre(**kw):
+        c, sai, P = novo_corpo(**kw), [], n.boneco(parado=True)
+        for i in range(60):
+            Q = P.copy()
+            if 30 <= i < 38:  # tranco de 40 cm por 0,3 s; o mais curto o filtro de sempre já descarta
+                Q[[n.PULSO[1], *range(n.MAO[1], n.MAO[1] + 21)]] += (.3, .3, 0)
+            sai.append(c(Q @ CA[0].T + CA[1], np.ones(n.N), i / 30)["maos"][1])
+        p = np.array([m["pos"] for m in sai])
+        return np.linalg.norm(p[30:] - p[29], axis=1).max()
+    livre, preso = corre(), corre(brusco=.7)
+    assert preso < .75 * livre and livre > .2 and abs(corre(brusco=10) - livre) < 1e-9, (livre, preso)
+    c = novo_corpo(brusco=.7)
+    c.g_ant[1], c.freio[1] = dict(gatilho=0), np.zeros(3)
+    assert np.allclose(c._freia(1, np.array([1., 0, 0]), np.zeros(3), dict(gatilho=1), .1), (.07, 0, 0)) and c.g_ant[1] == dict(gatilho=1)
+    alcance = {k: [m["pos"] for m in novo_corpo(alcance=2., alcance_lado=k)((n.boneco(.7)) @ CA[0].T + CA[1], np.ones(n.N), 0.)["maos"]] for k in ("", "e", "d")}
+    assert np.allclose(alcance["e"][0], alcance[""][0]) and np.allclose(alcance["d"][1], alcance[""][1])
+    assert np.linalg.norm(alcance["e"][1] - alcance[""][1]) > .02 and np.linalg.norm(alcance["d"][0] - alcance[""][0]) > .02
+
+
+def t_interruptores():
+    import entrada
+    pedidos, apertada = [], set()
+    e = entrada.Entrada(dict(CFG, interruptores=dict(espaco="clique", f9="pausar", enter="mudo")), pedidos.append)
+    d = lambda: dict(maos=[dict(n.NADA), dict(n.NADA)])
+    roda = lambda: (x := d(), e.interruptores(x, lambda vk: vk in apertada))[0]["maos"]
+    assert roda()[1]["gatilho"] == 0
+    apertada |= {0x20, 0x78}
+    assert roda()[1]["gatilho"] == 1 and roda()[1]["gatilho"] == 1 and pedidos == ["pausar"]  # segurar não pausa e volta sem parar
+    apertada.clear()
+    roda()
+    apertada |= {0x78, 0x0D}
+    assert roda()[0]["pulo"] == 1 and pedidos == ["pausar"] * 2
+    assert not mocap.problemas({**mocap.PADRAO, "interruptores": dict(f9="pausar")})
+    assert "interruptores" in mocap.problemas({**mocap.PADRAO, "interruptores": dict(f9="radial")})
+
+
+def t_importa():
+    arq = Path(tempfile.mkdtemp()) / "x.json"
+    arq.write_text(json.dumps(dict(cameras=[3], altura=1.6, tremor="muito", lixo=1, brusco=.7)))
+    assert mocap.importa(arq) == dict(altura=1.6, brusco=.7)
+    arq.write_text("[1]")
+    assert mocap.importa(arq) == {} == mocap.importa(arq.with_name("nada"))
 
 
 if __name__ == "__main__":
