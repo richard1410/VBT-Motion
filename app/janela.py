@@ -26,7 +26,7 @@ from dialogos import Acessibilidade, Dispositivos, DuasCameras, Gestos, Virar
 from idioma import IDIOMAS, LINGUAS, T, atual
 from painel_vr import ALTURA, LARGURA, Painel
 from saida import procura_quest
-from visual import (ACESO, APAGADO, BOTAO, CAMPO, CLARO, DIR, ESQ, LINHA, PALCO, RUIM, TEXTO, Barra, Opcoes, bola, botao, cabe, campo, figura, fonte, icone, pinta, rotulo, secao,
+from visual import (ACESO, APAGADO, BOTAO, CAMPO, DIR, ESQ, LINHA, PALCO, RUIM, TEXTO, Barra, Opcoes, botao, cabe, campo, figura, fonte, icone, pinta, rotulo, secao,
                     tubo, veste)
 
 
@@ -212,9 +212,8 @@ def acao_da_mao(m, esquerda=False):
 
 
 class Maos(QWidget):
-    """As duas mãos como o jogo as recebe, vistas pelas costas e com os ossos do rastreamento, e o gesto reconhecido."""
-    # onde nasce cada dedo, para onde aponta (graus) e o tamanho dos três ossos
-    DEDOS = ((-15, -14, -48, (15, 13, 11)), (-15, -40, -9, (19, 13, 10)), (-5, -43, -2, (21, 15, 11)), (5, -41, 5, (19, 14, 10)), (14, -35, 13, (15, 11, 9)))
+    """As duas mãos como o jogo as recebe, vistas pelas costas, e o gesto reconhecido."""
+    DEDOS = ((-15, -6, -34, -21, 9), (-13, -26, -15, -58, 8), (-4.5, -28, -4.5, -64, 8), (4.5, -27, 5, -60, 8), (13, -23, 15, -48, 7))  # base x y, ponta x y, grossura
 
     def __init__(self):
         super().__init__()
@@ -232,26 +231,18 @@ class Maos(QWidget):
         meia = self.width() / 2
         for l, (nome, cor) in enumerate(((T("Esquerda"), ESQ), (T("Direita"), DIR))):
             m = self.d["maos"][l] if self.d else None
-            x0, lado = meia * (l + .5), 1 if l else -1
-            lugar = lambda x, y: QPointF(x0 + lado * x, 118 + y)
-            cor, claro = (cor, CLARO) if m else (BOTAO, BOTAO)
-            bases = [lugar(x, y) for x, y, *_ in self.DEDOS]
-            pontas = []
-            for k, (x, y, g, ossos) in enumerate(self.DEDOS):  # vista pelas costas: dedo fechado some atrás da palma
-                fecha, a, dobra, q = 1 - (float(m["abertura"][k]) if m else .85), np.radians(g), 0., np.array([x, y], float)
-                if not k:  # o polegar deita por cima dos outros
-                    a += np.radians(75) * fecha
-                for tam, junta in zip(ossos, (70, 95, 45)):
-                    dobra += np.radians(junta) * fecha * (.2 if not k else 1)
-                    novo = q + np.array([np.sin(a), -np.cos(a)]) * tam * np.cos(dobra)
-                    tubo(p, lugar(*q), lugar(*novo), 7, QColor(cor).darker(int(100 + 55 * np.sin(min(dobra, np.pi / 2)))))
-                    q = novo
-                if fecha < .45:
-                    pontas.append(lugar(*q))
-            for a, b in ((lugar(0, 0), bases[1]), (lugar(0, 0), bases[4]), (lugar(0, 0), bases[0]), *zip(bases[1:], bases[2:])):
-                tubo(p, a, b, 7, claro)
-            for q in (lugar(0, 0), *bases[1:], *pontas):
-                bola(p, q, 2.7) if m else None
+            cor, x0, lado = QColor(cor if m else BOTAO), meia * (l + .5), 1 if l else -1
+            p.save()
+            p.translate(x0, 116)
+            p.scale(1.35 * lado, 1.35)
+            p.setPen(Qt.NoPen)
+            p.setBrush(cor)
+            p.drawRoundedRect(QRectF(-18, -30, 36, 34), 9, 9)
+            for k, (ax, ay, bx, by, g) in enumerate(self.DEDOS):
+                v = .3 + .7 * float(m["abertura"][k]) if m else .75
+                p.setPen(QPen(cor, g, Qt.SolidLine, Qt.RoundCap))
+                p.drawLine(QPointF(ax, ay), QPointF(ax + (bx - ax) * v, ay + (by - ay) * v))
+            p.restore()
             faz = m and self.botoes and acao_da_mao(m, not l)
             p.setPen(QColor(TEXTO if m else APAGADO))
             p.setFont(fonte(14, QFont.Bold if faz else QFont.Normal))
