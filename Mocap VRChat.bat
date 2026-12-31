@@ -5,4 +5,4 @@ if not exist .venv\Scripts\pythonw.exe (
   echo Not installed yet. Run instalar.bat first.
   pause & exit /b 1
 )
-start "" .venv\Scripts\pythonw.exe abrir.py
+start "" .venv\Scripts\pythonw.exe app\abrir.py

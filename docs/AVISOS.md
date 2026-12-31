@@ -1,6 +1,6 @@
 # Créditos
 
-Este programa é livre, sob a [GPL-3.0](LICENSE). Vem sem garantia.
+Este programa é livre, sob a [GPL-3.0](../LICENSE). Vem sem garantia.
 
 ## Vai junto ou é instalado pelo instalador
 

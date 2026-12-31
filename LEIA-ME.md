@@ -191,11 +191,11 @@ Olhar e piscar funcionam em avatares com olhos configurados. Boca e sobrancelhas
 
 ## Outro idioma
 
-O programa segue o idioma do computador. Troque em *Configurações*. Se o seu não está lá, [dá para acrescentar](CONTRIBUINDO.md#traduzir) sem programar, e a ajuda é muito bem-vinda.
+O programa segue o idioma do computador. Troque em *Configurações*. Se o seu não está lá, [dá para acrescentar](docs/CONTRIBUINDO.md#traduzir) sem programar, e a ajuda é muito bem-vinda.
 
 ## Trocar os sons
 
-São seis arquivos `.wav` na pasta `sons`. Troque qualquer um por outro com o mesmo nome.
+São seis arquivos `.wav` na pasta `app/sons`. Troque qualquer um por outro com o mesmo nome.
 
 ## Se algo der errado
 
@@ -229,6 +229,6 @@ São seis arquivos `.wav` na pasta `sons`. Troque qualquer um por outro com o me
 
 A imagem da câmera é analisada no seu PC, não é gravada e não sai dele. O programa não tem conta, anúncio nem estatística de uso. Pela rede de casa saem só movimento e ângulos, para o aparelho que você escolheu, e a imagem do jogo, para o celular que abriu o seu QR. O código do QR muda a cada vez que o programa abre.
 
-Quer entender ou ajudar? Leia [CONTRIBUINDO.md](CONTRIBUINDO.md) e [PLANO.md](PLANO.md). Créditos em [AVISOS.md](AVISOS.md).
+Quer entender ou ajudar? Leia [como ajudar](docs/CONTRIBUINDO.md) e [o plano](docs/PLANO.md). Créditos em [docs/AVISOS.md](docs/AVISOS.md).
 
 Fontes: [trackers por OSC no VRChat](https://docs.vrchat.com/docs/osc-trackers), [OSC no VRChat](https://docs.vrchat.com/docs/osc-overview), [OSC e VMC no SlimeVR](https://docs.slimevr.dev/server/osc-information.html).

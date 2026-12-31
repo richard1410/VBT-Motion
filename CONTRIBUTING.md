@@ -1,6 +1,6 @@
 # Helping out
 
-*[Em português](CONTRIBUINDO.md)*
+*[Em português](docs/CONTRIBUINDO.md)*
 
 You don't need to know how to code. Any of these helps:
 
@@ -14,18 +14,18 @@ Write in any language you like.
 
 ```
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install -r requisitos.txt
-.venv\Scripts\python teste.py
-.venv\Scripts\python abrir.py
+.venv\Scripts\python -m pip install -r app/requisitos.txt
+.venv\Scripts\python app/teste.py
+.venv\Scripts\python app/abrir.py
 ```
 
-On Linux: `sh instalar.sh`, then `.venv/bin/python teste.py`.
+On Linux: `sh instalar.sh`, then `.venv/bin/python app/teste.py`.
 
-The code and its comments are in Portuguese. If that gets in your way, ask, or write yours in English. The tests need no camera, SteamVR or internet, and anything new should come with one.
+The code lives in `app`, with names and comments in Portuguese. If that gets in your way, ask, or write yours in English. The tests need no camera, SteamVR or internet, and anything new should come with one.
 
 A few things we hold on to:
 
-- Text on screen is short and plain, goes inside `T("...")`, and has its English version in `idiomas/en.json`.
+- Text on screen is short and plain, goes inside `T("...")`, and has its English version in `app/idiomas/en.json`.
 - Every error says what to do next.
 - No picture ever leaves the PC.
 - No AI models with non-commercial licenses, since they don't fit the GPL.

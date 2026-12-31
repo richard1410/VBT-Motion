@@ -157,7 +157,7 @@ The AI is Google's [MediaPipe](https://github.com/google-ai-edge/mediapipe), run
 
 Being able to read the buttons shouldn't depend on where you were born either. You can add your language without writing any code:
 
-1. Copy [`idiomas/en.json`](idiomas/en.json) and name it after your language, like `es.json` or `fr.json`.
+1. Copy [`app/idiomas/en.json`](app/idiomas/en.json) and name it after your language, like `es.json` or `fr.json`.
 2. Change `"nome"` to your language's name, and translate the text on the **right** side of each line. Leave the left side and anything inside `{ }` as it is.
 3. Open the app. Your language will be waiting in *Settings*, and the phone page uses it too.
 
@@ -166,8 +166,8 @@ You don't have to finish. Anything missing shows up in English, so half a transl
 ## Dig deeper
 
 - [Full guide](LEIA-ME.md): every setup, avatar parameters and troubleshooting *(Portuguese)*
-- [The plan](PLANO.md): how it was designed, with 300 flaws we looked for and 300 ideas, and what became of each *(Portuguese)*
-- [What changed](MUDANCAS.md) in each version *(Portuguese)*
+- [The plan](docs/PLANO.md): how it was designed, with 300 flaws we looked for and 300 ideas, and what became of each *(Portuguese)*
+- [What changed](docs/MUDANCAS.md) in each version *(Portuguese)*
 - [How to contribute](CONTRIBUTING.md)
 
 ## Help out
@@ -182,6 +182,6 @@ Thank you for being here. We hope to see you in there.
 
 ## Thanks
 
-This stands on the work of [MediaPipe](https://github.com/google-ai-edge/mediapipe), [OpenCV](https://github.com/opencv/opencv), [VRto3D](https://github.com/oneup03/VRto3D), [VMT](https://github.com/gpsnmeajp/VirtualMotionTracker), [SlimeVR](https://github.com/SlimeVR), [owoTrack](https://github.com/abb128/owoTrackVRSyncMobile) and [Kenney](https://kenney.nl/assets/interface-sounds), who gives away the sounds you hear. [Full credits](AVISOS.md).
+This stands on the work of [MediaPipe](https://github.com/google-ai-edge/mediapipe), [OpenCV](https://github.com/opencv/opencv), [VRto3D](https://github.com/oneup03/VRto3D), [VMT](https://github.com/gpsnmeajp/VirtualMotionTracker), [SlimeVR](https://github.com/SlimeVR), [owoTrack](https://github.com/abb128/owoTrackVRSyncMobile) and [Kenney](https://kenney.nl/assets/interface-sounds), who gives away the sounds you hear. [Full credits](docs/AVISOS.md).
 
 Released under the [GPL-3.0](LICENSE): use it, study it, change it and share it, as long as your version stays free too. It comes with no warranty, and it isn't affiliated with VRChat, Valve, Meta or SlimeVR.

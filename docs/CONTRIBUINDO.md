@@ -4,7 +4,7 @@ O que mais falta é **teste em aparelho de verdade**: Quest, VR Box, trackers Sl
 
 ## Traduzir
 
-Não precisa programar. Copie `idiomas/en.json`, dê ao arquivo a sigla do seu idioma (`es.json`, `fr.json`), mude `"nome"` e traduza o texto da **direita** de cada linha. O da esquerda e o que está entre `{ }` ficam como estão. Ao abrir o programa, o idioma aparece em *Configurações*, e a página do celular também o usa.
+Não precisa programar. Copie `app/idiomas/en.json`, dê ao arquivo a sigla do seu idioma (`es.json`, `fr.json`), mude `"nome"` e traduza o texto da **direita** de cada linha. O da esquerda e o que está entre `{ }` ficam como estão. Ao abrir o programa, o idioma aparece em *Configurações*, e a página do celular também o usa.
 
 Pode mandar pela metade: o que faltar sai em inglês. Se nunca usou Git, anexe o arquivo numa issue.
 
@@ -12,14 +12,14 @@ Pode mandar pela metade: o que faltar sai em inglês. Se nunca usou Git, anexe o
 
 ```
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install -r requisitos.txt
-.venv\Scripts\python teste.py
-.venv\Scripts\python abrir.py
+.venv\Scripts\python -m pip install -r app/requisitos.txt
+.venv\Scripts\python app/teste.py
+.venv\Scripts\python app/abrir.py
 ```
 
-No Linux: `sh instalar.sh` e depois `.venv/bin/python teste.py`.
+No Linux: `sh instalar.sh` e depois `.venv/bin/python app/teste.py`.
 
-`teste.py` roda sem câmera, sem SteamVR e sem rede externa. Função nova pede um teste nele.
+`teste.py` roda sem câmera, sem SteamVR e sem rede externa. Função nova pede um teste nele. O código fica em `app`.
 
 | Arquivo | Papel |
 |---|---|
