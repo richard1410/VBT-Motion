@@ -2,6 +2,7 @@
 Com o APK de teste (assembleDebug) prova tudo; com o final, só o caminho do cabo, porque o resto escreve direto nos dados dele."""
 import hashlib
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -150,16 +151,19 @@ assert x.id == id
 foto("sensor")
 adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
 time.sleep(4)
+if papel("sensor") is not x:
+    print("a conexão caiu ao apagar a tela")
+x = espera(lambda: papel("sensor") and papel("sensor").q and papel("sensor"), 15, "com a tela apagada o sensor sumiu")
 antes = x.q[-1][0]
 time.sleep(2.5)
-if x.q[-1][0] < antes + 2:  # quem dormiu: o sensor, a rede ou o aplicativo?
+if x.q[-1][0] < antes + 1.5:  # quem dormiu: o sensor, a rede ou o aplicativo?
     print("ligado:", x in c.ligacoes, "outro:", papel("sensor"), f"última há {time.perf_counter() - x.q[-1][0]:.1f} s, contato há {time.perf_counter() - x.visto:.1f} s")
     for cmd in ("dumpsys sensorservice | grep -i -A3 vbtmotion | head -40", "dumpsys power | grep -i -E 'vbt|mWakefulness=|Doze|idle' | head -20", f"dumpsys activity services {APP} | head -40",
                 "dumpsys wifi | grep -i -E 'lock|suspend' | head -20", "ip addr show wlan0; ip route", f"logcat -d --pid=$(pidof {APP}) | tail -60"):
         print("$", cmd, adb("shell", cmd, certo=False).decode("utf8", "replace"), sep="\n")
 espera(lambda: x.q[-1][0] > antes + 2, 10, "com a tela apagada o sensor parou")
 print(f"sensor com a tela apagada: {1 / max((x.q[-1][0] - x.q[0][0]) / (len(x.q) - 1), 1e-6):.0f} leituras por segundo")
-x.sock.close()  # a rede caiu
+x.sock.shutdown(socket.SHUT_RDWR)  # a rede caiu
 espera(lambda: papel("sensor") and papel("sensor") is not x and papel("sensor").q, nome="não reconectou sozinho")
 adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
 adb("shell", "wm", "dismiss-keyguard", certo=False)
