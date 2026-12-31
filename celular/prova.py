@@ -151,6 +151,12 @@ foto("sensor")
 adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
 time.sleep(4)
 antes = x.q[-1][0]
+time.sleep(2.5)
+if x.q[-1][0] < antes + 2:  # quem dormiu: o sensor, a rede ou o aplicativo?
+    print("ligado:", x in c.ligacoes, "outro:", papel("sensor"), f"última há {time.perf_counter() - x.q[-1][0]:.1f} s, contato há {time.perf_counter() - x.visto:.1f} s")
+    for cmd in ("dumpsys sensorservice | grep -i -A3 vbtmotion | head -40", "dumpsys power | grep -i -E 'vbt|mWakefulness=|Doze|idle' | head -20", f"dumpsys activity services {APP} | head -40",
+                "dumpsys wifi | grep -i -E 'lock|suspend' | head -20", "ip addr show wlan0; ip route", f"logcat -d --pid=$(pidof {APP}) | tail -60"):
+        print("$", cmd, adb("shell", cmd, certo=False).decode("utf8", "replace"), sep="\n")
 espera(lambda: x.q[-1][0] > antes + 2, 10, "com a tela apagada o sensor parou")
 print(f"sensor com a tela apagada: {1 / max((x.q[-1][0] - x.q[0][0]) / (len(x.q) - 1), 1e-6):.0f} leituras por segundo")
 x.sock.close()  # a rede caiu
