@@ -78,6 +78,18 @@ O jogo roda no PC e aparece no headset por Steam Link, Air Link ou Virtual Deskt
 
 O programa lê a posição do headset no SteamVR e encaixa os trackers nela. Não é preciso alinhar nada à mão.
 
+### Mãos sem controle, pelas câmeras do Quest
+O próprio Quest já enxerga suas mãos e dedos, e o VRChat aceita. Não precisa de root nem de instalar nada nele. O VBT-Motion só cuida do corpo e não mexe nas mãos.
+
+1. No Quest, em *Configurações, Rastreamento de movimento*, ligue o rastreamento de mãos e corpo.
+2. **Jogando direto no Quest:** solte os controles e o jogo passa a usar suas mãos.
+3. **Jogando no PC:** ligue isso antes de abrir o **Steam Link**, que leva as mãos ao SteamVR. No **Virtual Desktop**, ligue também *Emulate Index Controllers*. Pelo cabo Quest Link os dedos podem não chegar ao jogo.
+4. Na hora do *Calibrate FBT*, use os controles: o VRChat confirma com os dois gatilhos. Depois, solte-os.
+
+No PC, o VRChat usa estes gestos: polegar com indicador da mão esquerda clica, ou abre o menu com a palma virada para você. Polegar com o dedo médio anda, na esquerda, e vira, na direita.
+
+Mãos do Quest junto com o corpo do VBT-Motion ainda não foram testadas em aparelho. Se você testar, [conte como foi](https://github.com/richard1410/VBT-Motion/issues).
+
 ## VR Box
 
 O celular mostra o jogo e acompanha a sua cabeça. A webcam vê onde você está. **O celular dentro do VR Box não pode ser a câmera ao mesmo tempo**: use uma webcam ou outro celular.

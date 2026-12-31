@@ -31,8 +31,8 @@ So we're building the thing we wished existed, and giving it away:
 |---|---|
 | A webcam or a phone | Body, hands, fingers and face, playing on your monitor |
 | Two cameras | The same, with depth that is measured instead of estimated |
-| A Quest, playing on the Quest itself | Hips and feet, sent over Wi-Fi |
-| A Quest, Index or Vive connected to a PC | Hips and feet inside SteamVR |
+| A Quest, playing on the Quest itself | Hips and feet, sent over Wi-Fi. Hands and fingers come from the Quest |
+| A Quest, Index or Vive connected to a PC | Hips and feet inside SteamVR. Hands come from your controllers, or from the Quest's own hand tracking |
 | A VR Box style phone holder | Your phone becomes the headset |
 | SlimeVR trackers, owoTrack or an old phone | Legs that keep tracking when the camera can't see them |
 
