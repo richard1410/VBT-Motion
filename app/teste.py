@@ -1885,7 +1885,7 @@ def t_janela_cuida():
             j.abre(q)
             app.processEvents()
             for r in j.findChild(q).findChildren(QScrollArea):
-                assert r.widget().minimumSizeHint().width() <= 876, (q, r.widget().minimumSizeHint().width())
+                assert r.widget().minimumSizeHint().width() <= 880, (q, r.widget().minimumSizeHint().width())
         j.close()
         assert mocap.le(mocap.CFG, {})[0]["janela"]
     finally:

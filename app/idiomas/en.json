@@ -334,7 +334,6 @@
   "O corpo inteiro não apareceu nas duas câmeras ao mesmo tempo.": "Your whole body was never in both cameras at once.",
   "As imagens não combinam. Fique sozinho na imagem e não mexa nas câmeras.": "The pictures don't match. Be alone in the picture and don't move the cameras.",
   "Pouco movimento. Ande para a frente, para trás e para os lados.": "Not enough movement. Walk forward, back and to the sides.",
-  "Câmeras a {ang:.0f} graus uma da outra. Afaste a segunda até perto de 60.": "Cameras {ang:.0f} degrees apart. Move the second one to about 60.",
   "Falta um componente do celular. Instale o programa de novo.": "A phone component is missing. Install the program again.",
   "Outra cópia do programa usa a porta do celular. Feche-a e abra de novo.": "Another copy of the program is using the phone port. Close it and open again.",
   "O celular não apareceu. Ligue a depuração USB nas opções do desenvolvedor, aceite o aviso na tela dele e tente de novo.": "The phone did not show up. Turn on USB debugging in developer options, accept the prompt on its screen and try again.",
@@ -574,7 +573,8 @@
   "Pela internet": "Over the internet",
   "Cabo USB": "USB cable",
   "Os celulares que já entraram vão precisar ler o QR de novo.": "Phones that already joined will need to scan the QR code again.",
-  "Desligar": "Turn off"
+  "Desligar": "Turn off",
+  "Câmeras a {ang:.0f} graus uma da outra. Mude a segunda de lugar até perto de 60.": "Cameras {ang:.0f} degrees apart. Move the second one until it's close to 60."
  },
  "celular": {
   "Como você vai usar este celular?": "How will you use this phone?",

@@ -724,7 +724,7 @@ class Controles(Tela):
             g.addLayout(self._maos(p, k), i, 2)
             g.addWidget(Teclas(T(xbox), True), i, 3)
             h, tecla = QHBoxLayout(), dict(gatilho="gatilho_e", grip="grip_e").get(k, k)
-            h.setSpacing(6)
+            h.setSpacing(4 if estreita else 6)
             if fixo:
                 h.addWidget(Teclas(T(fixo)), 1)
             if k not in EIXOS:
@@ -732,12 +732,12 @@ class Controles(Tela):
                     h.addWidget(solto(rotulo(T("na esquerda"), 13, "apagado")))
                 w = self.teclas[tecla] = combo({"": "Nenhuma", **{x: "Espaço" if x == "espaco" else x.upper() for x in LETRAS}}, p["teclas"].get(tecla, ""), lambda x, a=tecla: self._tecla(a, x),
                                                T("Tecla de {botao}", botao=T(ACOES[tecla][0])))
-                w.setFixedWidth(122)
+                w.setFixedWidth(115 if estreita else 122)
                 h.addWidget(w)
             if not fixo:
                 h.addStretch()
             g.addLayout(h, i, 4)
-        g.setHorizontalSpacing(6 if estreita else 18)
+        g.setHorizontalSpacing(4 if estreita else 18)
         g.setColumnMinimumWidth(1, 90 if estreita else 150)
         g.setColumnStretch(1, 3)
         g.setColumnStretch(2, 2)

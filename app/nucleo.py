@@ -205,7 +205,7 @@ def calibra_pessoa(ha, hb, altura):
     if np.sort(area)[-2] < .12:
         raise ValueError(T("Pouco movimento. Ande para a frente, para trás e para os lados."))
     if not 12 < ang < 168:
-        raise ValueError(T("Câmeras a {ang:.0f} graus uma da outra. Afaste a segunda até perto de 60.", ang=ang))
+        raise ValueError(T("Câmeras a {ang:.0f} graus uma da outra. Mude a segunda de lugar até perto de 60.", ang=ang))
     return dict(R=R.tolist(), t=(u * esc).tolist(), angulo=ang, erro=erro, atraso=atraso, focos=f.tolist())
 
 
