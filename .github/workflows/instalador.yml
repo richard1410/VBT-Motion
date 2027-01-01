@@ -1,5 +1,5 @@
 name: Instalador
-# Monta e testa o instalador do Windows. Ao publicar uma release, ele é anexado a ela.
+# Monta e testa o instalador do Windows e o pacote do Linux. Ao publicar uma release, os dois são anexados a ela.
 on:
   push:
     branches: [main]
@@ -71,17 +71,72 @@ jobs:
           name: VBT-Motion-Setup
           path: saida/VBT-Motion-Setup.exe
           compression-level: 0
+  linux:
+    runs-on: ubuntu-22.04  # o sistema mais velho que o pacote aceita
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requisitos.txt
+      - run: python -m pip install -r app/requisitos.txt pyinstaller==6.22.3
+      - name: Monta o programa
+        run: >
+          pyinstaller --noconfirm --windowed --name VBT-Motion --paths app
+          --collect-all mediapipe --collect-binaries openvr
+          --add-data "app/modelos:modelos" --add-data "app/sons:sons" --add-data "app/idiomas:idiomas"
+          --add-data "app/letra:letra" --add-data "app/icones:icones" --add-data "app/poses:poses"
+          --add-data "app/celular.html:." --add-data "app/mocap.ico:." --add-data "app/gato.png:." app/abrir.py
+      - name: Monta o pacote
+        run: |
+          sh app/instalador/deb.sh "$(sed -n 's/^VERSAO = "\(.*\)"/\1/p' app/mocap.py)"
+          ls -lh saida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VBT-Motion-deb
+          path: saida/VBT-Motion.deb
+          compression-level: 0
+  linux-instala:
+    needs: linux
+    strategy:
+      matrix:
+        sistema: [ubuntu-22.04, ubuntu-24.04]  # as bases do Mint 21 e do 22
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: VBT-Motion-deb
+      - name: Instala, usa e desinstala
+        run: |
+          mkdir -p ~/Desktop
+          sudo apt-get update -q
+          sudo apt-get install -y -q ./VBT-Motion.deb xvfb x11-utils
+          test -x ~/Desktop/vbt-motion.desktop
+          QT_QPA_PLATFORM=offscreen timeout 90 vbt-motion --confere || { cat ~/.local/share/VBT-Motion/mocap.log; exit 1; }
+          Xvfb :9 & sleep 2
+          export DISPLAY=:9
+          vbt-motion & sleep 15
+          xwininfo -root -tree | grep '"VBT-Motion"' || { cat ~/.local/share/VBT-Motion/mocap.log; exit 1; }
+          kill %2
+          sudo apt-get remove -y -q vbt-motion
+          test ! -e /opt/vbt-motion/VBT-Motion && test ! -e ~/Desktop/vbt-motion.desktop
   anexa:
     if: github.event_name == 'release'
-    needs: windows
+    needs: [windows, linux-instala]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v5
         with:
-          name: VBT-Motion-Setup
-      - run: gh release upload "$TAG" VBT-Motion-Setup.exe --clobber
+          pattern: VBT-Motion-*
+          merge-multiple: true
+      - run: gh release upload "$TAG" VBT-Motion-Setup.exe VBT-Motion.deb --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

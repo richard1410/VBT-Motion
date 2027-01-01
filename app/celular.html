@@ -29,6 +29,7 @@ canvas{display:block;width:100%;aspect-ratio:2;background:#000;margin:0 0 1.25re
 #casa img{display:block;height:13rem;margin:0 auto 1.25rem}
 a{color:#EDEDED}
 body.filma{background:none}
+#video{position:fixed;left:0;top:0;object-fit:contain;z-index:-1;background:#000}
 body.filma main{position:fixed;inset:auto 0 0;padding:1.1rem 1.25rem 1rem;background:#3B3B3B;max-width:none}
 body.filma main section{max-width:34rem;margin:0 auto}
 @media (orientation:landscape){body.filma main{inset:0 0 0 auto;width:22rem;overflow:auto;padding:.8rem 1rem}body.filma .par button{padding:.3rem;min-height:2.7rem}}
@@ -37,12 +38,13 @@ body.filma main section{max-width:34rem;margin:0 auto}
 #apagada{position:fixed;inset:0;background:#000;color:#8A8A8A;display:grid;place-items:center;text-align:center;padding:2rem}
 [hidden]{display:none!important}
 </style>
+<video id="video" muted playsinline hidden></video>
 <main>
   <section id="casa" hidden>
     <img src="fig/sensor.webp" alt="">
     <h1>VBT-Motion no celular</h1>
     <p id="casa_ruim" class="ruim" role="alert" hidden></p>
-    <p>No PC, abra o VBT-Motion e vá em Mocap, Dispositivos. Lá aparece o QR que liga este celular a ele.</p>
+    <p id="casa_texto">No PC, clique em Ligar o celular. O QR aparece lá.</p>
     <button id="h_cabo" class="forte" hidden>Conectar pelo cabo</button>
     <button id="h_novo" class="forte" hidden>Conectar ao mesmo PC de antes</button>
     <button id="h_qr" class="forte">Ler o QR do PC</button>
@@ -55,10 +57,10 @@ body.filma main section{max-width:34rem;margin:0 auto}
   <section id="inicio" hidden>
     <h1>Como você vai usar este celular?</h1>
     <p id="ruim" class="ruim" role="alert" hidden></p>
-    <button id="b_camera" class="escolha"><img src="fig/camera.webp" alt=""><b>Câmera</b><span>Filma você e manda para o PC, no lugar da webcam.</span></button>
-    <button id="b_sensor" class="escolha"><img src="fig/sensor.webp" alt=""><b>Preso no corpo</b><span>Sente o movimento do quadril, da perna ou de outra parte.</span></button>
-    <button id="b_headset" class="escolha"><img src="fig/headset.webp" alt=""><b>Dentro do VR Box</b><span>Vira o headset: mostra o jogo e acompanha a sua cabeça.</span></button>
-    <p id="baixa" hidden><a href="https://github.com/richard1410/VBT-Motion/releases/latest/download/VBT-Motion.apk">Baixar o aplicativo para Android</a><span> </span><span>Com ele, o celular também vira câmera e continua funcionando com a tela apagada.</span></p>
+    <button id="b_camera" class="escolha"><img src="fig/camera.webp" alt=""><b>Câmera</b><span>No lugar da webcam.</span></button>
+    <button id="b_sensor" class="escolha"><img src="fig/sensor.webp" alt=""><b>Preso no corpo</b><span>Sensor de quadril, perna ou outra parte.</span></button>
+    <button id="b_headset" class="escolha"><img src="fig/headset.webp" alt=""><b>Dentro do VR Box</b><span>Mostra o jogo e segue a sua cabeça.</span></button>
+    <p id="baixa" hidden><a href="https://github.com/richard1410/VBT-Motion/releases/latest/download/VBT-Motion.apk">Baixar o aplicativo para Android</a><span> </span><span>Filma em 60 fps e continua com a tela apagada.</span></p>
     <button id="i_voltar" hidden>Usar outro PC</button>
   </section>
   <section id="camera" hidden>
@@ -120,6 +122,7 @@ function mostra(id) {
   for (const s of document.querySelectorAll("section")) s.hidden = s.id !== id;
   $("jogo").hidden = id !== "jogo";
   $("apagada").hidden = true;
+  $("video").hidden = id !== "camera" || !!APP;
   const filma = id === "camera" || id === "qr";  // a câmera aparece por trás da página
   document.body.className = filma ? "filma" : "";
   document.documentElement.style.colorScheme = filma ? "normal" : "";
@@ -194,6 +197,8 @@ function chegou(m, eu) {
   }
   if (m.filmando) estado(T("Filmando"), `${m.filmando[0]} x ${m.filmando[1]}, ${m.filmando[2]} fps. ` + T("Apoie o celular em algo firme e, no PC, escolha esta imagem."));
   if (m.caiu) { eu.pronto = false; estado(T("Reconectando"), T("Confira se o programa está aberto no PC e se os dois estão na mesma rede.")); }
+  if (m.v) filme.voando.shift();
+  if (m.ok && papel === "camera" && !APP) filma(m);
   if (m.p) { ping = performance.now() - m.p; eu.send(JSON.stringify({ ms: ping })); }
   if (m.sem_imagem) { prova = true; aviso = T("Abra o SteamVR no PC"); }
 }
@@ -208,7 +213,8 @@ async function entra(p) {
   papel = p;
   $("ruim").hidden = true;
   if (!chave && !APP) return reclama(T("Abra esta página pelo QR que aparece no PC."));
-  if ((!APP || p === "headset") && !await ligaSensor()) return reclama(T("Este celular não liberou o sensor de movimento. Permita o acesso, ou tente outro navegador. Celular sem giroscópio não serve."));
+  if (p === "camera" && !APP) { const txt = await abreCamera(); if (txt) return reclama(txt); }
+  else if ((!APP || p === "headset") && !await ligaSensor()) return reclama(T("Este celular não liberou o sensor de movimento. Permita o acesso, ou tente outro navegador. Celular sem giroscópio não serve."));
   quer = true;
   acorda();
   if (!ws || ws.readyState > 1) conecta();
@@ -221,24 +227,25 @@ function sai(txt) {
   ws = null;
   if (trava) trava.release().catch(() => {});
   if (document.fullscreenElement) document.exitFullscreen();
-  if (APP) APP.cheia(false);
+  if (APP) APP.cheia(false); else soltaCamera();
   reclama(txt || "");
 }
 $("b_sensor").onclick = () => entra("sensor");
 $("b_camera").onclick = () => entra("camera");
-$("b_camera").hidden = !APP;
+$("b_camera").hidden = !APP && !(navigator.mediaDevices && window.VideoEncoder && $("video").requestVideoFrameCallback);
 $("baixa").hidden = !!APP || !/Android/.test(navigator.userAgent);
 $("i_voltar").hidden = !APP;
 $("i_voltar").onclick = () => APP.inicio("");
 $("f_sair").onclick = () => sai();
-if (APP) new ResizeObserver(() => {  // a imagem inteira cabe no que o painel deixa livre: é ali que a pessoa confere se aparece da cabeça aos pés
+new ResizeObserver(() => {  // a imagem inteira cabe no que o painel deixa livre: é ali que a pessoa confere se aparece da cabeça aos pés
   const r = document.querySelector("main").getBoundingClientRect(), k = devicePixelRatio;
-  if (!$("camera").hidden) APP.espaco((r.left || innerWidth) * k, (r.top || innerHeight) * k);
+  if ($("camera").hidden) return;
+  if (APP) APP.espaco((r.left || innerWidth) * k, (r.top || innerHeight) * k); else enquadra(r.left || innerWidth, r.top || innerHeight);
 }).observe(document.querySelector("main"));
-$("f_troca").onclick = () => APP.troca();
-for (const k of ["girar", "espelhar", "baixo"]) $("f_" + k).onclick = () => APP.arruma(k);
-$("f_escuro").onclick = () => { $("apagada").hidden = false; APP.escurece(true); };
-$("apagada").onclick = () => { $("apagada").hidden = true; APP.escurece(false); };
+$("f_troca").onclick = async () => { if (APP) return APP.troca(); filme.frente = !filme.frente; const txt = await abreCamera(); if (txt) sai(txt); else ajeita(); };
+for (const k of ["girar", "espelhar", "baixo"]) $("f_" + k).onclick = () => APP ? APP.arruma(k) : ajeita(k);
+$("f_escuro").onclick = () => { $("apagada").hidden = false; if (APP) APP.escurece(true); };
+$("apagada").onclick = () => { $("apagada").hidden = true; if (APP) APP.escurece(false); };
 $("b_headset").onclick = () => { papel = "headset"; mostra("ajuste"); desenhaProva(); };
 $("s_sair").onclick = () => sai();
 $("s_recentra").onclick = () => manda({ recentrar: 1 });
@@ -251,6 +258,99 @@ $("a_entrar").onclick = async () => {
 };
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && !$("jogo").hidden) sai(); });
 $("jogo").addEventListener("touchstart", e => { e.preventDefault(); if (e.touches.length === 2) manda({ recentrar: 1 }); }, { passive: false });
+
+/* ---- câmera pelo navegador: a mesma conversa do aplicativo, com o codificador que o aparelho tiver */
+const filme = { frente: false, voando: [], pulando: true, n: 0, livre: [1, 1] };
+const lado = () => guarda("lado" + filme.frente, { giro: 0, espelho: false });
+async function abreCamera() {
+  const v = $("video");
+  soltaCamera();
+  try {
+    v.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: filme.frente ? "user" : "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } } });
+    await v.play();
+  } catch (e) {
+    return e.name === "NotAllowedError" ? T("Sem permissão para usar a câmera. Toque no cadeado ao lado do endereço, libere a câmera e tente de novo.") : T("A câmera não abriu. Feche outros aplicativos que usem a câmera e tente de novo.");
+  }
+  enquadra(...filme.livre);
+  return "";
+}
+function soltaCamera() {
+  const v = $("video");
+  if (v.srcObject) v.srcObject.getTracks().forEach(t => t.stop());
+  v.srcObject = null;
+  if (filme.cod && filme.cod.state !== "closed") filme.cod.close();
+  filme.cod = null;
+}
+function enquadra(w, h) {  // como o PC recebe: primeiro gira, depois espelha
+  const v = $("video"), { giro, espelho } = lado(), deita = giro % 180;
+  filme.livre = [w, h];
+  v.style.width = (deita ? h : w) + "px"; v.style.height = (deita ? w : h) + "px";
+  v.style.transform = `translate(${w / 2}px,${h / 2}px) translate(-50%,-50%) scaleX(${espelho ? -1 : 1}) rotate(${giro}deg)`;
+}
+function ajeita(faz) {
+  const l = lado();
+  if (faz === "espelhar") l.espelho = !l.espelho;
+  else if (faz) l.giro = (l.giro + (faz === "baixo" ? 180 : l.espelho ? 270 : 90)) % 360;
+  LS["lado" + filme.frente] = JSON.stringify(l);
+  enquadra(...filme.livre);
+  manda(l);
+}
+async function prepara(w, h) {  // H.264 se o aparelho souber; VP8 todo navegador sabe
+  const [, , fps] = filme.pede, mais = { width: w, height: h, framerate: fps, bitrate: filme.taxa, latencyMode: "realtime" };
+  for (const [tipo, codec, extra] of [[2, "avc1.42E02A", { avc: { format: "annexb" } }], [3, "vp8", {}]]) {
+    const cfg = { codec, ...mais, ...extra };
+    try { if (!(await VideoEncoder.isConfigSupported(cfg)).supported) continue; } catch { continue; }
+    const cod = new VideoEncoder({ error: () => { if (filme.cod === cod) filme.cod = null; }, output: c => {
+      if (filme.cod !== cod || !ws || !ws.pronto) return;
+      const b = new Uint8Array(c.byteLength + 1);
+      b[0] = tipo; c.copyTo(b.subarray(1));
+      filme.voando.push(performance.now());
+      ws.send(b);
+    } });
+    cod.configure(cfg);
+    return Object.assign(filme, { cod, cfg, w, h, pulando: true });
+  }
+  sai(T("Este navegador não consegue mandar vídeo. Atualize-o ou use o Chrome."));
+}
+async function filma(m) {
+  const [w, h, fps] = filme.pede = m.camera;
+  filme.longe = m.longe; filme.voando = []; filme.pulando = true;
+  filme.taxa = filme.maxima = Math.round(w * h * fps * .1);
+  const faixa = $("video").srcObject && $("video").srcObject.getVideoTracks()[0];
+  if (faixa) await faixa.applyConstraints({ width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps } }).catch(() => {});
+  ajeita();
+  if (!filme.roda) { filme.roda = true; passo1(); }
+}
+function passo1() {
+  const v = $("video");
+  if (!quer || papel !== "camera" || APP) { filme.roda = false; return; }
+  const marca = filme.marca = {};  // trocar de câmera ou esconder a página cala o aviso de quadro novo; o relógio chama de novo
+  const vai = () => { if (filme.marca === marca) { quadroNovo().finally(passo1); } };
+  v.requestVideoFrameCallback(vai);
+  setTimeout(vai, 1000);
+}
+async function quadroNovo() {
+  const v = $("video"), t = performance.now(), fps = filme.pede[2];
+  if (!ws || !ws.pronto) { filme.pulando = true; filme.voando = []; return; }
+  if (!v.videoWidth || t - (filme.ultimo || 0) < 700 / fps) return;
+  if (!filme.cod || filme.w !== v.videoWidth || filme.h !== v.videoHeight) {
+    if (filme.cod) filme.cod.close();
+    filme.cod = null;
+    await prepara(v.videoWidth, v.videoHeight);
+    estado(T("Filmando"), `${v.videoWidth} x ${v.videoHeight}. ` + T("Apoie o celular em algo firme e, no PC, escolha esta imagem."));
+  }
+  if (!filme.cod || filme.cod.encodeQueueSize > 2) return;
+  const atraso = filme.voando.length ? t - filme.voando[0] : 0;
+  const taxa = nova => { filme.taxa = Math.round(nova); filme.cod.configure({ ...filme.cfg, bitrate: filme.taxa }); filme.pulando = true; filme.calma = t; };
+  if (!filme.pulando && atraso > (filme.longe ? 700 : 250)) taxa(Math.max(400000, filme.taxa * .7));  // rede lenta: imagem pior chega antes
+  if (filme.pulando && atraso && atraso < 5000) return;  // passou de 5 s: a confirmação se perdeu
+  if (filme.pulando) filme.voando = [];
+  else if (filme.taxa < filme.maxima && t - filme.calma > 6000) taxa(Math.min(filme.maxima, filme.taxa * 1.15));
+  const q = new VideoFrame(v, { timestamp: t * 1000 });
+  filme.cod.encode(q, { keyFrame: filme.pulando || ++filme.n % (fps * 2) === 0 });
+  q.close();
+  filme.pulando = false; filme.ultimo = t;
+}
 
 /* ---- imagem: corrige a lente e gira o quadro velho para onde a cabeça já está */
 const VERT = "attribute vec2 a;varying vec2 v;void main(){v=a;gl_Position=vec4(a,0.,1.);}";
@@ -389,9 +489,13 @@ function chegaEmCasa(m) {
   return m.erro === "permissao" ? T("Sem permissão para usar a câmera. Libere nas configurações do Android, em Aplicativos, VBT-Motion, Permissões.")
     : m.erro ? T("A câmera não abriu. Feche outros aplicativos que usem a câmera e tente de novo.") : "";
 }
+window.sumiu = () => casa("sumiu");
+window.procurando = () => { casa(""); $("casa_texto").textContent = T("Procurando o PC"); for (const b of document.querySelectorAll("#casa button")) b.hidden = true; };
 function casa(txt) {
   mostra("casa");
-  if (txt === "sumiu") txt = T("Não achei o PC. Confira se o programa está aberto, com Aceitar celulares ligado em Dispositivos, e se os dois estão na mesma rede. Se ele mudou de rede, leia o QR de novo.");
+  $("casa_texto").textContent = T("No PC, clique em Ligar o celular. O QR aparece lá.");
+  $("h_qr").hidden = false;
+  if (txt === "sumiu") txt = T("Não achei o PC. Ele precisa estar com o programa aberto e na mesma rede que este celular. Se não der, escolha Pela internet no PC e leia o QR de lá.");
   $("casa_ruim").textContent = txt; $("casa_ruim").hidden = !txt;
   $("h_cabo").hidden = !APP.noCabo();
   $("h_novo").hidden = !APP.conhece();
@@ -401,7 +505,7 @@ $("h_qr").onclick = () => { mostra("qr"); APP.leQr(); };
 $("h_novo").onclick = () => APP.deNovo();
 $("h_cabo").onclick = () => APP.peloCabo();
 $("q_voltar").onclick = () => { APP.paraQr(); casa(""); };
-window.outroQr = () => { $("q_texto").textContent = T("Este QR não é do VBT-Motion. Procure o que aparece no programa do PC, em Dispositivos."); };
+window.outroQr = () => { $("q_texto").textContent = T("Este QR é de outra coisa. O certo aparece no PC, em Ligar o celular."); };
 window.paraQr = () => casa("");
 window.volta = () => {  // o botão Voltar do Android
   if (EM_CASA) $("q_voltar").click();

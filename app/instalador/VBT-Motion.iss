@@ -34,112 +34,110 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
-en.WelcomeLabel1=Hi! Let's get you moving
-en.WelcomeLabel2=%nYour webcam becomes the mocap suit.%n%nVRChat, other SteamVR games, VSeeFace, Warudo, Blender: you move, they follow.%n%nIt's free, and your video never leaves this PC.
+en.WelcomeLabel1=VBT-Motion
+en.WelcomeLabel2=%nBody tracking with a webcam or your phone, for VRChat and other SteamVR games, VSeeFace, Warudo and Blender.%n%nFree and open source.
 en.ClickNext=
-en.WizardSelectDir=Where do I put it?
-en.SelectDirDesc=This spot is fine, but it's your PC.
+en.WizardSelectDir=Install location
+en.SelectDirDesc=
 en.SelectDirLabel3=
 en.SelectDirBrowseLabel=
-en.WizardReady=Ready?
-en.ReadyLabel1=Last look before we go.
-en.ReadyLabel2a=Click Install and turn the sound up.
-en.ReadyLabel2b=Click Install and turn the sound up.
+en.WizardReady=Ready to install
+en.ReadyLabel1=
+en.ReadyLabel2a=
+en.ReadyLabel2b=
 en.WizardInstalling=Installing
-en.InstallingLabel=Enjoy the show.
-en.FinishedHeadingLabel=Done! You can stretch now
-en.FinishedLabel=Plug in the camera and make some room.
-en.FinishedLabelNoIcons=Plug in the camera and make some room.
+en.InstallingLabel=
+en.FinishedHeadingLabel=Installed
+en.FinishedLabel=Plug in the camera and open VBT-Motion.
+en.FinishedLabelNoIcons=Plug in the camera and open VBT-Motion.
 en.ClickFinish=
-en.ExitSetupTitle=Leaving already?
-en.ExitSetupMessage=Nothing was installed yet. Leave anyway?
-pt.WelcomeLabel1=Oi! Bora se mexer
-pt.WelcomeLabel2=%nSua webcam vira a roupa de captura.%n%nVRChat, outros jogos do SteamVR, VSeeFace, Warudo, Blender: você se mexe, eles acompanham.%n%nÉ grátis, e o seu vídeo não sai deste PC.
+en.ExitSetupTitle=Cancel setup
+en.ExitSetupMessage=Nothing was installed yet. Cancel?
+pt.WelcomeLabel1=VBT-Motion
+pt.WelcomeLabel2=%nCaptura de movimento com webcam ou celular, para VRChat e outros jogos do SteamVR, VSeeFace, Warudo e Blender.%n%nGrátis e de código aberto.
 pt.ClickNext=
-pt.WizardSelectDir=Onde eu coloco?
-pt.SelectDirDesc=Aqui já tá bom, mas o PC é seu.
+pt.WizardSelectDir=Onde instalar
+pt.SelectDirDesc=
 pt.SelectDirLabel3=
 pt.SelectDirBrowseLabel=
-pt.WizardReady=Pronto?
-pt.ReadyLabel1=Última olhada antes de ir.
-pt.ReadyLabel2a=Clique em Instalar e aumente o som.
-pt.ReadyLabel2b=Clique em Instalar e aumente o som.
+pt.WizardReady=Pronto para instalar
+pt.ReadyLabel1=
+pt.ReadyLabel2a=
+pt.ReadyLabel2b=
 pt.WizardInstalling=Instalando
-pt.InstallingLabel=Aproveite o show.
-pt.FinishedHeadingLabel=Prontinho! Pode alongar
-pt.FinishedLabel=Ligue a câmera e abra um espaço na sala.
-pt.FinishedLabelNoIcons=Ligue a câmera e abra um espaço na sala.
+pt.InstallingLabel=
+pt.FinishedHeadingLabel=Instalado
+pt.FinishedLabel=Ligue a câmera e abra o VBT-Motion.
+pt.FinishedLabelNoIcons=Ligue a câmera e abra o VBT-Motion.
 pt.ClickFinish=
-pt.ExitSetupTitle=Já vai?
-pt.ExitSetupMessage=Ainda não instalei nada. Sair mesmo assim?
+pt.ExitSetupTitle=Cancelar a instalação
+pt.ExitSetupMessage=Nada foi instalado ainda. Cancelar?
 
 [CustomMessages]
 en.MusicaLiga=Play music
 en.MusicaDesliga=Stop music
-en.Jeito=So, how do you play?
-en.JeitoSub=The app opens ready for it. You can switch anytime.
-en.Jeito0=On my monitor, no headset
+en.Jeito=How do you play?
+en.JeitoSub=You can change this later.
+en.Jeito0=On the monitor, no headset
 en.Jeito1=Phone in a VR Box
-en.Jeito2=Headset plugged into the PC
-en.Jeito3=Just a Quest, no PC game
-en.Jeito4=Not playing: VTubing, Blender and so on
-en.Extras=Bring these along?
-en.ExtrasSub=They connect your body to the game. All free.
+en.Jeito2=Headset connected to the PC
+en.Jeito3=Quest on its own, no PC game
+en.Jeito4=I don't play: VTubing, Blender and others
+en.Extras=Install these too?
+en.ExtrasSub=SteamVR games need them. Free, from other authors.
 en.ExtrasTxt=
 en.SteamVR=SteamVR, through Steam
-en.VRto3D=VRto3D, a headset made of software (3 MB)
-en.VMT=VMT, your virtual hands and feet (5 MB)
-en.JaTem=got it already
-en.NaoPrecisa=you won't need it
-en.Pasta=Where do the downloads go?
-en.PastaSub=You can delete them once everything runs.
+en.VRto3D=VRto3D, virtual headset (3 MB)
+en.VMT=VMT, virtual trackers and controllers (5 MB)
+en.JaTem=installed
+en.NaoPrecisa=not needed
+en.Pasta=Download folder
+en.PastaSub=Safe to delete after installing.
 en.PastaTxt=
 en.Baixando=Downloading
-en.BaixandoSub=Straight from whoever made them.
-en.Falhou=%1 didn't download. No drama: VBT-Motion installs anyway and has a button to get it later.%n%n%2
-en.Festa=All installed. They just want to finish the dance.
-en.FestaPula=In a hurry? Click them.
-en.Resumo=Coming along:
+en.BaixandoSub=
+en.Falhou=%1 could not be downloaded. Setup continues, and VBT-Motion has a button to download it later.%n%n%2
+en.Festa=Installed. Click the cat to continue.
+en.Resumo=Also:
 en.AbreVRto3D=Install VRto3D now
 en.AbreVMT=Install VMT now
 en.AbreSteamVR=Install SteamVR now
-en.AbreSteam=Get Steam first, SteamVR lives there
-en.Depois=SteamVR goes first. Once it's in, open VBT-Motion and it picks up the rest from there.
-en.FimFalha=One download got away. There's a button in the app to try again.
-en.ApagaDados=Throw away your settings, calibration and sounds too?%n%nKeep them if you might come back.
-pt.MusicaLiga=Ligar a música
-pt.MusicaDesliga=Desligar a música
-pt.Jeito=E aí, como você joga?
-pt.JeitoSub=O programa já abre do seu jeito. Dá pra trocar quando quiser.
+en.AbreSteam=Download Steam (SteamVR is installed from it)
+en.Depois=Install SteamVR first. Then open VBT-Motion to install the rest.
+en.FimFalha=One download failed. VBT-Motion has a button to try again.
+en.ApagaDados=Delete your settings, calibration and sounds too?
+pt.MusicaLiga=Tocar música
+pt.MusicaDesliga=Parar música
+pt.Jeito=Como você joga?
+pt.JeitoSub=Dá para trocar depois.
 pt.Jeito0=No monitor, sem headset
 pt.Jeito1=Celular no VR Box
 pt.Jeito2=Headset ligado no PC
 pt.Jeito3=Só o Quest, sem jogo no PC
-pt.Jeito4=Não é pra jogar: VTuber, Blender e afins
-pt.Extras=Levo estes junto?
-pt.ExtrasSub=São eles que ligam o seu corpo ao jogo. Tudo grátis.
+pt.Jeito4=Não jogo: VTuber, Blender e outros
+pt.Extras=Instalar também?
+pt.ExtrasSub=Jogos do SteamVR precisam deles. Grátis, de outros autores.
 pt.ExtrasTxt=
 pt.SteamVR=SteamVR, pela Steam
-pt.VRto3D=VRto3D, um headset de mentira (3 MB)
-pt.VMT=VMT, suas mãos e pés virtuais (5 MB)
-pt.JaTem=você já tem
-pt.NaoPrecisa=nem precisa
-pt.Pasta=Onde guardo os downloads?
-pt.PastaSub=Quando tudo estiver rodando, pode apagar.
+pt.VRto3D=VRto3D, headset virtual (3 MB)
+pt.VMT=VMT, trackers e controles virtuais (5 MB)
+pt.JaTem=já instalado
+pt.NaoPrecisa=não precisa
+pt.Pasta=Pasta dos downloads
+pt.PastaSub=Pode apagar depois de instalar.
 pt.PastaTxt=
 pt.Baixando=Baixando
-pt.BaixandoSub=Direto de quem fez.
-pt.Falhou=O %1 não baixou. Sem drama: o VBT-Motion instala mesmo assim e tem um botão pra pegar depois.%n%n%2
-pt.Festa=Já instalou. Eles só querem terminar a dança.
-pt.FestaPula=Com pressa? Clique neles.
-pt.Resumo=Vão junto:
+pt.BaixandoSub=
+pt.Falhou=O %1 não baixou. A instalação continua, e o VBT-Motion tem um botão para baixar depois.%n%n%2
+pt.Festa=Instalado. Clique no gato para continuar.
+pt.Resumo=Também:
 pt.AbreVRto3D=Instalar o VRto3D agora
 pt.AbreVMT=Instalar o VMT agora
 pt.AbreSteamVR=Instalar o SteamVR agora
-pt.AbreSteam=Baixar a Steam primeiro, o SteamVR mora lá
-pt.Depois=O SteamVR vai primeiro. Quando ele terminar, abra o VBT-Motion, que de lá ele puxa o resto.
-pt.FimFalha=Um download escapou. No programa tem um botão pra tentar de novo.
-pt.ApagaDados=Jogo fora também suas configurações, calibração e sons?%n%nSe acha que volta, guarde.
+pt.AbreSteam=Baixar a Steam (o SteamVR é instalado por ela)
+pt.Depois=Instale o SteamVR primeiro. Depois abra o VBT-Motion para instalar o resto.
+pt.FimFalha=Um download falhou. O VBT-Motion tem um botão para tentar de novo.
+pt.ApagaDados=Apagar também as configurações, a calibração e os sons?
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"; Check: JaInstalado
@@ -190,12 +188,12 @@ var
   Jeito, Extras: TInputOptionWizardPage;
   Pasta: TInputDirWizardPage;
   Baixa: TDownloadWizardPage;
-  Gato, Par: TBitmapImage;
+  Gato: TBitmapImage;
   Quadros: array of TPngImage;
   Nomes: array of String;
   Musica: TNewButton;
   Atalho: TNewCheckBox;
-  Toca, Anima, Falhou, Pula: Boolean;
+  Toca, Anima, Falhou, Pula, Danca: Boolean;
   Quadro, Abertura, Desliza, Lugar, Sugerido: Integer;
   Comeco: Longword;
 
@@ -421,10 +419,8 @@ begin
     WizardForm.WizardBitmapImage.PngImage := Imagem(Nome)
   else if WizardForm.CurPageID = wpFinished then
     WizardForm.WizardBitmapImage2.PngImage := Imagem(Nome);
-  if Par.Visible then begin
+  if Danca then
     Gato.PngImage := Imagem(Format('gato%.2d.png', [Quadro mod DANCAGATO]));
-    Par.PngImage := Imagem(Format('b%.3d.png', [Quadro mod VOLTA]));
-  end;
 end;
 
 procedure AoTocar(Sender: TObject);
@@ -439,18 +435,15 @@ begin
   end;
 end;
 
-{ Os dois dançando, lado a lado, no pé da página. }
-procedure PoeDupla(Onde: TWinControl; Largura, Altura: Integer);
+{ O gato dançando, no meio do pé da página. }
+procedure PoeGato(Onde: TWinControl; Largura, Altura: Integer);
 begin
   Gato.Parent := Onde;
-  Par.Parent := Onde;
-  Gato.Left := Largura div 2 - Gato.Width;
+  Gato.Left := (Largura - Gato.Width) div 2;
   Gato.Top := Altura - Gato.Height;
-  Par.Left := Largura div 2 + ScaleX(10);
-  Par.Top := Altura - Par.Height;
   SemPiscar(Onde);
   Gato.Visible := True;
-  Par.Visible := True;
+  Danca := True;
 end;
 
 procedure AoPular(Sender: TObject);
@@ -499,14 +492,6 @@ begin
   Gato.Height := ScaleY(154);
   Gato.OnClick := @AoPular;
   Gato.PngImage := Imagem('gato00.png');
-  Par := TBitmapImage.Create(WizardForm);
-  Par.Visible := False;
-  Par.Parent := WizardForm.InstallingPage;
-  Par.Stretch := True;
-  Par.Width := ScaleX(94);
-  Par.Height := ScaleY(180);
-  Par.OnClick := @AoPular;
-  Par.PngImage := Imagem('b000.png');
 
   Musica := TNewButton.Create(WizardForm);
   Musica.Parent := WizardForm;
@@ -584,7 +569,7 @@ begin
     Fecha;
   if (Pagina = wpReady) and (Quer(1) or Quer(2)) then begin
     Falhou := False;
-    PoeDupla(Baixa.Surface, Baixa.SurfaceWidth, Baixa.SurfaceHeight);
+    PoeGato(Baixa.Surface, Baixa.SurfaceWidth, Baixa.SurfaceHeight);
     Baixa.Show;
     try
       if Quer(1) then BaixaUm('VRto3D', URL_VRTO3D, 'VRto3D-Installer.exe', SHA_VRTO3D);
@@ -604,11 +589,11 @@ begin
   if Anima and (Abertura >= 20) then
     Desliza := 8;
   if Pagina = wpInstalling then begin
-    PoeDupla(WizardForm.InstallingPage, WizardForm.InstallingPage.ClientWidth, WizardForm.InstallingPage.ClientHeight);
+    PoeGato(WizardForm.InstallingPage, WizardForm.InstallingPage.ClientWidth, WizardForm.InstallingPage.ClientHeight);
     Comeco := GetTickCount;
   end;
   if Pagina = wpFinished then begin
-    Par.Visible := False;
+    Danca := False;
     Gato.Visible := False;
     ExtractTemporaryFile('certo.wav');
     PlaySound(ExpandConstant('{tmp}\certo.wav'), 0, $20003);
@@ -632,7 +617,7 @@ begin
   end;
 end;
 
-{ Tudo já está instalado aqui: num PC rápido, a dança só termina antes de seguir. Clicar nela pula. }
+{ Tudo já está instalado aqui: num PC rápido, a música toca mais um pouco antes de seguir. Clicar no gato pula. }
 procedure CurStepChanged(Etapa: TSetupStep);
 var
   M: TMsg;
@@ -641,7 +626,7 @@ begin
     exit;
   if GetTickCount - Comeco < FESTA then begin
     WizardForm.StatusLabel.Caption := CustomMessage('Festa');
-    WizardForm.FilenameLabel.Caption := CustomMessage('FestaPula');
+    WizardForm.FilenameLabel.Caption := '';
   end;
   while (GetTickCount - Comeco < FESTA) and not Pula do begin
     while PeekMessage(M, 0, 0, 0, 1) do begin

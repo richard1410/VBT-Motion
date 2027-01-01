@@ -10,13 +10,13 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboB
                                QWidget)
 
 import mocap
+import rede
 from cena import CorpoSensores, Exemplo, SalaCameras, SalaVirar
 from conforto import ANDAR, VIRAR
 from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, POSES
 from idioma import T, dec
 from perfis import BOTOES, LADOS, LETRAS, PRONTOS, apaga, cria, efeito, instalados, meu, nomes, perfil
-from saida import ip_local
 from sensores import PARTES, nome_custom
 from visual import ACESO, CAMPO, DIR, ESQ, PALCO, TEXTO, Barra, Opcoes, botao, cabe, campo, figura, fonte, rotulo, secao
 
@@ -155,7 +155,7 @@ class LinhaSensor(QWidget):
     def _escolhe(self, i):
         v = self.parte.itemData(i)
         if v == "novo":
-            txt, ok = QInputDialog.getText(self, T("Outra parte do avatar"), T("Nome da parte, igual ao parâmetro do avatar. Exemplo: Cauda"))
+            txt, ok = QInputDialog.getText(self, T("Outra parte do avatar"), T("Nome do parâmetro no avatar. Exemplo: Cauda"))
             try:
                 v = "custom:" + nome_custom(txt.strip()) if ok else None
             except ValueError as e:
@@ -181,7 +181,7 @@ class LinhaSensor(QWidget):
         elif not parte:
             t = T("Mexendo") if a.mexe > .4 else T("Parado. Mexa um deles para saber qual é")
         elif parte in PARTES and PARTES[parte][1] and not a.casado:
-            t = T("Descobrindo a posição. Dobre e estique esse membro na frente da câmera")
+            t = T("Dobre e estique esse membro na frente da câmera")
         else:
             t = T("Funcionando")
         if a.bateria is not None:
@@ -202,54 +202,107 @@ def desenha_qr(txt, lado):
     return QPixmap.fromImage(img).scaled(k * len(q), k * len(q), Qt.KeepAspectRatio, Qt.FastTransformation)
 
 
-class CelularCamera(Tela):
-    """Dois QR: um instala o aplicativo, o outro liga o celular. Quando a imagem chega, ela já aparece na escolha de câmera."""
+CAMINHOS = dict(rede="Mesma rede", internet="Pela internet", cabo="Cabo USB")
+
+
+class LigarCelular(Tela):
+    """Um QR só. A pessoa diz por onde o celular vem, e a tela conta o que está acontecendo até ele chegar."""
 
     def __init__(self, dona):
-        super().__init__(dona, T("Usar o celular como câmera"))
+        super().__init__(dona, T("Ligar o celular"))
         self.cfg["celular"] = True
         self.dona.salva()
-        self.url, self.cel = None, mocap.servidor_celular(self.cfg)
-        lados, self.qr = QHBoxLayout(), QLabel()
-        lados.setSpacing(28)
-        self.app = QLabel()
-        self.app.setPixmap(desenha_qr(BAIXA, 210))
-        self.app.setAccessibleName(T("QR para baixar o aplicativo: {link}", link=BAIXA))
+        self.cel, self.url, self.desde = mocap.servidor_celular(self.cfg), None, mocap.relogio()
+        self.por = Opcoes(T("Por onde o celular vem"), {k: T(t) for k, t in CAMINHOS.items()}, "internet" if self.cel.tunel else "rede", self._por)
+        self.v.addWidget(self.por)
+        meio, lado, self.qr, self.como, self.estado = QHBoxLayout(), QVBoxLayout(), QLabel(alignment=Qt.AlignCenter), rotulo(px=15), rotulo(px=15, peso=QFont.DemiBold)
+        self.qr.setFixedSize(264, 264)
+        self.qr.setStyleSheet(f"background: {PALCO}; border-radius: 4px;")
+        self.qr.setWordWrap(True)
         self.qr.setAccessibleName(T("QR que liga o celular a este PC"))
-        for q, a, b in ((self.app, T("1. Instale o aplicativo"), T("Aponte a câmera do celular para este QR. É para Android 7 ou mais novo. Se ele perguntar, permita instalar pelo navegador.")),
-                        (self.qr, T("2. Leia este com o aplicativo"), T("Abra o VBT-Motion no celular, toque em Ler o QR do PC e escolha Câmera. O celular precisa estar no mesmo Wi-Fi."))):
-            c = QVBoxLayout()
-            c.setSpacing(8)
-            c.addWidget(rotulo(a, 16, peso=QFont.DemiBold))
-            c.addWidget(q)
-            c.addWidget(rotulo(b, 13))
-            c.addStretch()
-            lados.addLayout(c, 1)
-        self.v.addLayout(lados)
-        self.estado = rotulo(px=15)
+        meio.setSpacing(22)
+        meio.addWidget(self.qr, 0, Qt.AlignTop)
+        lado.setSpacing(14)
+        lado.addWidget(self.como)
+        self.b_cabo = botao(T("Procurar o celular no cabo"), lambda: cabo(self, self.cel))
+        lado.addWidget(self.b_cabo, 0, Qt.AlignLeft)
+        lado.addStretch()
+        meio.addLayout(lado, 1)
+        self.v.addSpacing(4)
+        self.v.addLayout(meio)
+        self.v.addSpacing(4)
         self.v.addWidget(self.estado)
         self.v.addStretch()
-        self.cabo = botao(T("Usar cabo USB"), self._cabo)
-        self.cabo.setToolTip(T("Mais estável que o Wi-Fi, e carrega o celular enquanto você joga."))
-        self.fim(self.cabo)
-        self.resize(620, 460)
+        self.fim(botao(T("Aplicativo para Android"), lambda: Aplicativo(self).exec()))
+        self.resize(660, 470)
         self.passo = QTimer(self, interval=250)
         self.passo.timeout.connect(self.atualiza)
         self.passo.start()
-        self.atualiza()
+        self._por(self.por.valor())
 
-    def _cabo(self):
-        cabo(self, self.cel)
+    def _por(self, v):
+        self.cel.internet(v == "internet")
+        self.desde = mocap.relogio()
+        self.b_cabo.setVisible(v == "cabo")
+        self.como.setText(dict(
+            rede=T("1. Aponte a câmera do celular para o QR e abra o endereço.\n2. O navegador avisa que a conexão não é particular: o endereço é deste PC, não de um site. Toque em Avançado e em Continuar.\n3. Escolha Câmera.\n\n"
+                   "O PC pode estar no cabo e o celular no Wi-Fi, desde que seja o mesmo roteador."),
+            internet=T("1. Aponte a câmera do celular para o QR e abra o endereço.\n2. Escolha Câmera.\n\nServe de qualquer rede, até do 4G. A imagem passa pelos servidores da Cloudflare, chega com mais atraso e gasta perto de 1 GB por hora."),
+            cabo=T("1. No Android, ligue a depuração USB nas opções do desenvolvedor.\n2. Ligue o cabo e aceite o aviso na tela do celular.\n3. Clique no botão abaixo.\n\nÉ o caminho com menos atraso."))[v])
+        self.atualiza()
 
     def atualiza(self):
         self.cel = mocap.CEL or self.cel
-        if self.cel.url() != self.url:
-            self.url = self.cel.url()
-            if self.url:
-                self.qr.setPixmap(desenha_qr(self.url, 210))
-        x = next(iter(self.cel.cameras()), None)
-        self.estado.setText(self.cel.aviso or (T("{nome} mandando imagem de {w} x {h}. Pode fechar esta tela.", nome=x.nome, w=x.quadro.width, h=x.quadro.height) if x
-                                               else T("Esperando o celular. Se ele não conectar, libere o programa no firewall para redes privadas, ou use o cabo.")))
+        por, c = self.por.valor(), self.cel
+        url = dict(rede=c.url(), internet=c.url_internet(), cabo="")[por]
+        if por == "internet" and not url and c.tunel:
+            self.qr.setText(c.tunel.estado())
+        if url != self.url:
+            self.url = url
+            if url:
+                self.qr.setPixmap(desenha_qr(url, 256))
+        self.qr.setVisible(por != "cabo")
+        x = next(iter(c.cameras()), None) or next((x for x in list(c.ligacoes) if x.viva), None)
+        self.estado.setText(c.aviso or (chegou(x) if x else self._falta(por)))
+
+    def _falta(self, por):
+        """O que impede, do mais certo para o mais provável."""
+        if mocap.relogio() - self.cel.bateu < 60:
+            return T("O celular abriu a página. Agora escolha Câmera nele.")
+        muro = rede.muro(self.cel.servidores[-1].server_address[1]) if por == "rede" and self.cel.servidores else ""
+        if por == "rede" and rede.redes()[1]:
+            return T("Há uma VPN ligada neste PC, e ela costuma barrar o celular. Desligue a VPN ou use Pela internet.")
+        if por == "rede" and not rede.redes()[0]:
+            return T("Este PC está sem rede. Ligue o Wi-Fi ou o cabo de rede, ou use Cabo USB.")
+        if muro:
+            return T("O firewall deste PC está ligado. Para o celular entrar, rode no terminal:  {comando}", comando=muro)
+        if por == "rede" and mocap.relogio() - self.desde > 20:
+            return T("Ainda nada. Se a página não abre no celular, a rede ou o firewall está barrando: use Pela internet.")
+        return T("Esperando o celular")
+
+
+def chegou(x):
+    if x.papel == "camera" and x.quadro is not None:
+        return T("{nome} filmando em {w} x {h}. Pode fechar esta tela.", nome=x.nome, w=x.quadro.width, h=x.quadro.height)
+    return f"{x.nome}: {T(PAPEL[x.papel])}" + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "")
+
+
+class Aplicativo(QDialog):
+    """O QR que baixa o aplicativo."""
+
+    def __init__(self, dona):
+        super().__init__(dona)
+        self.setWindowTitle(T("Aplicativo para Android"))
+        v, qr = QVBoxLayout(self), QLabel(alignment=Qt.AlignCenter)
+        v.setContentsMargins(20, 20, 20, 16)
+        v.setSpacing(14)
+        qr.setPixmap(desenha_qr(BAIXA, 230))
+        qr.setAccessibleName(T("QR para baixar o aplicativo: {link}", link=BAIXA))
+        v.addWidget(rotulo(T("Filma em 60 fps, continua com a tela apagada e reconhece este PC da próxima vez. Android 7 ou mais novo.")))
+        v.addWidget(qr)
+        v.addWidget(rotulo(T("Depois de instalar, abra e toque em Ler o QR do PC."), 13, "apagado"))
+        v.addWidget(botao(T("Fechar"), self.close), 0, Qt.AlignRight)
+        self.setFixedWidth(360)
 
 
 def cabo(tela, cel):
@@ -257,7 +310,7 @@ def cabo(tela, cel):
     falta = cel.cabo()
     tela.unsetCursor()
     if falta:
-        tela.dona.avisa(T("Ainda não deu pelo cabo"), falta)
+        tela.dona.avisa(T("Nada no cabo"), falta)
 
 
 class Dispositivos(Tela):
@@ -280,25 +333,18 @@ class Dispositivos(Tela):
         self.rola = rola
         self.v.addWidget(rola, 1)
         secao(self.v, T("Celular"))
-        self.usa = QCheckBox(T("Aceitar celulares como câmera, sensor ou headset"))
+        self.usa = QCheckBox(T("Aceitar celulares"))
         self.usa.setChecked(self.cfg["celular"] or self.cfg["headset"])
         self.usa.setEnabled(not self.cfg["headset"])
         self.usa.toggled.connect(self._celular)
         self.v.addWidget(self.usa)
-        self.qr, self.como, h, lado = QLabel(), rotulo(px=13), QHBoxLayout(), QVBoxLayout()
-        self.cabo = botao(T("Usar cabo USB (Android)"), self._cabo)
-        self.qr.setAccessibleName(T("QR da página do celular"))
-        h.setSpacing(14)
-        h.addWidget(self.qr, 0, Qt.AlignTop)
-        lado.addWidget(self.como)
-        lado.addWidget(self.cabo, 0, Qt.AlignLeft)
-        lado.addStretch()
-        h.addLayout(lado, 1)
-        self.v.addLayout(h)
+        self.ligados = rotulo(px=13, nome="apagado")
+        self.v.addWidget(self.ligados)
+        self.v.addWidget(botao(T("Ligar um celular"), self._liga), 0, Qt.AlignLeft)
         self.v.addStretch()
         self.fim()
         self.resize(960, 640)
-        self.url, self.passo = None, QTimer(self, interval=250)
+        self.passo = QTimer(self, interval=250)
         self.passo.timeout.connect(self.atualiza)
         self.passo.start()
         self.atualiza()
@@ -310,8 +356,9 @@ class Dispositivos(Tela):
         self.dona.salva()
         self.dona.voltar()
 
-    def _cabo(self):
-        cabo(self, self.dona.sessao.cel)
+    def _liga(self):
+        self.usa.setChecked(True)
+        self.dona.abre(LigarCelular)
 
     def atualiza(self):
         s = self.dona.sessao
@@ -329,25 +376,14 @@ class Dispositivos(Tela):
         partes = {k: self.cfg["sensores"].get(k, a.sugerida) for k, a in ap.items()}
         self.cena.usados = {(self.cfg["pai"].get(k, "quadril") if partes[k].startswith("custom:") else partes[k]): (a.nome, mocap.relogio() - a.t < .5, a.mexe > .4) for k, a in ap.items() if partes[k]}
         if not m:
-            self.vazio.setText(T("Abra a câmera primeiro. Os sensores aparecem aqui sozinhos."))
+            self.vazio.setText(T("Abra a câmera para ver os sensores."))
         elif not m.sensores.aberta["slime"]:
-            self.vazio.setText(T("Outro programa está usando a porta dos trackers, quase sempre o SlimeVR Server. Nele, ligue a saída VMC para a porta 39539. Ou feche-o e reabra este programa: "
-                               "os trackers passam a falar direto com ele."))
+            self.vazio.setText(T("Outro programa usa a porta dos trackers, quase sempre o SlimeVR Server. Feche-o e reabra este, ou ligue nele a saída VMC para a porta 39539."))
         else:
-            self.vazio.setText(T("Nenhum ainda. Ligue o tracker SlimeVR na mesma rede deste PC ({ip}). No owoTrack, use esse endereço e a porta 6969.", ip=ip_local()))
-        c = m and m.cel
-        self.qr.setVisible(bool(c and c.url()))
-        self.cabo.setVisible(self.qr.isVisible())
-        self.como.setVisible(self.usa.isChecked())
-        if c and c.url() != self.url:
-            self.url = c.url()
-            if self.url:
-                self.qr.setPixmap(desenha_qr(self.url, 190))
-        if self.como.isVisible():
-            lig = [f"{x.nome}: {T(PAPEL[x.papel])}" + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "") for x in list(c.ligacoes)] if c else []
-            self.como.setText((c.aviso if c else "") or "\n".join(lig) or T("Com o aplicativo, toque em Ler o QR do PC. O celular precisa estar no mesmo Wi-Fi.\n\n"
-                              "Sem ele, aponte a câmera do celular para o QR. O navegador vai dizer que a página não é segura, porque quem a criou foi este PC: "
-                              "toque em Avançado e em Continuar.\n\nSe não abrir, libere o programa no firewall para redes privadas."))
+            self.vazio.setText(T("Nenhum. Ligue o tracker SlimeVR na rede deste PC. No owoTrack, use {ip}, porta 6969.", ip=rede.ip_local()))
+        lig = [chegou(x) for x in list(mocap.CEL.ligacoes)] if mocap.CEL else []
+        self.ligados.setVisible(bool(lig))
+        self.ligados.setText("\n".join(lig))
 
 
 class Pose(QAbstractButton):
@@ -497,13 +533,12 @@ class Gestos(Tela):
         campo(dir_, T("O que esta pose aperta em {nome}", nome=T(perfil(self.cfg)["nome"])), self.faz)
         self.efeito = rotulo(px=14, peso=QFont.Bold)
         dir_.addWidget(self.efeito)
-        dir_.addWidget(rotulo(T("Sem lado, o botão é o do controle da mão que fez a pose. Enquanto isso, essa mão não aperta mais nada.")
-                              + (" " + T("Com headset, os botões são os do seu controle: aqui só valem pausar, recentrar e calibrar.") if self.cfg["destino"] in ("headset_pc", "quest") else ""), 13, "apagado"))
+        dir_.addWidget(rotulo(T("Sem lado escrito, vale a mão que fez a pose. Durante a pose, essa mão não aperta mais nada.")
+                              + (" " + T("Com headset, valem os botões dos seus controles. Aqui, só pausar, recentrar e calibrar.") if self.cfg["destino"] in ("headset_pc", "quest") else ""), 13, "apagado"))
         dir_.addSpacing(8)
         dir_.addWidget(Barra(T("Segurar a pose por"), (1, 30), round(self.cfg["segurar_s"] * 10), lambda x: f"{dec(x / 10)} s", lambda x: self.muda("segurar_s", x / 10)))
         dir_.addStretch()
-        dir_.addWidget(rotulo(T("O avatar também recebe a pose de cada mão nos parâmetros MocapGestoE e MocapGestoD, de 1 a 14, na ordem da lista. "
-                                "Expressão usada como botão também aparece no rosto do avatar."), 12, "apagado"))
+        dir_.addWidget(rotulo(T("Parâmetros do avatar: MocapGestoE e MocapGestoD, de 1 a 14, na ordem da lista. Expressão usada como botão também aparece no rosto."), 12, "apagado"))
         tudo.addWidget(lado)
         self.v.addLayout(tudo)
         self.fim(botao(T("Botões e perfis de jogo"), dona.controles))
@@ -543,7 +578,7 @@ class Gestos(Tela):
                 b.vendo = cores.get(k)
                 b.update()
         t = ", ".join(T(m, pose=T(NOMES[p])) for p, m in zip(ps, (T("{pose} na esquerda"), T("{pose} na direita"))) if p)
-        self.agora.setText(T("Vendo agora: {pose}", pose=t) if t else T("Faça uma pose: a câmera acende a figura dela") if a else T("Abra a câmera para testar as poses aqui"))
+        self.agora.setText(T("Agora: {pose}", pose=t) if t else T("Faça uma pose: a figura dela acende") if a else T("Abra a câmera para testar as poses"))
 
 
 # botão -> como apertar em qualquer jogo: controle de Xbox, teclado e mouse. Entre colchetes vai uma tecla ou botão, desenhado como tal
@@ -597,7 +632,7 @@ class Controles(Tela):
         if p["nota"]:
             v.addWidget(rotulo(T(p["nota"]), 13, "apagado"))
         if mocap.tampado(c):
-            v.addWidget(rotulo(T("Com headset, os botões são os do seu controle: aqui só valem pausar, recentrar e calibrar."), 13, "apagado"))
+            v.addWidget(rotulo(T("Com headset, valem os botões dos seus controles. Aqui, só pausar, recentrar e calibrar."), 13, "apagado"))
         h = QHBoxLayout()
         h.addWidget(rotulo(T("Gestos da mão")))
         h.addWidget(Opcoes(T("Gestos da mão"), dict(simples=T("Gatilho e grip"), completos=T("Todos os botões"), desligados=T("Desligados")), p["gestos"], self._gestos), 1)
@@ -643,11 +678,11 @@ class Controles(Tela):
         v.addLayout(g)
         h = QHBoxLayout()
         exe = ", ".join(p["exe"])
-        h.addWidget(rotulo(T("O teclado só vale com a janela do jogo na frente ({exe}). Arrastar com o botão do meio do mouse também mexe o analógico direito.", exe=exe) if exe else
-                           T("Falta dizer qual é o programa do jogo. Sem isso, o teclado só vale com a janela do SteamVR na frente."), 13, "apagado"), 1)
+        h.addWidget(rotulo(T("O teclado vale com a janela do jogo na frente ({exe}). Arrastar com o botão do meio do mouse mexe o analógico direito.", exe=exe) if exe else
+                           T("Escolha o programa do jogo. Até lá, o teclado só vale com o SteamVR na frente."), 13, "apagado"), 1)
         h.addWidget(botao(T("Escolher o programa do jogo"), self.programa))
         v.addLayout(h)
-        v.addWidget(rotulo(T("Com o controle de Xbox ligado, os gestos param sozinhos. Controle de PlayStation: abra antes o DS4Windows."), 13, "apagado"))
+        v.addWidget(rotulo(T("Controle de Xbox ligado desliga os gestos. Para o de PlayStation, abra antes o DS4Windows."), 13, "apagado"))
         v.addStretch()
         self.v.addWidget(self.quadro)
         if antes:
@@ -692,14 +727,14 @@ class Controles(Tela):
         self._guarda("teclas", a, x)
 
     def novo(self):
-        nome, ok = QInputDialog.getText(self, T("Criar perfil"), T("Nome do jogo ou do seu jeito de jogar. Ele começa igual ao perfil de agora:"))
+        nome, ok = QInputDialog.getText(self, T("Criar perfil"), T("Nome do jogo. O perfil começa igual a este:"))
         if ok and nome.strip():
             cria(self.cfg, nome.strip()[:60])
             self.dona.salva()
             self.monta()
 
     def tira(self):
-        q = QMessageBox(QMessageBox.NoIcon, self.volta.text(), T("As mudanças que você fez em {nome} vão sumir.", nome=T(perfil(self.cfg)["nome"])), parent=self)
+        q = QMessageBox(QMessageBox.NoIcon, self.volta.text(), T("As mudanças em {nome} serão apagadas.", nome=T(perfil(self.cfg)["nome"])), parent=self)
         sim = q.addButton(self.volta.text(), QMessageBox.AcceptRole)
         q.addButton(T("Cancelar"), QMessageBox.RejectRole)
         q.exec()
@@ -738,14 +773,14 @@ class Virar(Tela):
         v.addWidget(self.vel)
         secao(v, T("Olhar em volta"))
         v.addWidget(Barra(T("Giro da visão"), (20, 200), round(c["giro_cabeca"] * 100), lambda x: f"{x}%", lambda x: self.muda("giro_cabeca", x / 100)))
-        v.addWidget(rotulo(T("Quanto a visão acompanha a sua cabeça. Pouco ajuda a não perder o monitor de vista; muito deixa olhar em volta mexendo menos."), 13, "apagado"))
+        v.addWidget(rotulo(T("Quanto a visão segue a sua cabeça."), 13, "apagado"))
         secao(v, T("Andar"))
         andar = {k: t for k, t in ANDAR.items() if k != "marchar" or c["modo"] == "completo"}  # sentado não há pés para marchar
         v.addWidget(combo(andar, c["andar"], lambda x: (self.muda("andar", x), arruma()), T("Andar")))
         self.cm = Barra(T("Começa a andar em"), (5, 30), round(c["andar_cm"]), lambda x: f"{x} cm", lambda x: self.muda("andar_cm", x))
         v.addWidget(self.cm)
         v.addStretch()
-        v.addWidget(rotulo(T("Vale na hora: gire e veja. Se o desenho começar torto, olhe para o monitor e aperte Recentrar."), 13, "apagado"))
+        v.addWidget(rotulo(T("Desenho torto? Olhe para o monitor e aperte Recentrar."), 13, "apagado"))
 
         def arruma():
             for x in (self.de, self.vel):
@@ -779,13 +814,13 @@ class Acessibilidade(Tela):
         lados.addLayout(d, 1)
         secao(e, T("Seu corpo"))
         maos = "e" if c["ausentes"] == ["braco_d"] else "d" if c["ausentes"] else "uma" if c["mao_unica"] else "duas"
-        poe(e, combo(dict(duas=T("Uso as duas"), d=T("Só a direita"), e=T("Só a esquerda"), uma=T("Uso as duas, mas os botões ficam todos na direita")), maos, self._maos, T("Mãos")), "maos", T("Mãos"))
+        poe(e, combo(dict(duas=T("As duas"), d=T("Só a direita"), e=T("Só a esquerda"), uma=T("As duas, com os botões na direita")), maos, self._maos, T("Mãos")), "maos", T("Mãos"))
         poe(e, Opcoes(T("Posição"), dict(completo=T("Em pé"), tronco=T("Sentado")), c["modo"], lambda v: self.muda("modo", v)), "modo", T("Posição, também na cadeira de rodas"))
         poe(e, Barra(T("Alcance do braço"), (10, 40), round(c["alcance"] * 10), lambda x: T("Normal") if x == 10 else T("{x} vezes", x=dec(x / 10)), lambda x: self.muda("alcance", x / 10)), "alcance")
         poe(e, Opcoes(T("Aumentar o alcance"), {"": T("Nos dois"), "e": T("Esquerdo"), "d": T("Direito")}, c["alcance_lado"], lambda v: self.muda("alcance_lado", v)), "alcance", T("Aumentar o alcance"))
         secao(e, T("Mão firme"))
         poe(e, Barra(T("Firmar mão que treme"), (0, 100), round(c["tremor"]), lambda x: f"{x}%" if x else T("Não"), lambda x: self.muda("tremor", x)), "tremor")
-        poe(e, Opcoes(T("Segurar movimento brusco"), {0: T("Não"), 1.5: T("Um pouco"), .7: T("Bastante")}, c["brusco"], lambda v: self.muda("brusco", v)), "brusco", T("Segurar movimento brusco"))
+        poe(e, Opcoes(T("Frear movimento brusco"), {0: T("Não"), 1.5: T("Um pouco"), .7: T("Bastante")}, c["brusco"], lambda v: self.muda("brusco", v)), "brusco", T("Frear movimento brusco"))
         poe(e, Opcoes(T("Clicar parando a mão"), {0: T("Não"), **{s: f"{dec(s) if s % 1 else s} s" for s in (.6, 1, 1.5, 2.5)}}, c["clique_parado_s"], lambda v: self.muda("clique_parado_s", v)), "parado", T("Clicar parando a mão"))
         secao(d, T("Interruptores adaptados"))
         teclas = {"": "Nenhum", **{k: x[0] for k, x in INTERRUPTORES.items()}}
@@ -797,19 +832,19 @@ class Acessibilidade(Tela):
             h.addWidget(combo(teclas, self.inter[i][0], lambda v, i=i: self._inter(i, 0, v), nome), 4)
             h.addWidget(combo(acoes, self.inter[i][1], lambda v, i=i: self._inter(i, 1, v), T("Ação do interruptor {i}", i=i + 1)), 5)
             poe(d, h, "interruptor", nome)
-        d.addWidget(rotulo(T("Escolha a tecla que o seu acionador manda. Vale com o jogo na frente, no Windows."), 13, "apagado"))
+        d.addWidget(rotulo(T("A tecla que o seu acionador manda. Só no Windows, com o jogo na frente."), 13, "apagado"))
         secao(d, T("Tempo e avisos"))
         poe(d, Barra(T("Tempo para se posicionar"), (3, 20), round(c["contagem_s"]), lambda x: f"{x} s", lambda x: self.muda("contagem_s", x)), "tempo")
-        poe(d, Opcoes(T("Lembrar de descansar"), {0: T("Não"), 30: "30 min", 60: "1 h"}, c["descanso_min"], lambda v: self.muda("descanso_min", v)), "descanso", T("Lembrar de descansar"))
+        poe(d, Opcoes(T("Lembrete de descanso"), {0: T("Não"), 30: "30 min", 60: "1 h"}, c["descanso_min"], lambda v: self.muda("descanso_min", v)), "descanso", T("Lembrete de descanso"))
         poe(d, Opcoes(T("Tamanho das letras"), {100: T("Normal"), 125: T("Grande"), 150: T("Maior")}, c["tamanho"], lambda v: self.muda("tamanho", v)), "letras", T("Tamanho das letras"))
-        luz = QCheckBox(T("Piscar a tela junto com cada som"))
+        luz = QCheckBox(T("Piscar a tela com cada som"))
         luz.setChecked(c["luz"])
         luz.toggled.connect(lambda x: self.muda("luz", x))
         poe(d, luz, "luz")
         for v in (e, d):
             v.addStretch()
         self.v.addLayout(lados)
-        self.v.addWidget(rotulo(T("Sem usar as mãos: em Gestos, a boca, as sobrancelhas e o sorriso também apertam botões e pausam."), 13, "apagado"))
+        self.v.addWidget(rotulo(T("Para não usar as mãos, escolha em Gestos a boca, as sobrancelhas ou o sorriso."), 13, "apagado"))
         self.fim(botao(T("Abrir Gestos"), dona.gestos))
         self.resize(1120, 640)
 
@@ -839,10 +874,10 @@ class Acessibilidade(Tela):
 class DuasCameras(Tela):
     def __init__(self, dona):
         super().__init__(dona, T("Calibrar as duas câmeras"), SalaCameras(dona), 330)
-        secao(self.v, T("Arrume as câmeras"))
-        self.v.addWidget(rotulo(T("Deixe as duas na altura do peito, a uns 2,5 m de você, com o corpo inteiro aparecendo nas duas. Fixe bem: se uma se mexer, é preciso calibrar de novo.")))
+        secao(self.v, T("Posição das câmeras"))
+        self.v.addWidget(rotulo(T("As duas na altura do peito, a uns 2,5 m, com o corpo inteiro na imagem. Fixe bem: se uma sair do lugar, calibre de novo.")))
         secao(self.v, T("Ande um pouco"))
-        self.v.addWidget(rotulo(T("Ande devagar por 20 segundos, sozinho na imagem. O programa descobre onde estão as câmeras olhando você e usa a sua altura, {cm:.0f} cm. Se mudou, corrija em Configurações.",
+        self.v.addWidget(rotulo(T("Ande devagar por 20 segundos, sozinho na imagem. Altura usada: {cm:.0f} cm. Para mudar, abra Configurações.",
                                   cm=self.cfg["altura"] * 100)))
         self.v.addStretch()
         self.pe.addWidget(botao(T("Usar tabuleiro impresso"), lambda: self._vai(mocap.CalibraCameras)))

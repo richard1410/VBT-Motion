@@ -16,17 +16,17 @@ PRONTOS = dict(
     vrchat=dict(nome="VRChat", exe=["vrchat.exe"], steam=438100, gestos="simples", teclas=TECLAS,
                 acoes=dict(hang_loose="radial", tres="b", mindinho="a_e"),  # nenhuma destas é gesto do VRChat: as expressões do avatar ficam livres
                 faz=dict(gatilho="Clicar e usar", grip="Pegar", a_d="Pular", a_e="Ligar ou desligar o microfone", b="Menu rápido", aperta="Menu redondo", eixo_e="Andar", eixo_d="Virar"),
-                nota="As poses de menu e microfone são as que o VRChat não usa, para as expressões do seu avatar continuarem livres."),
+                nota="Menu e microfone ficam em poses que o VRChat não usa."),
     vrchat_sinais=dict(nome="VRChat, conversando em sinais", exe=["vrchat.exe"], steam=438100, gestos="desligados", teclas=TECLAS, acoes={},
                        faz=dict(gatilho="Clicar e usar", grip="Pegar", a_d="Pular", a_e="Ligar ou desligar o microfone", b="Menu rápido", aperta="Menu redondo", eixo_e="Andar", eixo_d="Virar"),
-                       nota="Nenhum gesto da mão aperta botão, para você conversar em língua de sinais à vontade. Os botões ficam no teclado, no controle ou no rosto."),
+                       nota="Nenhum gesto da mão aperta botão. Use o teclado, o controle ou o rosto."),
     resonite=dict(nome="Resonite", exe=["resonite.exe", "renderite.host.exe", "renderite.renderer.exe"], steam=2519830, gestos="simples",
                   teclas=dict(TECLAS, a_d="v", a_e="", aperta_d="espaco"), acoes=dict(tres="b", mindinho="a"),
                   faz=dict(gatilho="Usar e ligar o laser", grip="Agarrar", a="Abrir o painel (Dash)", b="Menu de contexto", aperta_d="Pular", eixo_e="Andar", eixo_d="Virar"), nota=""),
     chilloutvr=dict(nome="ChilloutVR", exe=["chilloutvr.exe"], steam=661130, gestos="simples", teclas=dict(TECLAS, b_e="r", b_d="t", aperta_d=""), acoes=dict(tres="b_e"),
                     faz=dict(gatilho="Clicar e usar", grip="Pegar", a_d="Pular", a_e="Ligar ou desligar os gestos", b_e="Menu rápido", b_d="Menu grande", eixo_e="Andar", eixo_d="Virar"), nota=""),
     outro=dict(nome="Outro jogo", exe=[], steam=0, gestos="simples", teclas=TECLAS, acoes={}, faz={},
-               nota="O jogo vê um par de controles Valve Index. Procure nas configurações dele o que cada botão faz e escreva aqui."))
+               nota="O jogo vê controles Valve Index. Escreva o que cada botão faz nele."))
 
 VELHAS = dict(clique="gatilho", agarrar="grip", menu="b", pulo="a_d", mudo="a_e")  # nomes de ação até a 5.1
 

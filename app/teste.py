@@ -3,10 +3,13 @@ import base64
 import hashlib
 import json
 import os
+import platform
 import re
 import socket
 import ssl
 import struct
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -20,6 +23,7 @@ import idioma
 import mocap
 import nucleo as n
 import perfis
+import rede
 import saida
 import sensores
 
@@ -903,7 +907,7 @@ def t_calibra_pessoa():
         giro = np.degrees(np.linalg.norm(cv2.Rodrigues(np.array(ext["R"]) @ R.T)[0]))
         assert giro < 4 and abs(np.linalg.norm(ext["t"]) / np.linalg.norm(t) - 1) < .06 and abs(ext["atraso"] - .08) <= .02, (ang, giro, ext)
         txt.append(f"{ang} graus: erro de {giro:.1f} graus e {abs(np.linalg.norm(ext['t']) - np.linalg.norm(t)) * 100:.0f} cm, atraso {ext['atraso'] * 1000:.0f} de 80 ms")
-    for hs, motivo in ((anda(cams, passo=.05), "pouco"), (anda((camera(0), camera(5))), ""), ([[], []], "")):
+    for hs, motivo in ((anda(cams, passo=.05), "Pouco"), (anda((camera(0), camera(5))), ""), ([[], []], "")):
         try:
             n.calibra_pessoa(*hs, alt)
             raise AssertionError("aceitou calibração impossível")
@@ -1291,12 +1295,12 @@ def t_vmc():
 class PaginaFalsa:
     """Cliente WebSocket mínimo, no lugar do navegador."""
 
-    def __init__(self, porta, origem=None, ctx=None):
+    def __init__(self, porta, origem=None, ctx=None, mais=""):
         self.s = socket.create_connection(("127.0.0.1", porta), 3)
         if ctx:
             self.s = ctx.wrap_socket(self.s)
         host = f"127.0.0.1:{porta}"
-        self.s.sendall(f"GET /ws HTTP/1.1\r\nHost: {host}\r\nOrigin: {origem or 'http://' + host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n".encode())
+        self.s.sendall(f"GET /ws HTTP/1.1\r\nHost: {host}\r\nOrigin: {origem or 'http://' + host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{mais}\r\n".encode())
         self.f = self.s.makefile("rb")
         self.linha = self.f.readline().decode()
         self.cab = {}
@@ -1340,7 +1344,7 @@ def t_celular():
         p, ps = (x.server_address[1] for x in c.servidores)
         with urllib.request.urlopen(f"http://127.0.0.1:{p}/") as r:
             assert b"VBT-Motion" in r.read() and r.headers["X-Frame-Options"] == "DENY"
-        assert re.fullmatch(r"https://[\d.]+:\d+/#[\w-]+\.[\w-]{43}", c.url()), c.url()
+        assert re.fullmatch(r"https://[\d.]+:\d+/(\?o=[\d.,]+)?#[\w-]+\.[\w-]{43}", c.url()), c.url()
         # endereço fixo: o leitor do OpenCV erra 1 em cada 40 QR que o celular lê, e a chave muda a cada vez
         fixo = "https://192.168.0.10:8766/#Zk3vQ9sLx2_Tn8Rb." + "aB3-dE6_gH9" * 3 + "kLmNoPqRsT"
         assert cv2.QRCodeDetector().detectAndDecode(cv2.copyMakeBorder(cv2.resize(cv2.QRCodeEncoder.create().encode(fixo), None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST), 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255))[0] == fixo
@@ -1407,6 +1411,91 @@ def t_celular():
         s.fecha()
 
 
+def t_rede():
+    """Com VPN, máquina virtual ou dois cabos, o QR leva o endereço que o celular alcança. E o aplicativo acha o PC que mudou de endereço."""
+    casa, wifi, vpn = ("enp3s0", False, True, ["192.168.0.10"]), ("wlp2s0 Wi-Fi", False, True, ["192.168.0.11"]), ("proton0", True, False, ["10.2.0.2"])
+    docker, sem_ip = ("docker0", False, True, ["172.17.0.1"]), ("eth1", False, True, ["169.254.3.4"])
+    assert rede.separa([casa], "192.168.0.10") == (["192.168.0.10"], False)
+    assert rede.separa([docker, vpn, casa], "10.2.0.2") == (["192.168.0.10"], True)
+    assert rede.separa([sem_ip, casa, wifi], "192.168.0.11") == (["192.168.0.11", "192.168.0.10", "169.254.3.4"], False)
+    assert rede.separa([("Ethernet 3 vEthernet (WSL)", False, True, ["172.20.0.1"]), ("tun0", False, False, ["10.8.0.2"]), ("lo", False, False, ["127.0.0.1"])], "") == ([], True)
+    conf = Path(tempfile.mkdtemp()) / "ufw.conf"
+    assert rede.muro(8766, conf) == ""
+    conf.write_text("# ufw\nENABLED=yes\n", "utf8")
+    assert rede.muro(8766, conf) == "sudo ufw allow 8766"
+    conf.write_text("ENABLED=no\n", "utf8")
+    assert rede.muro(8766, conf) == ""
+    viva, sock, eu = [True], socket.socket(socket.AF_INET, socket.SOCK_DGRAM), socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", 0))
+    eu.settimeout(.4)
+    th = threading.Thread(target=rede.responde, args=("minha-digital", 8766, lambda: viva[0], sock), daemon=True)
+    onde = sock.getsockname()
+    th.start()
+    eu.sendto(b"VBT outra-digital", onde)
+    try:
+        assert not eu.recv(99)
+    except TimeoutError:
+        pass
+    eu.sendto(b"VBT minha-digital", onde)
+    assert eu.recv(99) == b"VBT 8766"
+    viva[0] = False
+    th.join(2)
+    eu.close()
+    assert not th.is_alive()
+
+
+def t_internet():
+    """O caminho pela internet: confere o que baixou, diz o que está fazendo, volta sozinho quando cai e some quando a pessoa desliga."""
+    import io
+    pasta, bom, pediu = Path(tempfile.mkdtemp()), b"programa" * 99, []
+    guarda, antes = dict(rede.TUNEL), celular.Tunel
+    rede.TUNEL[sys.platform, platform.machine()] = "ponte", hashlib.sha256(bom).hexdigest()
+
+    def abre(req, timeout):
+        url = req if isinstance(req, str) else req.full_url
+        pediu.append(url)
+        r = io.BytesIO(b'{"Answer": [1]}' if "dns-query" in url else dado[0])
+        r.headers = {"Content-Length": str(len(dado[0]))}
+        return r
+
+    def roda(cmd, **k):
+        assert cmd[-1].startswith("http://127.0.0.1:") and "--config" in cmd
+        cod = "import sys, time; print('INF |  https://tres-palavras-aqui.trycloudflare.com  |', file=sys.stderr, flush=True); print('INF Registered tunnel connection', file=sys.stderr, flush=True); time.sleep(60)"
+        return subprocess.Popen([sys.executable, "-c", cod], **k)
+    try:
+        dado = [b"trocado no caminho"]
+        t = rede.Tunel(1, pasta, abre, roda)
+        t.th.join(5)
+        assert "defeito" in t.estado() and not t.url and not list(pasta.glob("*ponte"))
+        dado = [bom]
+        c = celular.Celular(None, lambda x: None, 0, 0, lambda: None, pasta)
+        celular.Tunel = lambda porta: rede.Tunel(porta, pasta, abre, roda)
+        c.internet()
+        espera(lambda: c.url_internet())
+        assert re.fullmatch(r"https://[a-z-]+\.trycloudflare\.com/#[\w-]{22}", c.url_internet())
+        c.tunel.proc.kill()
+        espera(lambda: not c.url_internet())
+        espera(lambda: c.url_internet())
+        assert sum("github" in u for u in pediu) == 2  # o bom foi baixado uma vez só
+        a = PaginaFalsa(c.servidores[0].server_address[1], mais="Cf-Ray: 1\r\n")
+        c.camera = 1920, 1080, 60
+        oi = a.entra(c.chave, "camera", app=1)
+        assert oi["camera"] == [1280, 720, 30] and oi["longe"] == 1 and "par" not in oi
+        c.internet(False)
+        assert c.tunel  # alguém está filmando por ele
+        a.s.shutdown(socket.SHUT_RDWR)
+        espera(lambda: not c.ligacoes)
+        proc = c.tunel.proc
+        c.internet(False)
+        espera(lambda: proc.poll() is not None)
+        assert not c.tunel and not c.url_internet()
+        c.fecha()
+    finally:
+        rede.TUNEL.clear()
+        rede.TUNEL.update(guarda)
+        celular.Tunel = antes
+
+
 def t_celular_camera():
     """O aplicativo manda H.264: a imagem chega inteira, na cor e no lado certos, some quando ele cai e volta sozinha. E quem leu o QR uma vez entra de novo sem ele."""
     from fractions import Fraction
@@ -1454,7 +1543,6 @@ def t_celular_camera():
         assert cam.quadro[100, 200, 2] > 180 > 60 > cam.quadro[500, 200, 2]  # um quarto de volta no sentido do relógio: a esquerda vai para cima
         mocap.Celular, antes = lambda **_: c, mocap.Celular
         m = mocap.Procura({**CFG, "celular": True}, total=0)
-        c.ip = mocap.ip_local()
         th = threading.Thread(target=filma, args=(a, e, range(240)), daemon=True)
         th.start()
         espera(lambda: m.achadas)
@@ -1654,7 +1742,7 @@ def t_sessao_pessoa():
         Falso.passo = anda(cams, passo=.03)
         s = mocap.CalibraPessoa(cfg)
         espera(lambda: s.nota or s.erro or s.pronto, 40)
-        assert "pouco" in s.nota and s.situacao()[1] == "Ande mais um pouco"
+        assert "Pouco" in s.nota and s.situacao()[1] == "Ande mais um pouco"
         s.fecha()
     finally:
         mocap.Rastreador, mocap.CAL, mocap.CalibraPessoa.META = guarda
@@ -1697,7 +1785,7 @@ def t_idioma():
     assert b'LINGUAS = {"en"' in celular.pagina()
     try:
         idioma.escolhe("en")
-        assert idioma.T("Medi {medida} m de altura, mas você informou {altura} m. Confira o tamanho do quadrado do tabuleiro.", medida=idioma.dec(1.5, 2), altura="2").startswith("I measured a height of 1.50 m")
+        assert idioma.T("Altura medida: {medida} m. Informada: {altura} m. Confira o tamanho do quadrado do tabuleiro.", medida=idioma.dec(1.5, 2), altura="2").startswith("Measured height: 1.50 m")
         assert idioma.T("SteamVR") == "SteamVR"
         idioma.escolhe("pt")
         assert idioma.T("Pausar") == "Pausar" and idioma.dec(1.5) == "1,5"
@@ -1725,7 +1813,7 @@ def t_telas_em_ingles():
     mocap.CFG.write_text(json.dumps(dict(idioma="en")))
     try:
         j = janela.Janela()
-        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar, dialogos.CelularCamera):
+        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar, dialogos.LigarCelular):
             j.abre(tela)
         j.configurar()
         j.controles()
@@ -1811,7 +1899,7 @@ def t_camera_girada():
         assert (celular.vira(crua, *lado) == ve).all(), (faz, lado)
     cfg = {**CFG, "cameras": [0, 1], "espelhos": ["1"]}
     cal = dict(ext={}, ordem=["0", "1"], viradas=["", ""])
-    assert "virada" in mocap.ext_de({**cal, "ext": 1}, cfg, [0, 0])[1]
+    assert "girada" in mocap.ext_de({**cal, "ext": 1}, cfg, [0, 0])[1]
     em_pe, deitada = mocap.intrinsecos({}, 0, (1080, 1920))[0], mocap.intrinsecos({}, 0, (1920, 1080))[0]
     assert em_pe[0, 0] == deitada[0, 0] and em_pe[0, 2] == 540
 
@@ -1935,7 +2023,7 @@ def t_interruptores():
 
 def t_proximo_passo():
     """Quem calibrou, ou não tem câmera, lê o que fazer agora."""
-    for modo, diz in (("completo", "Calibrate FBT"), ("tronco", "Pode jogar")):
+    for modo, diz in (("completo", "Calibrate FBT"), ("tronco", "Gire o tronco")):
         cfg, cal = {**CFG, "modo": modo}, mocap.Calibrador(0, modo)
         cal.am, cal.ini = [(n.boneco(parado=True), 0.)] * 20, cal.ini - 2
         ok, msg = cal.fim(n.Corpo(cfg), cfg)

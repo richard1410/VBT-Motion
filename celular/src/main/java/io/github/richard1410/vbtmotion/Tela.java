@@ -115,10 +115,11 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
         web.loadUrl(url);
     }
 
-    /** O QR do PC: https://IP:porta/#chave.digital. Fora da rede de casa não é o nosso. */
+    /** O QR do PC: https://IP:porta/?o=outros,IPs#chave.digital, na rede de casa, ou https://nome.trycloudflare.com/#chave, pela internet. */
     private boolean doPc(String txt) {
         Uri u = Uri.parse(txt);
         String[] f = String.valueOf(u.getFragment()).split("\\.");
+        if ("https".equals(u.getScheme()) && u.getHost() != null && u.getHost().matches("[a-z0-9-]+\\.trycloudflare\\.com") && u.getPort() < 0 && f[0].length() > 15) return true;
         if (!"https".equals(u.getScheme()) || u.getHost() == null || !u.getHost().matches("[0-9.]{7,15}") || f.length != 2 || f[1].length() != 43) return false;
         try {
             InetAddress a = InetAddress.getByName(u.getHost());
@@ -126,8 +127,26 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
         } catch (IOException e) {
             return false;
         }
-        dados.edit().putString("digital", f[1]).putString("pc", "https://" + u.getAuthority() + "/").apply();
+        dados.edit().putString("digital", f[1]).putString("pc", "https://" + u.getAuthority() + "/")
+                .putString("outros", u.getQueryParameter("o") == null ? "" : u.getQueryParameter("o").replaceAll("[^0-9.,]", "")).apply();
         return true;
+    }
+
+    /** Abre o PC pelo primeiro endereço que responder. Ele pode ter vários, e o roteador pode ter trocado o que o QR dizia. */
+    private void procura(String chave) {
+        Uri pc = Uri.parse(dados.getString("pc", ""));
+        js("procurando");
+        new Thread(() -> {
+            String host = Acha.pc((pc.getHost() + "," + dados.getString("outros", "")).split(","), pc.getPort(), dados.getString("digital", ""));
+            runOnUiThread(() -> {
+                if (isDestroyed() || cabo != null) return;
+                if (host == null) js("sumiu");
+                else {
+                    dados.edit().putString("pc", "https://" + host + ":" + pc.getPort() + "/").apply();
+                    abre("https://" + host + ":" + pc.getPort() + "/#" + chave);
+                }
+            });
+        }).start();
     }
 
     private void js(String f, Object... args) {
@@ -274,7 +293,8 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
             if (!qr) return;
             if (doPc(txt)) {
                 escondePrevia();
-                abre(txt);
+                if (txt.contains(".trycloudflare.com/")) abre(txt);
+                else procura(Uri.parse(txt).getFragment());
             } else js("outroQr");
         });
     }
@@ -389,7 +409,7 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
         }
 
         @JavascriptInterface public void paraQr() { runOnUiThread(Tela.this::escondePrevia); }
-        @JavascriptInterface public void deNovo() { runOnUiThread(() -> abre(dados.getString("pc", INICIO))); }
+        @JavascriptInterface public void deNovo() { runOnUiThread(() -> procura("")); }
         @JavascriptInterface public void peloCabo() {
             runOnUiThread(() -> {
                 String u = cabo;

@@ -210,9 +210,9 @@ class Camera {
             pulando = true;
             return;
         }
-        if (!pulando && canal.atraso() > 150) {
+        if (!pulando && canal.atraso() > (canal.longe ? 700 : 150)) {
             pulando = true;
-            ajusta(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, taxa = Math.max(1500000, taxa * 7 / 10));
+            ajusta(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, taxa = Math.max(canal.longe ? 400000 : 1500000, taxa * 7 / 10));
             calma = 0;
         }
         if (pulando) {

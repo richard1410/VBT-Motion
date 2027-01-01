@@ -60,7 +60,7 @@ def abre(*x):
 
 
 pasta = Path(tempfile.mkdtemp())
-celular.ip_local = lambda: "10.0.2.2"  # é assim que o emulador chama este PC
+celular.redes = lambda: (["10.0.2.2"], False)  # é assim que o emulador chama este PC
 s = sensores.Sensores(dict(sensores={}, pai={}), porta=0, porta_vmc=0)
 c = celular.Celular(s, tela=lambda: None, pasta=pasta)
 assert not c.aviso, c.aviso
@@ -174,6 +174,15 @@ espera(lambda: papel("sensor") and papel("sensor") is not x and papel("sensor").
 adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
 adb("shell", "wm", "dismiss-keyguard", certo=False)
 
+# o PC mudou de endereço: o guardado não responde, outro do mesmo PC sim
+adb("shell", "am", "force-stop", APP)
+velho = xml.replace("10.0.2.2", "10.0.2.77").replace("</map>", "<string name='outros'>10.0.2.99,10.0.2.2</string></map>")
+subprocess.run(["adb", "shell", f"run-as {APP} sh -c 'cat > shared_prefs/pc.xml'"], input=velho.encode(), check=True, timeout=60)
+abre()
+toca("mesmo PC", "same PC")
+espera(lambda: acha("Preso no corpo") or acha("Attached to"), 30, "não achou o PC no endereço novo")
+foto("mudou_de_endereco")
+
 # headset: tela cheia, deitado, com a rotação chegando pela página
 abre()
 toca("mesmo PC", "same PC")
@@ -195,7 +204,7 @@ c.fecha()
 c = celular.Celular(s, tela=lambda: None, pasta=pasta)
 abre()
 toca("mesmo PC", "same PC")
-espera(lambda: acha("Não achei o PC") or acha("find the PC"), nome="aceitou um certificado que não é o do QR")
+espera(lambda: acha("Não achei o PC") or acha("PC not found"), nome="aceitou um certificado que não é o do QR")
 foto("outro_pc")
 c.fecha()
 print("tudo certo")

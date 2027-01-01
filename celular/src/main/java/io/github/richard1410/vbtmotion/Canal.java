@@ -47,17 +47,19 @@ class Canal extends WebSocketListener {
     private volatile WebSocket ws;
     private volatile boolean viva = true;
     volatile boolean pronto;
+    final boolean longe;  // pela internet
     private final ConcurrentLinkedQueue<Long> voando = new ConcurrentLinkedQueue<>();  // hora de saída dos quadros que o PC ainda não confirmou
 
     Canal(Context c, String base, String papel, String chave, Ouve ouve) {
         this.dados = dados(c);
         this.base = base;
+        longe = base.endsWith(".trycloudflare.com/");
         this.papel = papel;
         this.chave = chave;
         this.ouve = ouve;
         OkHttpClient.Builder b = new OkHttpClient.Builder().socketFactory(new Curta())
-                .connectTimeout(5, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).pingInterval(4, TimeUnit.SECONDS);
-        if (base.startsWith("https")) {
+                .connectTimeout(longe ? 10 : 5, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).pingInterval(longe ? 10 : 4, TimeUnit.SECONDS);
+        if (base.startsWith("https") && !longe) {  // na internet o certificado é de verdade: vale a conferência comum
             try {
                 X509TrustManager so = new SoEste(dados.getString("digital", ""));
                 SSLContext s = SSLContext.getInstance("TLS");

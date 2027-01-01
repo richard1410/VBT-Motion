@@ -16,7 +16,7 @@ except Exception as e:
     msg = ("Falta uma parte do programa. Rode o instalador de novo.\nPart of the program is missing. Run the installer again." if falta else
            "O VBT-Motion não conseguiu abrir. Rode o instalador de novo.\nVBT-Motion could not open. Run the installer again.") + f"\n\n{e}"
     try:
-        with open((Path(os.environ["LOCALAPPDATA"]) / "VBT-Motion" if getattr(sys, "frozen", False) and os.name == "nt" else Path(__file__).parent) / "mocap.log", "a", encoding="utf8") as f:
+        with open((Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "VBT-Motion" if getattr(sys, "frozen", False) else Path(__file__).parent) / "mocap.log", "a", encoding="utf8") as f:
             f.write(traceback.format_exc())
     except OSError:
         pass

@@ -41,9 +41,9 @@ RESERVADOS = {x.lower() for x in "IsLocal Viseme Voice GestureLeft GestureRight 
 def nome_custom(txt):
     """Nome que o VRChat aceita como parâmetro, ou ValueError com o motivo."""
     if not re.fullmatch(r"[A-Za-z0-9_]{1,32}", txt):
-        raise ValueError(T("Use só letras sem acento, números e sublinhado, até 32."))
+        raise ValueError(T("Só letras sem acento, números e sublinhado, até 32."))
     if txt.lower() in RESERVADOS:
-        raise ValueError(T("Esse nome já é usado pelo VRChat."))
+        raise ValueError(T("O VRChat já usa esse nome."))
     return txt
 
 

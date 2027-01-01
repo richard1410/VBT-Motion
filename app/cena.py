@@ -280,11 +280,11 @@ class SalaVirar(Cena):
         if m:
             diz = T("Virando para a esquerda") if vira > 0 else T("Virando para a direita") if vira < 0 else T("Andando") if any(anda) else T("Parado")
         elif c["virar"] == "nao" and c["andar"] == "nao":
-            diz = T("Virar e andar com o corpo estão desligados")
+            diz = T("Virar e andar com o corpo: desligados")
         elif any(anda):
             diz = T("Marche no lugar para andar") if c["andar"] == "marchar" else T("Incline o corpo para andar")
         else:
-            diz = {"corpo": T("Gire o tronco, sem tirar os olhos da tela"), "cabeca": T("Gire a cabeça para a visão virar")}.get(c["virar"], T("Parado"))
+            diz = {"corpo": T("Gire o tronco, de olho na tela"), "cabeca": T("Gire a cabeça para virar a visão")}.get(c["virar"], T("Parado"))
         self.legenda(p, diz)
 
 
@@ -295,7 +295,7 @@ class SalaCameras(Cena):
 
     def monta(self, p):
         t = self.t() * .55
-        self.setAccessibleName(T("Desenho da sala: uma câmera na sua frente e outra a 60 graus para a direita, as duas a cerca de dois metros e meio"))
+        self.setAccessibleName(T("Uma câmera na frente, outra a 60 graus para a direita, a dois metros e meio"))
         self.chao(p)
         um, dois = V(0, 1.25, 2.5), frente(-60) * 2.5 + V(0, 1.25, 0)
         for g in (0, -60):
@@ -401,13 +401,13 @@ class Exemplo(Cena):
             maos[l] = base + volta + treme
             self.rastro = (self.rastro + [(maos[l], base + volta + treme * (1 - c["tremor"] / 108))])[-46:]
             extra = lambda: (self._trilha(p, [a for a, _ in self.rastro], "#8E8E8E", 1.6), self._trilha(p, [b for _, b in self.rastro], DIR if l else ESQ, 5))
-            diz = T("Cinza é a sua mão. Colorido é o que o jogo recebe")
+            diz = T("Cinza: a sua mão. Colorido: o que o jogo recebe")
         elif o == "alcance":
             ombro = pessoa(t, sentado=sentado)["ombro", l]
             maos[l] = ombro + V(s * .16, .02, .26 + .05 * np.sin(t * 1.6))
             longe = ombro + (maos[l] - ombro) * c["alcance"]
             extra = lambda: (self._trilha(p, [maos[l] + (longe - maos[l]) * k for k in np.linspace(0, 1, 12)], "#FFFFFF", 3), bola(p, self.ve(longe)[0], .06 * self.ve(longe)[1]))
-            diz = T("A bola branca é a mão no jogo. Ela vai {x} vezes mais longe", x=dec(c['alcance'])) if c["alcance"] > 1 else T("A mão no jogo vai até onde a sua vai")
+            diz = T("Bola branca: a mão no jogo, {x} vezes mais longe", x=dec(c['alcance'])) if c["alcance"] > 1 else T("A mão do jogo acompanha a sua, sem aumento")
         elif o == "brusco":
             k = t % 2.6
             pulo = np.exp(-((k - 1.3) / .09) ** 2) * V(s * .18, .3, 0)
@@ -415,7 +415,7 @@ class Exemplo(Cena):
             fica = {0: 1., 1.5: .45, .7: .15}.get(c["brusco"], .5)
             self.rastro = (self.rastro + [(maos[l], base + pulo * fica)])[-30:]
             extra = lambda: (self._trilha(p, [a for a, _ in self.rastro], "#8E8E8E", 1.6), self._trilha(p, [b for _, b in self.rastro], DIR if l else ESQ, 5))
-            diz = T("Cinza é o susto da mão. Colorido é o que o jogo recebe")
+            diz = T("Cinza: o tranco da mão. Colorido: o que o jogo recebe")
         elif o == "parado":
             maos[l] = base
             s_, k = c["clique_parado_s"], t % ((c["clique_parado_s"] or 1) + 1.2)
@@ -423,11 +423,11 @@ class Exemplo(Cena):
                 extra = lambda: self._relogio(p, base, k / s_)
                 diz = T("Clique!") if k > s_ else T("Mão parada: o círculo enche e clica")
             else:
-                diz = T("Desligado. Escolha um tempo para clicar só parando a mão")
+                diz = T("Desligado")
         elif o == "tempo":
             falta = c["contagem_s"] - t % (c["contagem_s"] + 1.5)
             extra = lambda: self.texto(p, QPointF(self.width() * .8, self.height() * .3), str(max(0, int(np.ceil(falta)))), 84, QFont.Bold)
-            diz = T("O tempo que você tem para chegar no lugar depois de apertar Calibrar")
+            diz = T("Entre clicar em Calibrar e a medida começar")
         elif o == "interruptor":
             aperta = t % 1.6 < .35
             mesa = V(s * .32, .98 if not sentado else .62, .42)
@@ -441,21 +441,21 @@ class Exemplo(Cena):
                     p.drawPolygon(aro(y - .03, r))
                     p.setBrush(QColor(cor))
                     p.drawPolygon(aro(y, r))
-            diz = T("Um botão grande já basta para jogar")
+            diz = T("Um botão grande para jogar")
         elif o == "descanso":
             k = suave(np.sin(t * .9) * .5 + .5)
             alto = 1.95 if not sentado else 1.5
             maos = [V(-.12 - .25 * (1 - k), alto - .75 * (1 - k), .1), V(.12 + .25 * (1 - k), alto - .75 * (1 - k), .1)]
-            diz = T("De tempos em tempos, um lembrete para esticar o corpo") if c["descanso_min"] else T("Sem lembrete de descanso")
+            diz = T("Um lembrete de tempos em tempos para esticar o corpo") if c["descanso_min"] else T("Sem lembrete")
         elif o == "luz":
             if c["luz"] and t % 1.8 < .3:
                 extra = lambda: (p.setBrush(Qt.NoBrush), p.setPen(QPen(QColor("#FFFFFF"), 22)), p.drawRect(self.rect()))
-            diz = T("Cada som também acende a borda da tela") if c["luz"] else T("Os avisos são só com som")
+            diz = T("Cada som acende a borda da tela") if c["luz"] else T("Avisos só com som")
         elif o == "letras":
             extra = lambda: self.texto(p, QPointF(self.width() * .5, 58), "Aa", 38 * c["tamanho"] / 100, QFont.DemiBold)
-            diz = T("As letras mudam ao fechar esta tela")
+            diz = T("O tamanho das letras muda ao fechar")
         else:
-            diz = (T("Sentado: as pernas não contam") if sentado else T("Só o braço que você usa conta") if sem else T("Todos os botões ficam na mão direita") if c["mao_unica"]
+            diz = (T("Sentado: as pernas ficam de fora") if sentado else T("Só o braço que você usa conta") if sem else T("Todos os botões na mão direita") if c["mao_unica"]
                    else T("Corpo inteiro, com as duas mãos"))
         self.chao(p)
         for i in (0, 1):
