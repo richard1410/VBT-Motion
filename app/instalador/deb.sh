@@ -56,5 +56,5 @@ fi
 exit 0
 FIM
 chmod 755 "$RAIZ/DEBIAN/postinst" "$RAIZ/DEBIAN/postrm" "$RAIZ"
-dpkg-deb --root-owner-group -Zzstd -z10 --build "$RAIZ" saida/VBT-Motion.deb
+dpkg-deb --root-owner-group -Zzstd -z9 --build "$RAIZ" saida/VBT-Motion.deb
 rm -rf "$RAIZ"
