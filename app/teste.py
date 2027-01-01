@@ -636,6 +636,7 @@ def t_maos_para_cima():
         def __init__(self, nome, cfg, cal):
             self.cam = type("C", (), dict(nome=nome, conectada=True, falhas=0))()
             self.tam, self.erro, self.vista, self.formas, self.sobe, self.vigia = (1920, 1080), None, None, None, False, mocap.Vigia()
+            self.luz = mocap.Luz()
 
         def historico(self, k=None):
             P = n.boneco(parado=True)
@@ -1577,7 +1578,7 @@ class RastreadorFalso:
     def __init__(self, nome, cfg, cal):
         self.cam = type("C", (), dict(nome=nome, conectada=True, falhas=0))()
         self.tam, self.erro, self.vista, self.formas, self.K, self.dist, self.fps = (1920, 1080), None, None, None, K, np.zeros(5), 30.
-        self.vigia = mocap.Vigia()
+        self.vigia, self.luz = mocap.Vigia(), mocap.Luz()
         self.antigo, self.ini = [], time.perf_counter()
 
     def historico(self, k=None):
@@ -1925,6 +1926,28 @@ def t_vigia():
     q[:, :380] = q[:, 640:] = 255  # janela
     v(q, *resto, 33.)
     assert v.luz == "contra"
+
+
+def t_luz():
+    """Clareia só quando falta luz em quem joga, aos poucos, e para na hora em que a pessoa desliga."""
+    px, conf = np.tile((640., 360.), (n.N, 1)), np.ones(n.N)
+    px[:33] += np.random.default_rng(1).uniform(-60, 60, (33, 2))
+    sala, noite = np.full((720, 1280, 3), 120, np.uint8), np.full((720, 1280, 3), 12, np.uint8)
+    janela = np.full_like(sala, 255)
+    janela[260:460, 540:740] = 15
+    x = mocap.Luz()
+    assert x(sala, px, conf, 1.) is sala and not x.age
+    passos = [x(noite, px, conf, 1 + k / 30).mean() for k in range(1, 90)]
+    assert max(np.diff(passos)) < 3 and passos[-1] > 30 and x.age, (max(np.diff(passos)), passos[-1])
+    assert x(noite, px, conf, 4., False) is noite and not x.age
+    assert mocap.Luz()(noite, None, None, 1.).mean() > 30  # escuro demais para achar alguém: vale a cena
+    y = mocap.Luz()
+    q = y(janela, px, conf, 1.)
+    assert y.age and q[360, 640, 0] > 35 and q[0, 0, 0] == 255
+    g = y.g
+    y(janela, None, None, 1.5)  # a pessoa sumiu por um instante: a luz não pula
+    assert y.g == g
+    assert mocap.Luz()(noite, px - 9999, conf, 1.).shape == noite.shape  # todos os pontos fora da imagem
 
 
 def t_camera_girada():

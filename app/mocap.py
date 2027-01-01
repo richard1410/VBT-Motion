@@ -32,7 +32,7 @@ PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, qu
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, virar="corpo", virar_de=25, virar_vel=90, andar="nao", andar_cm=12, inclinacao_mao=0.0, suavizacao_ms=40,
               contagem_s=6, teclado=True, rosto=True, vrto3d_hmd_height=None,
               perfil="vrchat", perfis={}, segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
-              interruptores={}, luz=False, avisos_vr=True, descanso_min=0, tamanho=100, giros={}, espelhos=[],
+              interruptores={}, luz=False, clarear=True, avisos_vr=True, descanso_min=0, tamanho=100, giros={}, espelhos=[],
               idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False, janela="")
 relogio = time.perf_counter
 
@@ -97,7 +97,7 @@ def problemas(c):
     if not isinstance(c["trackers"], list) or not all(isinstance(t, str) and t in n.GRUPOS for t in c["trackers"]):
         erros["trackers"] = f"só aceita {list(n.GRUPOS)}"
     for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), virar=tuple(VIRAR), andar=tuple(ANDAR), idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
-                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "avisos_vr"), (True, False))).items():
+                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "clarear", "avisos_vr"), (True, False))).items():
         if c[k] not in v:
             erros[k] = f"precisa ser um de {v}"
     tabela = lambda k, ok: isinstance(c[k], dict) and all(isinstance(a, str) and isinstance(b, str) and ok(a, b) for a, b in c[k].items())
@@ -437,6 +437,33 @@ def tampado(cfg):
     return n.tampada(cfg)
 
 
+class Luz:
+    """Falta luz em quem joga? Tira o ruído e clareia antes da IA, sem mexer na câmera. Só clarear piora: o ruído cresce junto e as mãos somem."""
+    ALVO, MENOR = 45, .57  # acima do ALVO a IA já enxerga bem; no MENOR, mais escuro não tem conserto, e o aviso de luz aparece
+
+    def __init__(self):
+        self.g, self.t, self.visto, self.age = None, 0., -9., False
+
+    def __call__(self, q, px, conf, t, liga=True):
+        """px, conf: a pessoa no quadro anterior, ou None. A luz é a do rosto e das mãos: com uma janela atrás a cena é clara e a pessoa não."""
+        if not liga:
+            self.g, self.age = None, False
+            return q
+        h, w = q.shape[:2]
+        p = px[:23][conf[:23] > .3].astype(int) if px is not None else np.zeros((0, 2), int)
+        p = p[((p >= 0) & (p < (w, h))).all(1)]
+        if len(p) > 4 or t - self.visto > 2:  # sumiu agora há pouco: fica como estava
+            m = np.median(q[p[:, 1], p[:, 0]].mean(1)) if len(p) > 4 else q[::16, ::16].mean()
+            quer = float(np.clip(np.log(self.ALVO / 255) / np.log(np.clip(m, 2, 250) / 255), self.MENOR, 1))
+            self.g = quer if self.g is None else self.g + min((t - self.t) / .7, 1) * (quer - self.g)  # devagar: a imagem não pisca
+            self.visto = t if len(p) > 4 else self.visto
+        self.t, self.age = t, self.g < (.95 if self.age else .85)  # o que a tela conta: com folga, para o texto não ficar trocando
+        if self.g > .97:
+            return q
+        lado = 2 * round(min(h, w) / 160 * min((1 - self.g) / .2, 1)) + 1
+        return cv2.LUT(cv2.GaussianBlur(q, (lado, lado), 0), (255 * (np.arange(256) / 255) ** self.g).astype(np.uint8))
+
+
 class Vigia:
     """De vez em quando olha o fundo da imagem: a câmera saiu do lugar? A luz atrapalha?"""
 
@@ -487,7 +514,7 @@ class Rastreador:
     def __init__(self, fonte, cfg, cal):
         self.cam, self.modelo, self.rosto, self.cal, self.formas = Camera(fonte, cfg), cfg["modelo"], cfg["rosto"] and not tampado(cfg), cal, None
         self.hist, self.trava, self.vista, self.fps, self.erro, self.ia = deque(maxlen=600), threading.Lock(), None, 0., None, 0.
-        self.tam, self.det, self.vigia = None, None, Vigia()
+        self.tam, self.det, self.vigia, self.cfg, self.luz = None, None, Vigia(), cfg, Luz()
         self.th = threading.Thread(target=self._loop, daemon=True)
         self.th.start()
 
@@ -506,6 +533,8 @@ class Rastreador:
                     self.K, self.dist = intrinsecos(self.cal, self.cam.nome, q.shape[1::-1])
                     self.det.ant, self.tam = None, q.shape[1::-1]
                 ini = relogio()
+                r = self.vista and self.vista[1]
+                q = self.luz(q, r and r[1], r and r[0][2], novo, self.cfg["clarear"])
                 r = self.det(q, self.K, self.dist)
                 falhas = 0
             except Exception as e:  # a IA pode falhar num quadro: recria antes de desistir
@@ -1061,7 +1090,8 @@ class Procura:
             while relogio() - ini < 1.2 and self.viva:
                 novo = c.espera(ult, .3)[1]
                 k, ult = k + (novo > ult), novo
-            self.achadas.append(dict(id=i, img=c.quadro, fps=k / 1.2, escura=c.quadro.mean() < 60))
+            img = Luz()(c.quadro, None, None, relogio(), cfg["clarear"])
+            self.achadas.append(dict(id=i, img=img, fps=k / 1.2, escura=img.mean() < 60))
         c.fecha()
 
     def fecha(self):

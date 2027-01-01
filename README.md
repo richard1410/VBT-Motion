@@ -92,7 +92,7 @@ It supports a standalone Quest, a headset connected to the PC, or no game at all
 
 **Small room?** Stand your phone upright and rotate the picture in the app. Your whole body fits from closer up. If your phone has a wide lens, the Android app can use it.
 
-If the light is bad or somebody bumps the camera, the app tells you.
+Dark room, or a window behind you? The app brightens the picture on its own, and you can turn that off. If it's still too dark, or somebody bumps the camera, it tells you.
 
 720p works up close and 1080p is plenty. Spend your effort on good light before you spend money on 4K.
 

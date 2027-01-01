@@ -574,7 +574,12 @@
   "Cabo USB": "USB cable",
   "Os celulares que já entraram vão precisar ler o QR de novo.": "Phones that already joined will need to scan the QR code again.",
   "Desligar": "Turn off",
-  "Câmeras a {ang:.0f} graus uma da outra. Mude a segunda de lugar até perto de 60.": "Cameras {ang:.0f} degrees apart. Move the second one until it's close to 60."
+  "Câmeras a {ang:.0f} graus uma da outra. Mude a segunda de lugar até perto de 60.": "Cameras {ang:.0f} degrees apart. Move the second one until it's close to 60.",
+  "Clarear a imagem": "Brighten picture",
+  "Imagem clareada": "Picture brightened",
+  "Não clarear": "Don't brighten",
+  "Clarear quando faltar luz": "Brighten when it's dark",
+  "Só a imagem que o programa lê. A câmera não muda.": "Only the picture the app reads. Your camera isn't changed."
  },
  "celular": {
   "Como você vai usar este celular?": "How will you use this phone?",

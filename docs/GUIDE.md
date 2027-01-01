@@ -282,6 +282,7 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 | Your face doesn't move | Is OSC on? Did you change avatars afterwards? The *Face* line says what the avatar accepts |
 | Movement shakes or lags | *Settings > Smoothing*: higher is smoother and slower |
 | The camera is slow | *Settings > Tracking > Light, for slower PCs* |
+| You don't want the picture brightened in the dark | *Settings > Brighten when it's dark*, or *Don't brighten* in the *Camera* line |
 | A warning about strong light behind you | Close the curtain, or face the window |
 | Anything else | *Help > Copy error report*, and [send it to us](https://github.com/richard1410/VBT-Motion/issues). Read it first: your user name is removed, but folder names and device names from your PC may show up |
 

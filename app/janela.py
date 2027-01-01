@@ -393,6 +393,7 @@ class Configuracoes(QDialog):
         lisa.setToolTip(T("Mais alto: movimento liso, resposta mais lenta."))
         mao = Barra(T("Inclinação da mão"), (-90, 90), round(c["inclinacao_mao"]), lambda x: f"{x}°", vivo("inclinacao_mao"))
         mao.setToolTip(T("Para quando o laser do jogo aponta torto."))
+        self.clarear = caixa(T("Clarear quando faltar luz"), c["clarear"], T("Só a imagem que o programa lê. A câmera não muda."))
         self.idioma = QComboBox()
         for k, x in IDIOMAS.items():
             self.idioma.addItem(x, k)
@@ -419,6 +420,7 @@ class Configuracoes(QDialog):
         campo(e, T("Quadrado do tabuleiro"), self.quad, T("Meça um quadrado impresso com a régua.")).setVisible(len(c["cameras"]) == 2)
         secao(d, T("Movimento"))
         campo(d, T("Rastreamento"), self.modelo)
+        d.addWidget(self.clarear)
         d.addWidget(lisa)
         d.addWidget(mao)
         q_extras = campo(d, T("Trackers extras"), extras)
@@ -483,7 +485,7 @@ class Configuracoes(QDialog):
         destino, headset = self.onde.valor()
         ip = self.ip.text().strip()
         return dict(idioma=self.idioma.currentData() if self.idioma.currentData() != atual() else self.dona.cfg["idioma"], destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), avisos_vr=self.avisos.isChecked(), altura=self.altura.value() / 100, modo=self.modo.valor(), modelo=self.modelo.valor(),
-                    teclado=self.teclado.isChecked(), rosto=self.rosto.isChecked(),
+                    teclado=self.teclado.isChecked(), rosto=self.rosto.isChecked(), clarear=self.clarear.isChecked(),
                     quadrado_mm=self.quad.value(), trackers=["quadril", "pes"] + [k for k, x in self.extras.items() if x.isChecked()])
 
 
@@ -716,7 +718,7 @@ class Janela(QMainWindow):
 
         def aceita():
             novos = q.novos()
-            mudou = any(self.cfg[k] != v for k, v in novos.items() if k != "quadrado_mm")
+            mudou = any(self.cfg[k] != v for k, v in novos.items() if k not in ("quadrado_mm", "clarear"))
             self.cfg.update(novos)
             self.salva()
             if novos["idioma"] not in ("", atual()):
@@ -1088,10 +1090,17 @@ class Janela(QMainWindow):
         elif m.ultimo and 0 < min(fps) < 12 and self.cfg["modelo"] == "full" and mocap.relogio() - m.ultimo < .5:
             self.linhas["camera"].poe(False, T("Lento demais para jogar"), (T("Usar modelo leve"), self.leve))
         elif luz := next((r.vigia.luz for r in m.rs if r.vigia.luz), None):
-            self.linhas["camera"].poe(None, T("Está escuro. Acenda uma luz na sua frente") if luz == "escuro" else T("Luz forte atrás de você. Feche a cortina ou vire a câmera"), None)
+            self.linhas["camera"].poe(None, T("Está escuro. Acenda uma luz na sua frente") if luz == "escuro" else T("Luz forte atrás de você. Feche a cortina ou vire a câmera"),
+                                       None if self.cfg["clarear"] else (T("Clarear a imagem"), self.clareia))
+        elif any(r.luz.age for r in m.rs):
+            self.linhas["camera"].poe(True, T("Imagem clareada"), (T("Não clarear"), self.clareia))
         else:
             self.linhas["camera"].poe(True, T("Profundidade medida por duas câmeras") if m.medida else T("Profundidade estimada por uma câmera"), None)
         self.linhas["pose"].poe(m.corpo.pronto or None, T("Calibrada") if m.corpo.pronto else T("Falta calibrar"), None)
+
+    def clareia(self):
+        self.cfg["clarear"] = not self.cfg["clarear"]  # a câmera aberta lê isto a cada quadro
+        self.salva()
 
     def leve(self):
         self.cfg["modelo"] = "lite"

@@ -282,6 +282,7 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 | Rosto não mexe | OSC ligado? Trocou de avatar depois? A linha *Rosto* diz o que o avatar aceita |
 | Movimento treme ou atrasa | Configurações, *Suavização*: mais alto é mais liso e mais lento |
 | Câmera lenta | Configurações, *Rastreamento, Leve* |
+| Você não quer a imagem clareada no escuro | *Configurações > Clarear quando faltar luz*, ou *Não clarear* na linha *Câmera* |
 | Aviso de luz forte atrás | Feche a cortina, ou fique com a janela na sua frente |
 | Outro erro | *Ajuda, Copiar relatório de erro* |
 
