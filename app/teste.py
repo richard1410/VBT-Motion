@@ -600,6 +600,10 @@ def t_motor():
     """Boneco transmite, pausa solta; câmera ausente avisa; IA quebrada vira erro explicado, e tudo fecha."""
     m = mocap.Motor(dict(CFG), boneco=True)
     espera(lambda: m.d and m.quadros())
+    for destino, vmt, diz in (("steamvr", "OK", "mãos"), ("steamvr", "", "sem resposta"), ("headset_pc", "OK", "SteamVR, os trackers" if mocap.WINDOWS else "VRChat"), ("quest", "", "VRChat")):
+        x = mocap.Motor.__new__(mocap.Motor)  # só o texto: manda olhar onde o boneco aparece de verdade
+        x.__dict__.update(erro=None, boneco=True, pausa=False, grava=None, cfg={**CFG, "destino": destino}, vmt=vmt)
+        assert diz in x.situacao()[2], x.situacao()
     m.pede("pausar")
     espera(lambda: m.situacao()[0] == "pausa")
     m.fecha()

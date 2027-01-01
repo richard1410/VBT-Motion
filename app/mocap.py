@@ -1023,13 +1023,16 @@ class Motor:
             return "erro", T("O rastreamento parou"), explica(self.erro)
         if self.boneco:
             if self.pausa:
-                return "pausa", T("Pausado"), T("O boneco do SteamVR parou.")
+                return "pausa", T("Pausado"), T("O boneco parou.")
             if self.grava:
                 return "teste", *self._gravando()
             if self.cfg["destino"] == "vmc":
                 return "teste", T("Teste sem câmera"), T("O avatar deve acenar e mexer os dedos no outro programa.")
-            return "teste", T("Teste sem câmera"), (T("No SteamVR, a visão, as mãos e os dedos devem se mexer.") if self.vmt == "OK"
-                                                 else T("SteamVR sem resposta. O que falta está ao lado."))
+            if por_osc(self.cfg):
+                return "teste", T("Teste sem câmera"), T("No VRChat, com o OSC ligado e o corpo calibrado, quadril e pés devem se mexer.")
+            if self.vmt != "OK":
+                return "teste", T("Teste sem câmera"), T("SteamVR sem resposta. O que falta está ao lado.")
+            return "teste", T("Teste sem câmera"), T("No SteamVR, os trackers do corpo devem se mexer.") if self.cfg["destino"] == "headset_pc" else T("No SteamVR, a visão, as mãos e os dedos devem se mexer.")
         if not self.rs or not self.rs[0].tam or not any(r.cam.conectada for r in self.rs):
             caiu = self.rs and self.rs[0].tam
             if caiu or (self.rs and self.rs[0].cam.falhas):
