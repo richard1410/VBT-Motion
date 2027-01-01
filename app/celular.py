@@ -23,7 +23,7 @@ import numpy as np
 
 from idioma import LINGUAS, T
 from nucleo import NADA, euler, rot
-from saida import ip_local
+from rede import Tunel, redes, responde
 from sensores import EIXOS, matriz
 
 AQUI = Path(__file__).parent
@@ -31,6 +31,8 @@ PORTA_USB, PORTA = 8765, 8766
 FOV = 96.  # graus por olho, na horizontal e na vertical; o VRto3D é ajustado para o mesmo valor
 ATRASO_IMAGEM = .045  # entre a rotação chegar ao jogo e aparecer na tela capturada
 MAIOR, QUADRO, CONEXOES = 65536, 8 << 20, 8  # maior mensagem de cada papel: só a câmera manda coisa grande
+LONGE = (1280, 720, 30)  # pela internet a imagem é menor: a subida do 4G costuma ser curta
+CODEC = {b"\2": "h264", b"\3": "vp8"}  # o aplicativo manda H.264; o navegador que não souber manda VP8
 PAPEIS = ("sensor", "headset", "camera")
 APP = "io.github.richard1410.vbtmotion"
 ARQUIVOS = {"/letra.ttf": ("letra/AtkinsonHyperlegibleNext-Regular.ttf", "font/ttf"), **{f"/fig/{k}.webp": (f"poses/celular_{k}.webp", "image/webp") for k in PAPEIS}}
@@ -49,8 +51,8 @@ def arruma(giro, espelho, faz):
 BOTOES = ("gatilho", "punho", "menu", "pulo")
 
 
-def certificado(ip, arq):
-    """O navegador só libera o giroscópio em página segura: faz um certificado próprio, guardado para o celular não reclamar toda vez."""
+def certificado(ips, arq):
+    """O navegador só libera a câmera e o giroscópio em página segura: faz um certificado próprio. É o mesmo até vencer, ainda que o PC mude de endereço: é por ele que o aplicativo reconhece o PC."""
     from datetime import datetime, timedelta, timezone
 
     from cryptography import x509
@@ -60,15 +62,14 @@ def certificado(ip, arq):
     if arq.exists():
         try:
             velho = x509.load_pem_x509_certificate(arq.read_bytes())
-            nomes = velho.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.IPAddress)
-            if ipaddress.ip_address(ip) in nomes and velho.not_valid_after_utc > agora + timedelta(days=7):
+            if velho.not_valid_after_utc > agora + timedelta(days=7):
                 return arq
         except ValueError:
             pass
     k, nome = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "VBT-Motion")])
     c = (x509.CertificateBuilder().subject_name(nome).issuer_name(nome).public_key(k.public_key()).serial_number(x509.random_serial_number())
          .not_valid_before(agora - timedelta(days=1)).not_valid_after(agora + timedelta(days=365))
-         .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(ip))]), False).sign(k, hashes.SHA256()))
+         .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(i)) for i in ips]), False).sign(k, hashes.SHA256()))
     arq.write_bytes(k.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()) + c.public_bytes(ser.Encoding.PEM))
     return arq
 
@@ -100,6 +101,7 @@ class Ligacao:
         self.q, self.mandos, self.yaw0, self.voo = deque(maxlen=60), None, None, 0
         self.qualidade, self.enviado = 60, deque(maxlen=4)
         self.video, self.quadro, self.n, self.giro, self.espelho, self.chegou = None, None, 0, 0, False, threading.Condition()
+        self.longe = False  # veio pela internet
 
     def manda(self, dados, tipo=None):
         """Quadro WebSocket do servidor: texto (dict) ou binário (bytes)."""
@@ -140,7 +142,7 @@ class Ligacao:
 
     @property
     def viva(self):
-        return time.perf_counter() - self.visto < .5
+        return time.perf_counter() - self.visto < (2.5 if self.longe else .5)
 
 
 class Fonte:
@@ -169,7 +171,7 @@ class Celular:
     def __init__(self, sensores=None, pede=lambda x: None, porta=PORTA, porta_usb=PORTA_USB, tela=tela_vrto3d, pasta=AQUI):
         self.sensores, self.pede, self.tela, self.chave, self.viva = sensores, pede, tela, secrets.token_urlsafe(16), True
         self.ligacoes, self.trava, self.aviso, self.imagem = [], threading.Lock(), None, None
-        self.html, self.ip, self.servidores = pagina(), ip_local(), []
+        self.html, self.servidores, self.tunel, self.bateu = pagina(), [], None, 0.
         self.camera, self.digital, self.arq = (1920, 1080, 60), "", pasta / "celulares.json"
         try:
             self.pares = {str(k): str(v) for k, v in json.loads(self.arq.read_text("utf8")).items()}  # aparelho -> sha256 da senha que demos a ele
@@ -181,7 +183,7 @@ class Celular:
                 s.daemon_threads = True
                 if seguro:
                     c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-                    arq = certificado(self.ip, pasta / "celular.pem")
+                    arq = certificado(redes()[0] or ["127.0.0.1"], pasta / "celular.pem")
                     c.load_cert_chain(arq)
                     self.digital = base64.urlsafe_b64encode(hashlib.sha256(ssl.PEM_cert_to_DER_cert(re.search("-----BEGIN CERT.+", arq.read_text(), re.S)[0])).digest()).decode().rstrip("=")
                     s.socket = c.wrap_socket(s.socket, server_side=True, do_handshake_on_connect=False)  # na thread da conexão: ninguém trava os outros
@@ -194,12 +196,35 @@ class Celular:
                 continue
             self.servidores.append(s)
             threading.Thread(target=s.serve_forever, kwargs=dict(poll_interval=.2), daemon=True).start()
+        if len(self.servidores) == 2:
+            self._ouve(self.servidores[1].server_address[1])
         self.th = threading.Thread(target=self._video, daemon=True)
         self.th.start()
 
+    def _ouve(self, porta):
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            u.bind(("0.0.0.0", porta))
+        except OSError:  # só serve para achar o PC quando o endereço dele muda
+            return u.close()
+        threading.Thread(target=responde, args=(self.digital, porta, lambda: self.viva, u), daemon=True).start()
+
     def url(self):
-        """Depois do ponto vai a digital do certificado: com ela o aplicativo sabe que fala com este PC, sem aviso nem pergunta."""
-        return f"https://{self.ip}:{self.servidores[-1].server_address[1]}/#{self.chave}.{self.digital}" if self.servidores else ""
+        """Depois do ponto vai a digital do certificado: com ela o aplicativo sabe que fala com este PC, sem aviso nem pergunta. Em "o", os outros endereços do PC, para ele tentar."""
+        ips = redes()[0] or ["127.0.0.1"]
+        outros = "?o=" + ",".join(ips[1:]) if ips[1:] else ""
+        return f"https://{ips[0]}:{self.servidores[-1].server_address[1]}/{outros}#{self.chave}.{self.digital}" if len(self.servidores) == 2 else ""
+
+    def internet(self, sim=True):
+        """Liga ou desliga o caminho pela internet. Não corta quem está filmando por ele."""
+        if sim and not self.tunel and self.servidores:
+            self.tunel = Tunel(self.servidores[0].server_address[1])
+        elif not sim and self.tunel and not any(x.longe for x in list(self.ligacoes)):
+            velho, self.tunel = self.tunel, None
+            threading.Thread(target=velho.fecha, daemon=True).start()
+
+    def url_internet(self):
+        return f"{self.tunel.url}/#{self.chave}" if self.tunel and self.tunel.url else ""
 
     def cameras(self):
         """Os celulares que estão mandando imagem agora."""
@@ -229,6 +254,8 @@ class Celular:
 
     def fecha(self):
         self.viva = False
+        if self.tunel:
+            self.tunel.fecha()
         for s in self.servidores:
             s.shutdown()
             s.server_close()
@@ -258,10 +285,10 @@ class Celular:
             except ImportError:
                 x.manda({"erro": "camera"})
                 return
-            x.video = av.CodecContext.create("h264", "r")
-            x.video.thread_count = 1  # com mais, ele segura quadros para dividir o trabalho
-        oi_dele = {"ok": 1, "fov": FOV, "camera": self.camera}
-        if leu and oi.get("app"):  # da próxima vez, este aplicativo entra sem ler o QR
+            x.video = {}
+        pede = LONGE if x.longe and np.prod(self.camera) > np.prod(LONGE) else self.camera
+        oi_dele = {"ok": 1, "fov": FOV, "camera": pede, "longe": int(x.longe)}
+        if leu and oi.get("app") and not x.longe:  # da próxima vez, este aplicativo entra sem ler o QR
             oi_dele["par"] = secrets.token_urlsafe(24)
             self.pares = {**dict(list(self.pares.items())[-19:]), x.id: resumo(oi_dele["par"])}
             self.arq.write_text(json.dumps(self.pares), "utf8")
@@ -284,11 +311,14 @@ class Celular:
     def recebe(self, x, tipo, b, t):
         x.visto = t
         if tipo == 2:
-            if x.video and b[:1] == b"\2":
+            if x.video is not None and b[:1] in CODEC:
                 import av
                 x.manda({"v": 1})  # o celular mede o atraso por aqui, e baixa a qualidade antes de ele crescer
+                if b[:1] not in x.video:
+                    x.video = {b[:1]: av.CodecContext.create(CODEC[b[:1]], "r")}
+                    x.video[b[:1]].thread_count = 1  # com mais, ele segura quadros para dividir o trabalho
                 try:
-                    qs = x.video.decode(av.Packet(b[1:]))
+                    qs = x.video[b[:1]].decode(av.Packet(b[1:]))
                 except av.FFmpegError:  # começou no meio ou veio um pedaço ruim: o próximo quadro inteiro conserta
                     return
                 if qs:
@@ -316,7 +346,7 @@ class Celular:
         if "ack" in m:
             x.voo = max(0, x.voo - 1)
             if x.enviado:  # rede lenta: imagem pior chega antes, e atraso enjoa mais que imagem feia
-                x.qualidade = int(np.clip(x.qualidade + (2 if t - x.enviado.popleft() < .045 else -6), 25, 80))
+                x.qualidade = int(np.clip(x.qualidade + (2 if t - x.enviado.popleft() < (.25 if x.longe else .045) else -6), 25, 80))
         if m.get("giro") in (0, *GIRA):
             x.giro, x.espelho = m["giro"], bool(m.get("espelho"))
         if "p" in m:
@@ -413,6 +443,7 @@ class _Pagina(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
+        self.cel.bateu = time.perf_counter()
         if self.path.split("?")[0] == "/":
             return self._responde(200, self.cel.html, "text/html")
         if self.path in ARQUIVOS:
@@ -430,6 +461,7 @@ class _Pagina(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
         x = Ligacao(self.connection, self.rfile)
+        x.longe = "Cf-Ray" in self.headers  # quem põe é o túnel
         try:
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self.cel.atende(x)

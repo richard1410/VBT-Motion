@@ -24,7 +24,6 @@ from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, NUMERO, Acoes
 from idioma import AQUI, DADOS, IDIOMAS, T, dec, escolhe
 from rosto import Rosto
-from saida import ip_local
 from sensores import PARTES, Sensores, nome_custom
 
 VERSAO = "5.2.1"
@@ -244,7 +243,7 @@ def servidor_celular(cfg):
     global CEL
     with TRAVA_CEL:
         usa = cfg["celular"] or cfg["headset"] or any(str(c).startswith("celular/") for c in cfg["cameras"])
-        if CEL and (not usa or CEL.aviso or CEL.ip != ip_local()):  # mudou de rede ou a porta estava ocupada: começa de novo
+        if CEL and (not usa or CEL.aviso):  # a porta estava ocupada: começa de novo
             CEL.fecha()
             CEL = None
         if usa:

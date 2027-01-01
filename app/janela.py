@@ -22,7 +22,7 @@ import mocap
 import nucleo as n
 from bvh import Gravacao
 from celular import arruma, vira
-from dialogos import Acessibilidade, CelularCamera, Controles, Dispositivos, DuasCameras, Gestos, Virar
+from dialogos import Acessibilidade, Controles, Dispositivos, DuasCameras, Gestos, LigarCelular, Virar
 from idioma import IDIOMAS, LINGUAS, T, atual
 from painel_vr import ALTURA, LARGURA, Painel
 from perfis import BOTOES, perfil
@@ -523,7 +523,7 @@ class Janela(QMainWindow):
         ve.addSpacing(10)
         ve.addWidget(self.pergunta, 0, Qt.AlignLeft)
         ve.addSpacing(6)
-        self.b_celular = botao(T("Usar o celular como câmera"), lambda: self.abre(CelularCamera))
+        self.b_celular = botao(T("Usar o celular como câmera"), lambda: self.abre(LigarCelular))
         ve.addWidget(self.b_celular, 0, Qt.AlignLeft)
         ve.addStretch()
         self.cheio = ve

@@ -8,6 +8,7 @@ import numpy as np
 from entrada import Entrada, junta
 import nucleo as n
 from nucleo import Suavizador, euler, quat
+from rede import redes
 from sensores import VMC_PAI, le_osc, matriz
 
 VMT, VMT_RETORNO, OPENTRACK = 39570, 39571, 4242
@@ -138,20 +139,8 @@ def pacotes_vmc(corpo, t, rosto={}):
     return [pacote(msgs[i:i + 14]) for i in range(0, len(msgs), 14)]
 
 
-def ip_local():
-    """Endereço deste PC na rede de casa. Conectar um UDP não envia nada: só pergunta ao sistema qual placa usaria."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(("10.255.255.255", 1))
-        return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        s.close()
-
-
 def meus_ips():
-    return {i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)} | {"127.0.0.1", ip_local()}
+    return {i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)} | {"127.0.0.1", *redes()[0]}
 
 
 def procura_quest(limite=2.):

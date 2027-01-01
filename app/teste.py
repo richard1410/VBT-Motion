@@ -1454,7 +1454,6 @@ def t_celular_camera():
         assert cam.quadro[100, 200, 2] > 180 > 60 > cam.quadro[500, 200, 2]  # um quarto de volta no sentido do relógio: a esquerda vai para cima
         mocap.Celular, antes = lambda **_: c, mocap.Celular
         m = mocap.Procura({**CFG, "celular": True}, total=0)
-        c.ip = mocap.ip_local()
         th = threading.Thread(target=filma, args=(a, e, range(240)), daemon=True)
         th.start()
         espera(lambda: m.achadas)
@@ -1725,7 +1724,7 @@ def t_telas_em_ingles():
     mocap.CFG.write_text(json.dumps(dict(idioma="en")))
     try:
         j = janela.Janela()
-        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar, dialogos.CelularCamera):
+        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar, dialogos.LigarCelular):
             j.abre(tela)
         j.configurar()
         j.controles()

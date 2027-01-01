@@ -10,13 +10,13 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboB
                                QWidget)
 
 import mocap
+import rede
 from cena import CorpoSensores, Exemplo, SalaCameras, SalaVirar
 from conforto import ANDAR, VIRAR
 from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, POSES
 from idioma import T, dec
 from perfis import BOTOES, LADOS, LETRAS, PRONTOS, apaga, cria, efeito, instalados, meu, nomes, perfil
-from saida import ip_local
 from sensores import PARTES, nome_custom
 from visual import ACESO, CAMPO, DIR, ESQ, PALCO, TEXTO, Barra, Opcoes, botao, cabe, campo, figura, fonte, rotulo, secao
 
@@ -202,54 +202,107 @@ def desenha_qr(txt, lado):
     return QPixmap.fromImage(img).scaled(k * len(q), k * len(q), Qt.KeepAspectRatio, Qt.FastTransformation)
 
 
-class CelularCamera(Tela):
-    """Dois QR: um instala o aplicativo, o outro liga o celular. Quando a imagem chega, ela já aparece na escolha de câmera."""
+CAMINHOS = dict(rede="Mesma rede", internet="Pela internet", cabo="Cabo USB")
+
+
+class LigarCelular(Tela):
+    """Um QR só. A pessoa diz por onde o celular vem, e a tela conta o que está acontecendo até ele chegar."""
 
     def __init__(self, dona):
-        super().__init__(dona, T("Usar o celular como câmera"))
+        super().__init__(dona, T("Ligar o celular"))
         self.cfg["celular"] = True
         self.dona.salva()
-        self.url, self.cel = None, mocap.servidor_celular(self.cfg)
-        lados, self.qr = QHBoxLayout(), QLabel()
-        lados.setSpacing(28)
-        self.app = QLabel()
-        self.app.setPixmap(desenha_qr(BAIXA, 210))
-        self.app.setAccessibleName(T("QR para baixar o aplicativo: {link}", link=BAIXA))
+        self.cel, self.url, self.desde = mocap.servidor_celular(self.cfg), None, mocap.relogio()
+        self.por = Opcoes(T("Por onde o celular vem"), {k: T(t) for k, t in CAMINHOS.items()}, "internet" if self.cel.tunel else "rede", self._por)
+        self.v.addWidget(self.por)
+        meio, lado, self.qr, self.como, self.estado = QHBoxLayout(), QVBoxLayout(), QLabel(alignment=Qt.AlignCenter), rotulo(px=15), rotulo(px=15, peso=QFont.DemiBold)
+        self.qr.setFixedSize(264, 264)
+        self.qr.setStyleSheet(f"background: {PALCO}; border-radius: 4px;")
+        self.qr.setWordWrap(True)
         self.qr.setAccessibleName(T("QR que liga o celular a este PC"))
-        for q, a, b in ((self.app, T("1. Instale o aplicativo"), T("Aponte a câmera do celular para este QR. É para Android 7 ou mais novo. Se ele perguntar, permita instalar pelo navegador.")),
-                        (self.qr, T("2. Leia este com o aplicativo"), T("Abra o VBT-Motion no celular, toque em Ler o QR do PC e escolha Câmera. O celular precisa estar no mesmo Wi-Fi."))):
-            c = QVBoxLayout()
-            c.setSpacing(8)
-            c.addWidget(rotulo(a, 16, peso=QFont.DemiBold))
-            c.addWidget(q)
-            c.addWidget(rotulo(b, 13))
-            c.addStretch()
-            lados.addLayout(c, 1)
-        self.v.addLayout(lados)
-        self.estado = rotulo(px=15)
+        meio.setSpacing(22)
+        meio.addWidget(self.qr, 0, Qt.AlignTop)
+        lado.setSpacing(14)
+        lado.addWidget(self.como)
+        self.b_cabo = botao(T("Procurar o celular no cabo"), lambda: cabo(self, self.cel))
+        lado.addWidget(self.b_cabo, 0, Qt.AlignLeft)
+        lado.addStretch()
+        meio.addLayout(lado, 1)
+        self.v.addSpacing(4)
+        self.v.addLayout(meio)
+        self.v.addSpacing(4)
         self.v.addWidget(self.estado)
         self.v.addStretch()
-        self.cabo = botao(T("Usar cabo USB"), self._cabo)
-        self.cabo.setToolTip(T("Mais estável que o Wi-Fi, e carrega o celular enquanto você joga."))
-        self.fim(self.cabo)
-        self.resize(620, 460)
+        self.fim(botao(T("Aplicativo para Android"), lambda: Aplicativo(self).exec()))
+        self.resize(660, 470)
         self.passo = QTimer(self, interval=250)
         self.passo.timeout.connect(self.atualiza)
         self.passo.start()
-        self.atualiza()
+        self._por(self.por.valor())
 
-    def _cabo(self):
-        cabo(self, self.cel)
+    def _por(self, v):
+        self.cel.internet(v == "internet")
+        self.desde = mocap.relogio()
+        self.b_cabo.setVisible(v == "cabo")
+        self.como.setText(dict(
+            rede=T("1. Aponte a câmera do celular para o QR e abra o endereço.\n2. O navegador avisa que a conexão não é particular: o endereço é deste PC, não de um site. Toque em Avançado e em Continuar.\n3. Escolha Câmera.\n\n"
+                   "O PC pode estar no cabo e o celular no Wi-Fi, desde que seja o mesmo roteador."),
+            internet=T("1. Aponte a câmera do celular para o QR e abra o endereço.\n2. Escolha Câmera.\n\nServe de qualquer rede, até do 4G. A imagem passa pelos servidores da Cloudflare, chega com mais atraso e gasta perto de 1 GB por hora."),
+            cabo=T("1. No Android, ligue a depuração USB nas opções do desenvolvedor.\n2. Ligue o cabo e aceite o aviso na tela do celular.\n3. Clique no botão abaixo.\n\nÉ o caminho com menos atraso."))[v])
+        self.atualiza()
 
     def atualiza(self):
         self.cel = mocap.CEL or self.cel
-        if self.cel.url() != self.url:
-            self.url = self.cel.url()
-            if self.url:
-                self.qr.setPixmap(desenha_qr(self.url, 210))
-        x = next(iter(self.cel.cameras()), None)
-        self.estado.setText(self.cel.aviso or (T("{nome} mandando imagem de {w} x {h}. Pode fechar esta tela.", nome=x.nome, w=x.quadro.width, h=x.quadro.height) if x
-                                               else T("Esperando o celular. Se ele não conectar, libere o programa no firewall para redes privadas, ou use o cabo.")))
+        por, c = self.por.valor(), self.cel
+        url = dict(rede=c.url(), internet=c.url_internet(), cabo="")[por]
+        if por == "internet" and not url and c.tunel:
+            self.qr.setText(c.tunel.estado())
+        if url != self.url:
+            self.url = url
+            if url:
+                self.qr.setPixmap(desenha_qr(url, 256))
+        self.qr.setVisible(por != "cabo")
+        x = next(iter(c.cameras()), None) or next((x for x in list(c.ligacoes) if x.viva), None)
+        self.estado.setText(c.aviso or (chegou(x) if x else self._falta(por)))
+
+    def _falta(self, por):
+        """O que impede, do mais certo para o mais provável."""
+        if mocap.relogio() - self.cel.bateu < 60:
+            return T("O celular abriu a página. Agora escolha Câmera nele.")
+        muro = rede.muro(self.cel.servidores[-1].server_address[1]) if por == "rede" and self.cel.servidores else ""
+        if por == "rede" and rede.redes()[1]:
+            return T("Há uma VPN ligada neste PC, e ela costuma barrar o celular. Desligue a VPN ou use Pela internet.")
+        if por == "rede" and not rede.redes()[0]:
+            return T("Este PC está sem rede. Ligue o Wi-Fi ou o cabo de rede, ou use Cabo USB.")
+        if muro:
+            return T("O firewall deste PC está ligado. Para o celular entrar, rode no terminal:  {comando}", comando=muro)
+        if por == "rede" and mocap.relogio() - self.desde > 20:
+            return T("Ainda nada. Se a página não abre no celular, a rede ou o firewall está barrando: use Pela internet.")
+        return T("Esperando o celular")
+
+
+def chegou(x):
+    if x.papel == "camera" and x.quadro is not None:
+        return T("{nome} filmando em {w} x {h}. Pode fechar esta tela.", nome=x.nome, w=x.quadro.width, h=x.quadro.height)
+    return f"{x.nome}: {T(PAPEL[x.papel])}" + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "")
+
+
+class Aplicativo(QDialog):
+    """O QR que baixa o aplicativo."""
+
+    def __init__(self, dona):
+        super().__init__(dona)
+        self.setWindowTitle(T("Aplicativo para Android"))
+        v, qr = QVBoxLayout(self), QLabel(alignment=Qt.AlignCenter)
+        v.setContentsMargins(20, 20, 20, 16)
+        v.setSpacing(14)
+        qr.setPixmap(desenha_qr(BAIXA, 230))
+        qr.setAccessibleName(T("QR para baixar o aplicativo: {link}", link=BAIXA))
+        v.addWidget(rotulo(T("Filma em 60 fps, continua com a tela apagada e reconhece este PC da próxima vez. Android 7 ou mais novo.")))
+        v.addWidget(qr)
+        v.addWidget(rotulo(T("Depois de instalar, abra e toque em Ler o QR do PC."), 13, "apagado"))
+        v.addWidget(botao(T("Fechar"), self.close), 0, Qt.AlignRight)
+        self.setFixedWidth(360)
 
 
 def cabo(tela, cel):
@@ -285,20 +338,13 @@ class Dispositivos(Tela):
         self.usa.setEnabled(not self.cfg["headset"])
         self.usa.toggled.connect(self._celular)
         self.v.addWidget(self.usa)
-        self.qr, self.como, h, lado = QLabel(), rotulo(px=13), QHBoxLayout(), QVBoxLayout()
-        self.cabo = botao(T("Usar cabo USB (Android)"), self._cabo)
-        self.qr.setAccessibleName(T("QR da página do celular"))
-        h.setSpacing(14)
-        h.addWidget(self.qr, 0, Qt.AlignTop)
-        lado.addWidget(self.como)
-        lado.addWidget(self.cabo, 0, Qt.AlignLeft)
-        lado.addStretch()
-        h.addLayout(lado, 1)
-        self.v.addLayout(h)
+        self.ligados = rotulo(px=13, nome="apagado")
+        self.v.addWidget(self.ligados)
+        self.v.addWidget(botao(T("Ligar um celular"), self._liga), 0, Qt.AlignLeft)
         self.v.addStretch()
         self.fim()
         self.resize(960, 640)
-        self.url, self.passo = None, QTimer(self, interval=250)
+        self.passo = QTimer(self, interval=250)
         self.passo.timeout.connect(self.atualiza)
         self.passo.start()
         self.atualiza()
@@ -310,8 +356,9 @@ class Dispositivos(Tela):
         self.dona.salva()
         self.dona.voltar()
 
-    def _cabo(self):
-        cabo(self, self.dona.sessao.cel)
+    def _liga(self):
+        self.usa.setChecked(True)
+        self.dona.abre(LigarCelular)
 
     def atualiza(self):
         s = self.dona.sessao
@@ -334,20 +381,10 @@ class Dispositivos(Tela):
             self.vazio.setText(T("Outro programa está usando a porta dos trackers, quase sempre o SlimeVR Server. Nele, ligue a saída VMC para a porta 39539. Ou feche-o e reabra este programa: "
                                "os trackers passam a falar direto com ele."))
         else:
-            self.vazio.setText(T("Nenhum ainda. Ligue o tracker SlimeVR na mesma rede deste PC ({ip}). No owoTrack, use esse endereço e a porta 6969.", ip=ip_local()))
-        c = m and m.cel
-        self.qr.setVisible(bool(c and c.url()))
-        self.cabo.setVisible(self.qr.isVisible())
-        self.como.setVisible(self.usa.isChecked())
-        if c and c.url() != self.url:
-            self.url = c.url()
-            if self.url:
-                self.qr.setPixmap(desenha_qr(self.url, 190))
-        if self.como.isVisible():
-            lig = [f"{x.nome}: {T(PAPEL[x.papel])}" + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "") for x in list(c.ligacoes)] if c else []
-            self.como.setText((c.aviso if c else "") or "\n".join(lig) or T("Com o aplicativo, toque em Ler o QR do PC. O celular precisa estar no mesmo Wi-Fi.\n\n"
-                              "Sem ele, aponte a câmera do celular para o QR. O navegador vai dizer que a página não é segura, porque quem a criou foi este PC: "
-                              "toque em Avançado e em Continuar.\n\nSe não abrir, libere o programa no firewall para redes privadas."))
+            self.vazio.setText(T("Nenhum ainda. Ligue o tracker SlimeVR na mesma rede deste PC ({ip}). No owoTrack, use esse endereço e a porta 6969.", ip=rede.ip_local()))
+        lig = [chegou(x) for x in list(mocap.CEL.ligacoes)] if mocap.CEL else []
+        self.ligados.setVisible(bool(lig))
+        self.ligados.setText("\n".join(lig))
 
 
 class Pose(QAbstractButton):
