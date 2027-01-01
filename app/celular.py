@@ -59,7 +59,9 @@ def certificado(ips, arq):
     from cryptography.hazmat.primitives import hashes, serialization as ser
     from cryptography.hazmat.primitives.asymmetric import ec
     agora = datetime.now(timezone.utc)
-    if arq.exists():
+    arq.touch(0o600)
+    arq.chmod(0o600)  # a chave é só de quem usa este programa, e não das outras contas do computador
+    if arq.stat().st_size:
         try:
             velho = x509.load_pem_x509_certificate(arq.read_bytes())
             if velho.not_valid_after_utc > agora + timedelta(days=7):

@@ -205,8 +205,9 @@ function chegou(m, eu) {
     $("f_luz").hidden = !m.luz; $("f_aberta").hidden = !m.aberta;
     if (marcado("aberta")) APP.ajeita(false, true);
   }
-  if (m.filmando) estado(T("Filmando"), `${m.filmando[0]} x ${m.filmando[1]}, ${m.filmando[2]} fps. ` + T("Apoie o celular em algo firme e, no PC, escolha esta imagem."));
-  if (m.caiu) { eu.pronto = false; estado(T("Reconectando"), LONGE ? T("Confira a internet do celular e do PC. Se o programa foi reaberto, leia o QR de novo.") : T("Confira se o programa está aberto no PC e se os dois estão na mesma rede.")); }
+  if (m.filmando) estado(T("Filmando"), filme.dito = `${m.filmando[0]} x ${m.filmando[1]}, ${m.filmando[2]} fps. ` + T("Apoie o celular em algo firme e, no PC, escolha esta imagem."));
+  if (m.ok && papel === "camera" && filme.dito) estado(T("Filmando"), filme.dito);  // voltou, e o aplicativo não tinha parado de filmar
+  if (m.caiu) { eu.pronto = false; prova = true; estado(T("Reconectando"), LONGE ? T("Confira a internet do celular e do PC. Se o programa foi reaberto, leia o QR de novo.") : T("Confira se o programa está aberto no PC e se os dois estão na mesma rede.")); }
   if (m.v) filme.voando.shift();
   if (m.ok && papel === "camera" && !APP) filma(m);
   if (m.p) { ping = performance.now() - m.p; eu.send(JSON.stringify({ ms: ping })); }
@@ -225,7 +226,7 @@ async function entra(p) {
   if (!chave && !APP) return reclama(T("Abra esta página pelo QR que aparece no PC."));
   if (p === "camera" && !APP) { const txt = await abreCamera(); if (txt) return reclama(txt); }
   else if ((!APP || p === "headset") && !await ligaSensor()) return reclama(T("Este celular não liberou o sensor de movimento. Permita o acesso, ou tente outro navegador. Celular sem giroscópio não serve."));
-  quer = true;
+  quer = true; filme.dito = "";
   acorda();
   if (!ws || ws.readyState > 1) conecta();
   estado(T("Conectando"), "");
@@ -274,7 +275,7 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 $("jogo").addEventListener("touchstart", e => { e.preventDefault(); if (e.touches.length === 2) manda({ recentrar: 1 }); }, { passive: false });
 
 /* ---- câmera pelo navegador: a mesma conversa do aplicativo, com o codificador que o aparelho tiver */
-const filme = { frente: LS.frente === "1", voando: [], pulando: true, n: 0, livre: [1, 1] };
+const filme = { frente: LS.frente === "1", voando: [], pulando: true, n: 0, livre: [1, 1], dito: "" };
 const lado = () => guarda("lado" + filme.frente, { giro: 0, espelho: false });
 async function abreCamera() {
   const v = $("video");
@@ -285,6 +286,7 @@ async function abreCamera() {
   } catch (e) {
     return e.name === "NotAllowedError" ? T("Sem permissão para usar a câmera. Toque no cadeado ao lado do endereço, libere a câmera e tente de novo.") : T("A câmera não abriu. Feche outros aplicativos que usem a câmera e tente de novo.");
   }
+  v.srcObject.getVideoTracks()[0].onended = async () => { const txt = quer ? await abreCamera() : ""; if (txt) sai(txt); else if (quer) ajeita(); };  // outro aplicativo tomou a câmera: sem isto o PC ficaria com a última imagem
   enquadra(...filme.livre);
   return "";
 }
@@ -330,6 +332,8 @@ async function filma(m) {
   const [w, h, fps] = filme.pede = m.camera;
   filme.longe = m.longe; filme.voando = []; filme.pulando = true;
   filme.taxa = filme.maxima = Math.round(w * h * fps * .1);
+  if (filme.cod) filme.cod.close();
+  filme.cod = null;  // conexão nova: volta à qualidade cheia, e a tela volta a dizer que filma
   const faixa = $("video").srcObject && $("video").srcObject.getVideoTracks()[0];
   if (faixa) await faixa.applyConstraints({ width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps } }).catch(() => {});
   ajeita();
@@ -439,7 +443,7 @@ for (const k of ["dist", "zoom", "curva"]) {
 async function quadro(b, eu) {
   try {
     const d = new DataView(b), im = await createImageBitmap(new Blob([new Uint8Array(b, 17)], { type: "image/jpeg" }), { imageOrientation: "flipY" });
-    if (pTela) { pTela.textura(im); qQuadro = [0, 1, 2, 3].map(i => d.getFloat32(1 + 4 * i, true)); prova = false; posto = null; }
+    if (pTela && eu.pronto) { pTela.textura(im); qQuadro = [0, 1, 2, 3].map(i => d.getFloat32(1 + 4 * i, true)); prova = false; posto = null; }
     im.close();
   } catch {}
   if (eu.readyState === 1) eu.send('{"ack":1}');

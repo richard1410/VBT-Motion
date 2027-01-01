@@ -111,6 +111,7 @@ class Tunel:
             return arq
         h, parte, n = hashlib.sha256(), arq.with_suffix(".parte"), 0
         with self._abre(f"https://github.com/cloudflare/cloudflared/releases/download/{VERSAO_TUNEL}/{nome}", timeout=20) as r, open(parte, "wb") as f:
+            self.erro = ""  # a internet voltou: a tela mostra quanto falta
             tudo = int(r.headers.get("Content-Length") or 0)
             while b := r.read(1 << 18):
                 if not self.viva:
@@ -162,6 +163,8 @@ class Tunel:
             except OSError:
                 self.erro = T("O modo internet foi bloqueado neste computador. Veja o antivírus, ou use a mesma rede.")
                 return
+            if not self.viva:  # desligaram enquanto ele abria: não fica uma ponte aberta sem dono
+                self.proc.terminate()
             url = ""
             for linha in self.proc.stderr:  # acaba quando o processo acaba
                 if m := re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", linha):

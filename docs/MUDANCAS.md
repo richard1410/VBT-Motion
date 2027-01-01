@@ -4,6 +4,7 @@
 - **Pela internet:** para quando o Wi-Fi não deixa. Funciona como uma chamada de vídeo, com mais atraso, e a imagem passa pelos servidores da Cloudflare.
 - **Linux:** um `.deb` para Ubuntu e Linux Mint. Dois cliques e pronto.
 - **No aplicativo:** lente grande-angular, luz, botão *Parar* na notificação, e ele acha o PC quando o roteador troca o endereço.
+- **Conexão que cai:** quando ela volta, o celular volta a filmar na qualidade cheia e diz isso. No VR Box, a tela avisa que está procurando o PC, em vez de congelar.
 - **Pouca luz:** o programa clareia sozinho a imagem que lê, quando falta luz em você ou há uma janela atrás. A câmera não muda, e dá para desligar.
 - As telas cabem em notebook pequeno e com letra grande, sem rolar para o lado.
 - A janela lembra o lugar e o tamanho. No menu *Mocap* dá para voltar tudo ao padrão.

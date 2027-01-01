@@ -887,12 +887,13 @@ def anda(cams, atraso=0., ruido=3, vies=.01, passo=1., seg=20):
     """Históricos de duas câmeras vendo a mesma pessoa andar; a segunda chega `atraso` segundos depois."""
     vs = [rng.normal(0, vies, (n.N, 3)) for _ in cams]
     hs = [[], []]
-    for t in np.arange(0, seg, 1 / 15):
+    for quadro in np.arange(0, seg, 1 / 15):
         for i, cam in enumerate(cams):
-            tt = t + i * .02 - (atraso if i else 0)
+            t = quadro + i * .02 + rng.uniform(-.012, .012)  # câmera nenhuma tem relógio perfeito, e o perfeito engana a busca do atraso
+            tt = t - (atraso if i else 0)
             P = n.boneco(tt) @ n.rot("y", .5 * np.sin(tt * .7) * passo).T + passo * np.array([.45 * np.sin(tt * .5), 0, .45 * np.cos(tt * .4)])
             uv, W, c = ve(P + vs[i], cam, ruido)
-            hs[i].append((t + i * .02, (uv, W, c)))
+            hs[i].append((t, (uv, W, c)))
     return hs
 
 
@@ -1469,6 +1470,31 @@ def t_internet():
         t.th.join(5)
         assert "defeito" in t.estado() and not t.url and not list(pasta.glob("*ponte"))
         dado = [bom]
+        ts, nasceu, quedas = [], [], [1]
+
+        def roda_tarde(cmd, **k):  # desligaram no instante em que ele abria: não pode sobrar ponte aberta
+            espera(lambda: ts)
+            ts[0].viva = False
+            nasceu.append(roda(cmd, **k))
+            return nasceu[0]
+
+        def abre_mal(req, timeout):  # sem internet na primeira vez
+            if quedas:
+                quedas.pop()
+                raise OSError
+            return abre(req, timeout)
+        ts.append(rede.Tunel(1, pasta, abre, roda_tarde))
+        espera(lambda: nasceu and nasceu[0].poll() is not None)
+        for x in pasta.glob("*ponte"):
+            x.unlink()
+        t = rede.Tunel(1, pasta, abre_mal, roda)
+        espera(lambda: "Sem internet" in t.estado())
+        espera(lambda: list(pasta.glob("*ponte")), 10)
+        assert not t.erro
+        t.fecha()
+        del pediu[1:]
+        for x in pasta.glob("*ponte"):
+            x.unlink()
         c = celular.Celular(None, lambda x: None, 0, 0, lambda: None, pasta)
         celular.Tunel = lambda porta: rede.Tunel(porta, pasta, abre, roda)
         c.internet()
@@ -2217,4 +2243,5 @@ def t_falta_fazer_nao_e_erro():
 if __name__ == "__main__":
     for nome, f in list(globals().items()):
         if nome.startswith("t_"):
+            rng = np.random.default_rng(0)  # cada teste com o seu sorteio: mexer em um não muda o resultado do outro
             print("OK ", nome[2:], f() or "", flush=True)
