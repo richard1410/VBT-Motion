@@ -790,13 +790,16 @@ class Janela(QMainWindow):
             self.salva()
             self.reabre()
 
-    def padrao(self):
-        """Tudo como veio, menos o que custou trabalho: câmeras, altura, idioma e perfis de jogo."""
-        q = QMessageBox(QMessageBox.NoIcon, T("Voltar tudo ao padrão"), T("Câmeras, altura, idioma, tamanho da letra e perfis de jogo ficam como estão. O resto volta ao começo."), parent=self)
-        sim = q.addButton(T("Voltar ao padrão"), QMessageBox.AcceptRole)
+    def certeza(self, titulo, texto, sim):
+        q = QMessageBox(QMessageBox.NoIcon, titulo, texto, parent=self)
+        b = q.addButton(sim, QMessageBox.AcceptRole)
         q.addButton(T("Cancelar"), QMessageBox.RejectRole)
         q.exec()
-        if q.clickedButton() is sim:
+        return q.clickedButton() is b
+
+    def padrao(self):
+        """Tudo como veio, menos o que custou trabalho: câmeras, altura, idioma, letra e perfis de jogo."""
+        if self.certeza(T("Voltar tudo ao padrão"), T("Câmeras, altura, idioma, tamanho da letra e perfis de jogo ficam como estão. O resto volta ao começo."), T("Voltar ao padrão")):
             self.cfg.update({k: v for k, v in copy.deepcopy(mocap.PADRAO).items() if k not in ("cameras", "giros", "espelhos", "altura", "quadrado_mm", "idioma", "tamanho", "perfil", "perfis", "destino", "headset", "quest_ip", "janela")})
             self.salva()
             self.reabre()
@@ -805,7 +808,7 @@ class Janela(QMainWindow):
         log = mocap.DADOS / "mocap.log"
         fim = log.read_text("utf-8", errors="replace")[-6000:] if log.exists() else ""
         QApplication.clipboard().setText(sem_nome("\n".join([
-            f"VBT-Motion {mocap.VERSAO}, {platform.platform()}, Python {platform.python_version()}", json.dumps(self.cfg, ensure_ascii=False),
+            f"VBT-Motion {mocap.VERSAO}, {platform.platform()}, Python {platform.python_version()}", json.dumps({k: len(v) if k in ("sensores", "pai", "quest_ip") else v for k, v in self.cfg.items() if k != "janela"}, ensure_ascii=False),
             json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", *(self.sessao.tempos() if isinstance(self.sessao, mocap.Motor) else ()), f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim])))
         self.avisa(T("Relatório copiado"), T("Cole com Ctrl+V."))
 
@@ -1044,7 +1047,7 @@ class Janela(QMainWindow):
             if x:
                 ok, t = (True, T("Na cabeça") + (T(", resposta em {ms:.0f} ms", ms=x.ping) if x.ping else "")) if m.cel.imagem else (False, T("Na cabeça, sem imagem. Abra o SteamVR"))
             else:
-                ok, t = (None if c["headset"] else bool(m.cel.ligacoes) or None), m.cel.aviso or (T("Ligados: {k}", k=len(m.cel.ligacoes)) if m.cel.ligacoes and not c["headset"]
+                ok, t = (None if c["headset"] else bool(m.cel.ligacoes) or None), m.cel.aviso or (T("Ligados: {k}", k=len(m.cel.ligacoes)) + (", " + T("Pela internet").lower() if m.cel.tunel else "") if m.cel.ligacoes and not c["headset"]
                                                                                                   else T("Abra a página pelo QR"))
             self.linhas["celular"].poe(ok, t, None if ok else (T("Mostrar QR"), lambda: self.abre(LigarCelular)))
         if ve["sensores"]:

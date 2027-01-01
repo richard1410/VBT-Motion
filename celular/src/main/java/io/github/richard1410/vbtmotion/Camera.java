@@ -308,7 +308,7 @@ class Camera {
         h.post(() -> {
             if (!viva || sessao == null || pedido == null) return;
             if (temLuz) pedido.set(CaptureRequest.FLASH_MODE, luz ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
-            if (abre < 1) pedido.set(CaptureRequest.CONTROL_ZOOM_RATIO, aberta ? abre : 1f);
+            if (Build.VERSION.SDK_INT >= 30 && abre < 1) pedido.set(CaptureRequest.CONTROL_ZOOM_RATIO, aberta ? abre : 1f);
             try {
                 sessao.setRepeatingRequest(pedido.build(), null, h);
             } catch (CameraAccessException | IllegalStateException | IllegalArgumentException ignored) { }  // continua filmando como estava

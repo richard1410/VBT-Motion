@@ -1869,6 +1869,11 @@ def t_janela_cuida():
         QMessageBox.exec, QMessageBox.clickedButton = lambda s: 0, lambda s: s.buttons()[0]
         j.padrao()
         assert j.cfg["tremor"] == mocap.PADRAO["tremor"] and j.cfg["altura"] == 1.5 and j.cfg["espelhos"] == ["x"] and j.cfg["idioma"] == "pt"
+        j.cfg.update(quest_ip="192.168.0.77", sensores={"aa:bb": "peito"})
+        j.relatorio()
+        txt = app.clipboard().text()
+        assert "VBT-Motion" in txt and "192.168.0.77" not in txt and "aa:bb" not in txt
+        j.cfg.update(quest_ip="", sensores={})
         # abrir a tela do celular e desistir não deixa o servidor ligado
         assert not j.cfg["celular"]
         j.abre(dialogos.LigarCelular)
@@ -1880,7 +1885,7 @@ def t_janela_cuida():
             j.abre(q)
             app.processEvents()
             for r in j.findChild(q).findChildren(QScrollArea):
-                assert r.widget().minimumSizeHint().width() <= 880, (q, r.widget().minimumSizeHint().width())
+                assert r.widget().minimumSizeHint().width() <= 876, (q, r.widget().minimumSizeHint().width())
         j.close()
         assert mocap.le(mocap.CFG, {})[0]["janela"]
     finally:

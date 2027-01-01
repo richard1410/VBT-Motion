@@ -399,19 +399,24 @@ class Dispositivos(Tela):
         self.atualiza()
 
     def _celular(self, sim):
+        if not sim and mocap.CEL and mocap.CEL.pares and not self.dona.certeza(T("Aceitar celulares"), T("Os celulares que já entraram vão precisar ler o QR de novo."), T("Desligar")):
+            return self._marca(True)
         self.muda("celular", sim)
         if not sim and mocap.CEL:
             mocap.CEL.esquece()
         self.dona.salva()
         self.dona.voltar()
 
-    def _liga(self):
-        self.usa.blockSignals(True)  # a própria tela já liga o servidor: não precisa reabrir a câmera
-        self.usa.setChecked(True)
+    def _marca(self, sim):
+        self.usa.blockSignals(True)
+        self.usa.setChecked(sim)
         self.usa.blockSignals(False)
+
+    def _liga(self):
         self.dona.abre(LigarCelular)
 
     def atualiza(self):
+        self._marca(self.cfg["celular"] or self.cfg["headset"])  # a tela Ligar o celular também liga e desliga
         s = self.dona.sessao
         m = s if isinstance(s, mocap.Motor) and s.sensores else None
         ap = {a.id: a for a in m.sensores.lista()} if m else {}
@@ -732,8 +737,8 @@ class Controles(Tela):
             if not fixo:
                 h.addStretch()
             g.addLayout(h, i, 4)
-        g.setHorizontalSpacing(10 if estreita else 18)
-        g.setColumnMinimumWidth(1, 105 if estreita else 150)
+        g.setHorizontalSpacing(6 if estreita else 18)
+        g.setColumnMinimumWidth(1, 90 if estreita else 150)
         g.setColumnStretch(1, 3)
         g.setColumnStretch(2, 2)
         v.addLayout(g)

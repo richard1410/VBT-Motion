@@ -572,7 +572,9 @@
   "movimento": "motion",
   "Mesma rede": "Same network",
   "Pela internet": "Over the internet",
-  "Cabo USB": "USB cable"
+  "Cabo USB": "USB cable",
+  "Os celulares que já entraram vão precisar ler o QR de novo.": "Phones that already joined will need to scan the QR code again.",
+  "Desligar": "Turn off"
  },
  "celular": {
   "Como você vai usar este celular?": "How will you use this phone?",
