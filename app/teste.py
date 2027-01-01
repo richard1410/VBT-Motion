@@ -1766,7 +1766,7 @@ def t_idioma():
                 usados |= {a.value for a in x.args if isinstance(a, ast.Constant)}
             elif isinstance(x, ast.Constant) and isinstance(x.value, str):
                 soltos.add(x.value)
-    usados |= {x for linha in dialogos.LINHAS.values() for x in linha if re.search("[a-z]{2}", x)} | {*dialogos.EIXOS.values(), *dialogos.MAOS.values(), *dialogos.PAPEL.values(), "Nenhuma", "Espaço"}
+    usados |= {x for linha in dialogos.LINHAS.values() for x in linha if re.search("[a-z]{2}", x)} | {*dialogos.EIXOS.values(), *dialogos.MAOS.values(), *dialogos.PAPEL.values(), *dialogos.CAMINHOS.values(), "Nenhuma", "Espaço"}
     usados |= {x for p in perfis.PRONTOS.values() for x in (p["nome"], p["nota"], *p["faz"].values()) if x and x not in ("VRChat", "Resonite", "ChilloutVR")}
     usados |= {x[0] for t in (janela.ONDE, gestos.ACOES.values(), sensores.PARTES.values()) for x in t} | {*gestos.NOMES.values(), *dialogos.PAIS.values(), *mocap.FALTA.values(), *mocap.VIRAR.values(), *mocap.ANDAR.values()}
     html, js = (mocap.AQUI / "celular.html").read_text("utf8").split("<main>")[1].split("<script>")
@@ -1833,6 +1833,59 @@ def t_telas_em_ingles():
     finally:
         mocap.CFG, mocap.Procura, mocap.verifica = guarda
         idioma.escolhe("pt")
+
+
+def t_janela_cuida():
+    """O relatório não leva o nome de quem usa, o erro repetido entra uma vez, o padrão não apaga o que deu trabalho e nada abre em dobro."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox, QScrollArea
+
+    import dialogos
+    import janela
+
+    assert janela.sem_nome(r"C:\Users\Ana\x e C:\\Users\\Ana\\y e c:/users/ana/z", r"C:\Users\Ana") == r"~\x e ~\\y e ~/z"
+    assert janela.sem_nome("/a/b", "/") == "/a/b"
+
+    class Falsa:
+        achadas, fim = [], True
+        fecha = lambda s: None
+        situacao = lambda s: ("espera", "", "")
+        __init__ = lambda s, *a: None
+    app, guarda = QApplication.instance() or QApplication([]), (mocap.CFG, mocap.DADOS, mocap.Procura, mocap.verifica, QMessageBox.exec, QMessageBox.clickedButton)
+    pasta = Path(tempfile.mkdtemp())
+    mocap.CFG, mocap.DADOS, mocap.Procura, mocap.verifica = pasta / "c.json", pasta, Falsa, lambda *a: {}
+    mocap.CFG.write_text(json.dumps(dict(idioma="pt", altura=1.5, tremor=50, espelhos=["x"])))
+    try:
+        for x in ("erro a", "erro a", "erro b"):
+            janela.registra(x)
+        log = (pasta / "mocap.log").read_text("utf8").splitlines()
+        assert len(log) == 2 and log[0].endswith(" erro a") and log[0][:2] == "20", log
+        janela.veste(app)
+        j = janela.Janela()
+        j.configurar()
+        j.configurar()
+        assert len(j.findChildren(janela.Configuracoes)) == 1
+        QMessageBox.exec, QMessageBox.clickedButton = lambda s: 0, lambda s: s.buttons()[0]
+        j.padrao()
+        assert j.cfg["tremor"] == mocap.PADRAO["tremor"] and j.cfg["altura"] == 1.5 and j.cfg["espelhos"] == ["x"] and j.cfg["idioma"] == "pt"
+        # abrir a tela do celular e desistir não deixa o servidor ligado
+        assert not j.cfg["celular"]
+        j.abre(dialogos.LigarCelular)
+        tela = j.findChild(dialogos.LigarCelular)
+        assert j.cfg["celular"]
+        tela.close()
+        assert not j.cfg["celular"]
+        for q in (dialogos.Gestos, dialogos.Acessibilidade, dialogos.Controles, dialogos.Virar):  # notebook de 1366 com a letra maior: 910 pontos de largura, e nada rola para o lado
+            j.abre(q)
+            app.processEvents()
+            for r in j.findChild(q).findChildren(QScrollArea):
+                assert r.widget().minimumSizeHint().width() <= 880, (q, r.widget().minimumSizeHint().width())
+        j.close()
+        assert mocap.le(mocap.CFG, {})[0]["janela"]
+    finally:
+        mocap.servidor_celular({**CFG, "celular": False, "headset": False})
+        mocap.CFG, mocap.DADOS, mocap.Procura, mocap.verifica, QMessageBox.exec, QMessageBox.clickedButton = guarda
 
 
 def t_vigia():

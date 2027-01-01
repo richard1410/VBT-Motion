@@ -2,7 +2,7 @@
 
 **Full-body motion capture with the webcam or phone you already own. For VRChat and other SteamVR games, VTubing, Blender, or anything that reads VMC or BVH. Free, open source, and yours to change.**
 
-**[Download for Windows](https://github.com/richard1410/VBT-Motion/releases/latest)** | [Linux](#on-linux) | [Full guide](docs/GUIDE.md) | [Report a problem](https://github.com/richard1410/VBT-Motion/issues) | [Português](LEIA-ME.md)
+**[Download](https://github.com/richard1410/VBT-Motion/releases/latest)** for Windows, [Linux](#on-linux) or Android | [Full guide](docs/GUIDE.md) | [Report a problem](https://github.com/richard1410/VBT-Motion/issues) | [Português](LEIA-ME.md)
 
 ![The app in test mode: a stick figure waves and bends its fingers, and two drawn hands on the side copy every finger](docs/demo.gif)
 
@@ -23,7 +23,7 @@ So we're building the thing we wished existed, and giving it away:
 - **It works with what you have.** A webcam or a phone is enough. No headset needed: you can play on your monitor.
 - **It sees all of you.** Body, hands, fingers and face, with no trackers to buy.
 - **It's really free.** No trial, no subscription, no account.
-- **It's private.** Your camera shows your home and your body. That video never leaves your PC.
+- **It's private.** Your camera shows your home and your body. The video stays on your PC. The one exception is if you choose to send your phone's camera over the internet, and the app tells you when that's the case.
 
 ## What do you have at home?
 
@@ -61,7 +61,7 @@ The app speaks **English and Brazilian Portuguese** and follows your computer's 
    | Quest on its own | No | No | No |
    | No game: VTubing, Blender | No | No | No |
 
-3. Open VBT-Motion, click the picture from your camera and type your height. Using your phone? *Cameras > Use your phone as the camera* walks you through it. If the picture is sideways, mirrored or upside down, there's a button for each.
+3. Open VBT-Motion, click the picture from your camera and type your height. Using your phone? *Cameras > Connect your phone* walks you through it. If the picture is sideways, mirrored or upside down, there's a button for each.
 4. If you change setups later, tell the app under *Mocap > Settings*.
 5. Get in front of the camera and **raise both hands above your head**, or just click *Calibrate pose*. Playing seated? Click *Play seated* first. Then hold still until you hear a sound. Going up means it worked. Going down means try again, and the screen tells you why.
 6. Calibrate your body in the game. In VRChat that's **Calibrate FBT**.
@@ -76,11 +76,11 @@ Got stuck? That's normal, there are a lot of moving parts here, and it isn't you
 
 ### On Linux
 
-[Download the code](https://github.com/richard1410/VBT-Motion/archive/refs/heads/main.zip), install Python 3.12 or 3.13, then run `sh instalar.sh`.
+**Ubuntu 22.04, Linux Mint 21 or newer:** [download VBT-Motion.deb](https://github.com/richard1410/VBT-Motion/releases/latest), double-click it and press *Install*. It adds an icon to your desktop and menu, and you don't need Python or a terminal.
+
+**Any other Linux:** [download the code](https://github.com/richard1410/VBT-Motion/archive/refs/heads/main.zip), install Python 3.12 or 3.13, then run `sh instalar.sh`.
 
 It supports a standalone Quest, a headset connected to the PC, or no game at all, sending to other programs. Playing without a headset and VR Box mode are Windows only, because they need VMT and we haven't found a Linux version of it.
-
-If the window doesn't open on Ubuntu or Debian: `sudo apt install libxcb-cursor0 libegl1 libgl1`.
 
 ## Where to put the camera
 
@@ -90,7 +90,7 @@ If the window doesn't open on Ubuntu or Debian: `sudo apt install libxcb-cursor0
 
 **Two cameras measure it.** After placing them, walk around slowly for 20 seconds and the app works out where they are.
 
-**Small room?** Stand your phone upright and rotate the picture in the app. Your whole body fits from closer up.
+**Small room?** Stand your phone upright and rotate the picture in the app. Your whole body fits from closer up. If your phone has a wide lens, the Android app can use it.
 
 If the light is bad or somebody bumps the camera, the app tells you.
 
@@ -141,6 +141,8 @@ We won't have thought of everything. If something here doesn't fit you, [tell us
 <img src="docs/phone.png" width="412" alt="The Android app asks how you will use this phone: as the camera, strapped to your body, or inside a VR Box">
 
 The Android app sends your camera to the PC in up to 1080p at 60 fps, if your phone can film that, over Wi-Fi or a USB cable. It can also be a motion sensor strapped to your leg, even with the screen off, or the screen inside a VR Box.
+
+**Ways to connect:** the same network (your PC can be on a cable and the phone on Wi-Fi), a USB cable, or over the internet, like a video call. The internet way works when nothing else does, even from mobile data, with more delay. That video goes through Cloudflare's servers.
 
 [Download the APK](https://github.com/richard1410/VBT-Motion/releases/latest) on the phone, open it, and scan the QR code the PC shows. It isn't on the Play Store, so Android will ask if you trust your browser to install it.
 

@@ -43,7 +43,7 @@ When Windows asks about the firewall, allow **private networks**. Phones, tracke
 
 ## Using it
 
-1. Using your phone as the camera? *Cameras > Use your phone as the camera*, and follow the screen. See [Phone as the camera](#phone-as-the-camera). A regular webcam just needs to be plugged in.
+1. Using your phone as the camera? *Cameras > Connect your phone*, and follow the screen. See [Phone as the camera](#phone-as-the-camera). A regular webcam just needs to be plugged in.
 2. Open **VBT-Motion**, click the picture from your camera and type your height. If it's sideways, mirrored or upside down, there's a button for each. In a small room, stand the camera upright and use *Rotate*, so your body fits from closer up.
 3. The app starts with the setup you chose when installing. To change it: *Settings > Where you'll use it*.
 4. Look at the list on the right. Anything with a `!` says what's missing, and there's a button when it can be fixed from there.
@@ -60,13 +60,19 @@ Keys: `C` calibrates, `P` pauses, `R` recenters, `F11` goes full screen so you c
 
 The Android app sends your phone's camera to the PC in up to 1080p at 60 fps, if the phone can film that, over Wi-Fi or a cable. You don't need Iriun or any other program, but they still work.
 
-1. On the PC, *Cameras > Use your phone as the camera*. Point the phone's camera at the first QR code and download `VBT-Motion.apk`. It needs Android 7 or newer. It isn't on the Play Store, so Android asks whether your browser may install it.
+1. On the PC, *Cameras > Connect your phone*. *Android app* shows a QR code that downloads `VBT-Motion.apk`. It needs Android 7 or newer. It isn't on the Play Store, so Android asks whether your browser may install it.
 2. Open the app, tap *Scan the PC's QR code* and choose **Camera**. Next time, *Connect to the same PC as before* is enough.
-3. Rest the phone on something steady, with your whole body in the picture and good light. *Rotate*, *Mirror*, *Upside down* and *Switch camera* are on the screen. *Turn the screen off* saves battery and keeps filming.
+3. Rest the phone on something steady, with your whole body in the picture and good light. *Rotate*, *Mirror*, *Upside down* and *Switch camera* are on the screen. If your phone has them, *Wide lens* helps in a small room and *Light* in a dark one. *Turn the screen off* saves battery and keeps filming.
 
-**With a cable** the picture doesn't depend on your Wi-Fi and the phone charges: install adb with `winget install Google.PlatformTools`, turn on USB debugging on the phone and use *Use USB cable*.
+*Connect your phone* gives you three ways:
 
-On an iPhone, keep using a webcam app such as Iriun or Camo.
+| Way | When to use it |
+|---|---|
+| **Same network** | The usual one. The PC can be on a cable and the phone on Wi-Fi, as long as it's the same router |
+| **Over the internet** | When your network blocks the connection, or the phone is on mobile data. It works like a video call: more delay, about 1 GB per hour, and the picture goes through Cloudflare's servers. The first time, the app downloads `cloudflared`. No account needed |
+| **USB cable** | The fastest, and the phone charges. Install adb (`winget install Google.PlatformTools` on Windows, `sudo apt install adb` on Linux) and turn on USB debugging on the phone |
+
+The QR code also opens in the phone's browser, with nothing to install. Nobody has tested that on an iPhone yet: if it doesn't work, use a webcam app such as Iriun or Camo.
 
 ## Quest
 
@@ -110,12 +116,12 @@ Quest hands together with VBT-Motion's body tracking haven't been tried on a rea
 The phone shows the game and follows your head. The webcam sees where you are. **The phone inside the VR Box can't be the camera at the same time**, so use a webcam or a second phone.
 
 1. *Settings > Where you'll use it > Phone in a VR Box*. On the *View* line, click *Fix* and restart SteamVR.
-2. *Mocap > Devices*: point the phone's camera at the QR code.
+2. *Cameras > Connect your phone*: point the phone's camera at the QR code.
 3. The browser warns that the page isn't secure, because your own PC made the certificate. Tap *Advanced*, then *Continue*.
 4. Choose **Inside a VR Box**, adjust the size and distance until the two pictures become one, and enter the game.
 5. Touch the screen with two fingers to recenter.
 
-**A cable is faster** (Android): install adb with `winget install Google.PlatformTools`, turn on USB debugging on the phone and use *Devices > Use USB cable*.
+**A cable is faster** (Android): install adb with `winget install Google.PlatformTools`, turn on USB debugging on the phone and use *Cameras > Connect your phone > USB cable*.
 
 **Joystick:** pair it over Bluetooth with the phone, not the PC. Put it in game mode, usually by holding `@` and `B` while turning it on. On the page, *Set up the joystick* asks for each action and you press whichever button you want.
 
@@ -130,9 +136,11 @@ A VR Box won't turn into a Quest. There's more delay and the picture is worse. S
 | Sensors, phone as a sensor, avatar parts, VMC | Yes |
 | No headset, or a phone in a VR Box | No. It needs VMT, which creates the virtual hands and only exists for Windows |
 
-1. Install Python 3.12 or 3.13 and run `sh instalar.sh`. It tests everything and adds **VBT-Motion** to your menu.
-2. If the window doesn't open on Ubuntu or Debian: `sudo apt install libxcb-cursor0 libegl1 libgl1`.
-3. If you have a firewall on, open ports `6969/udp`, `39539/udp` and `8766/tcp`.
+**Ubuntu 22.04, Linux Mint 21 or newer:** [download VBT-Motion.deb](https://github.com/richard1410/VBT-Motion/releases/latest), double-click it and press *Install*. The icon shows up on your desktop and in the menu. You don't need Python or a terminal.
+
+**Any other Linux:** download the code, install Python 3.12 or 3.13 and run `sh instalar.sh`. It tests everything and adds **VBT-Motion** to your menu.
+
+If you have a firewall on, open ports `6969/udp`, `39539/udp` and `8766/tcp`.
 
 ## Sensors: SlimeVR, owoTrack and old phones
 
@@ -266,7 +274,7 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 | A tracker has the wrong type, or you changed the extra trackers | Restart SteamVR |
 | *Find* doesn't find the Quest | Is OSC on? Same Wi-Fi? Some routers keep devices apart, so type the address |
 | Your body is far away or crooked on the Quest | Press `R` while looking straight ahead and do *Calibrate FBT* again |
-| The phone doesn't open the page | Allow the app through the firewall on private networks, or use the cable |
+| The phone doesn't open the page | *Connect your phone* tells you if it's a VPN or the firewall. If that doesn't fix it, use *Over the internet* or *USB cable* |
 | VR Box with a black screen | The page says what's missing: SteamVR closed, or VRto3D without a window |
 | SlimeVR tracker doesn't show up | Close SlimeVR Server and open this app again |
 | VRChat doesn't open with VRto3D | Known alternative: Driver4VR's virtual headset (paid) |
@@ -275,7 +283,7 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 | Movement shakes or lags | *Settings > Smoothing*: higher is smoother and slower |
 | The camera is slow | *Settings > Tracking > Light, for slower PCs* |
 | A warning about strong light behind you | Close the curtain, or face the window |
-| Anything else | *Help > Copy error report*, and [send it to us](https://github.com/richard1410/VBT-Motion/issues). Read it first, since it shows folder names from your PC |
+| Anything else | *Help > Copy error report*, and [send it to us](https://github.com/richard1410/VBT-Motion/issues). Read it first: your user name is removed, but folder names and device names from your PC may show up |
 
 ## What it can't do
 
@@ -287,7 +295,7 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 
 ## Privacy
 
-The camera picture is analysed on your PC. It isn't recorded and doesn't leave it. The app has no account, no ads and no usage statistics. Only two things travel over your home network: movement and angles, to the device you chose, and the game picture, to the phone that scanned your QR code. The code changes every time the app opens.
+The camera picture is analysed on your PC. It isn't recorded and doesn't leave it. The exception is if you choose *Over the internet* when connecting your phone: the video then goes from the phone to the PC through Cloudflare's servers, and stops when you pick another way or close the app. The app has no account, no ads and no usage statistics. Only two things travel over your home network: movement and angles, to the device you chose, and the game picture, to the phone that scanned your QR code. The code changes every time the app opens.
 
 Want to understand it or help? Read [how to help](../CONTRIBUTING.md). Credits are in [AVISOS.md](AVISOS.md).
 

@@ -1,12 +1,13 @@
 """Telas de Dispositivos, Gestos, Virar e andar, Acessibilidade e o começo da calibração com duas câmeras."""
 import re
+import threading
 from pathlib import Path
 
 import cv2
 import numpy as np
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QDialog, QGridLayout, QHBoxLayout, QFileDialog, QFrame, QInputDialog, QLabel, QLineEdit, QMessageBox, QScrollArea, QVBoxLayout,
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QDialog, QGridLayout, QHBoxLayout, QFileDialog, QFrame, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QVBoxLayout,
                                QWidget)
 
 import mocap
@@ -85,7 +86,8 @@ class Tela(QDialog):
         self.setWindowTitle(titulo)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.dona, self.cfg, tudo, meio = dona, dona.cfg, QVBoxLayout(self), QHBoxLayout()
-        self.pe, self.v, coluna = QHBoxLayout(), QVBoxLayout(), QWidget()
+        self.pe, self.v, self.coluna = QHBoxLayout(), QVBoxLayout(), QWidget()
+        coluna = self.coluna
         tudo.setContentsMargins(16, 16, 16, 14)
         tudo.setSpacing(14)
         meio.setSpacing(20)
@@ -114,6 +116,19 @@ class Tela(QDialog):
         super().showEvent(e)
         if not e.spontaneous():
             cabe(self)
+            QTimer.singleShot(0, self, self._foca)  # o que passou a rolar só aparece depois
+
+    def _foca(self):
+        """O foco começa no primeiro ajuste, e não num botão do rodapé."""
+        w, atual = self.coluna, self.focusWidget()
+        while not (atual and self.coluna.isAncestorOf(atual)) and (w := w.nextInFocusChain()) is not self.coluna:
+            if self.coluna.isAncestorOf(w) and w.focusPolicy() & Qt.TabFocus and w.isVisible() and w.isEnabled():
+                return w.setFocus()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and not isinstance(self.focusWidget(), QPushButton):
+            return  # Enter num campo de texto apertaria o primeiro botão da tela
+        super().keyPressEvent(e)
 
     def closeEvent(self, e):
         self.dona.salva()
@@ -210,7 +225,7 @@ class LigarCelular(Tela):
 
     def __init__(self, dona):
         super().__init__(dona, T("Ligar o celular"))
-        self.cfg["celular"] = True
+        self.era, self.cfg["celular"], self.copiou = self.cfg["celular"], True, -9.
         self.dona.salva()
         self.cel, self.url, self.desde = mocap.servidor_celular(self.cfg), None, mocap.relogio()
         self.por = Opcoes(T("Por onde o celular vem"), {k: T(t) for k, t in CAMINHOS.items()}, "internet" if self.cel.tunel else "rede", self._por)
@@ -224,8 +239,11 @@ class LigarCelular(Tela):
         meio.addWidget(self.qr, 0, Qt.AlignTop)
         lado.setSpacing(14)
         lado.addWidget(self.como)
-        self.b_cabo = botao(T("Procurar o celular no cabo"), lambda: cabo(self, self.cel))
-        lado.addWidget(self.b_cabo, 0, Qt.AlignLeft)
+        self.b_cabo = botao(T("Procurar o celular no cabo"), self._cabo)
+        self.b_copia = botao(T("Copiar o endereço"), self._copia)
+        self.b_usa = botao(T("Escolher esta câmera"), lambda: (self.dona.procurar(), self.close()), "principal")
+        for b in (self.b_cabo, self.b_copia, self.b_usa):
+            lado.addWidget(b, 0, Qt.AlignLeft)
         lado.addStretch()
         meio.addLayout(lado, 1)
         self.v.addSpacing(4)
@@ -254,22 +272,61 @@ class LigarCelular(Tela):
     def atualiza(self):
         self.cel = mocap.CEL or self.cel
         por, c = self.por.valor(), self.cel
-        url = dict(rede=c.url(), internet=c.url_internet(), cabo="")[por]
-        if por == "internet" and not url and c.tunel:
+        url = dict(rede=c.url() if rede.redes()[0] else "", internet=c.url_internet(), cabo="")[por]
+        espera = por == "internet" and not url and c.tunel
+        if espera:
             self.qr.setText(c.tunel.estado())
         if url != self.url:
             self.url = url
             if url:
                 self.qr.setPixmap(desenha_qr(url, 256))
-        self.qr.setVisible(por != "cabo")
+        self.como.setVisible(por != "rede" or bool(url))
+        self.qr.setVisible(bool(url or espera))  # sem endereço não há QR: o motivo está escrito embaixo
         x = next(iter(c.cameras()), None) or next((x for x in list(c.ligacoes) if x.viva), None)
-        self.estado.setText(c.aviso or (chegou(x) if x else self._falta(por)))
+        self.muro = rede.muro(c.servidores[-1].server_address[1]) if por == "rede" and c.servidores and not x else ""
+        self.b_copia.setVisible(bool(url or self.muro))
+        self.b_copia.setText(T("Copiado") if mocap.relogio() - self.copiou < 2 else T("Copiar o comando") if self.muro else T("Copiar o endereço"))
+        camera = x and x.papel == "camera" and x.quadro is not None
+        self.b_usa.setVisible(bool(camera and isinstance(self.dona.sessao, mocap.Motor) and f"celular/{x.id}" not in self.cfg["cameras"]))
+        self.estado.setText(c.aviso or (chegou(x) if x else "" if espera else self._falta(por)))
+
+    def _copia(self):
+        QGuiApplication.clipboard().setText(self.muro or self.url)
+        self.copiou = mocap.relogio()
+        self.atualiza()
+
+    def _cabo(self):
+        """O adb pode levar segundos para responder: fora da tela, para ela não travar."""
+        res, cel = [], self.cel
+        th = threading.Thread(target=lambda: res.append(cel.cabo()), daemon=True)
+        th.start()
+        self.b_cabo.setEnabled(False)
+        self.b_cabo.setText(T("Procurando"))
+
+        def ve():
+            if th.is_alive():
+                return
+            passo.stop()
+            self.b_cabo.setEnabled(True)
+            self.b_cabo.setText(T("Procurar o celular no cabo"))
+            if res and res[0]:
+                self.dona.avisa(T("Nada no cabo"), res[0])
+        passo = QTimer(self, interval=100)
+        passo.timeout.connect(ve)
+        passo.start()
+
+    def closeEvent(self, e):
+        c = self.cel
+        if not c.ligacoes and mocap.relogio() - c.bateu > 60:  # ninguém veio: nada fica aberto
+            c.internet(False)
+            self.cfg["celular"] = self.era
+        super().closeEvent(e)
 
     def _falta(self, por):
         """O que impede, do mais certo para o mais provável."""
         if mocap.relogio() - self.cel.bateu < 60:
             return T("O celular abriu a página. Agora escolha Câmera nele.")
-        muro = rede.muro(self.cel.servidores[-1].server_address[1]) if por == "rede" and self.cel.servidores else ""
+        muro = self.muro
         if por == "rede" and rede.redes()[1]:
             return T("Há uma VPN ligada neste PC, e ela costuma barrar o celular. Desligue a VPN ou use Pela internet.")
         if por == "rede" and not rede.redes()[0]:
@@ -305,14 +362,6 @@ class Aplicativo(QDialog):
         self.setFixedWidth(360)
 
 
-def cabo(tela, cel):
-    tela.setCursor(Qt.WaitCursor)
-    falta = cel.cabo()
-    tela.unsetCursor()
-    if falta:
-        tela.dona.avisa(T("Nada no cabo"), falta)
-
-
 class Dispositivos(Tela):
     def __init__(self, dona):
         super().__init__(dona, T("Dispositivos"), CorpoSensores(dona), 400)
@@ -340,7 +389,7 @@ class Dispositivos(Tela):
         self.v.addWidget(self.usa)
         self.ligados = rotulo(px=13, nome="apagado")
         self.v.addWidget(self.ligados)
-        self.v.addWidget(botao(T("Ligar um celular"), self._liga), 0, Qt.AlignLeft)
+        self.v.addWidget(botao(T("Ligar o celular"), self._liga), 0, Qt.AlignLeft)
         self.v.addStretch()
         self.fim()
         self.resize(960, 640)
@@ -357,7 +406,9 @@ class Dispositivos(Tela):
         self.dona.voltar()
 
     def _liga(self):
+        self.usa.blockSignals(True)  # a própria tela já liga o servidor: não precisa reabrir a câmera
         self.usa.setChecked(True)
+        self.usa.blockSignals(False)
         self.dona.abre(LigarCelular)
 
     def atualiza(self):
@@ -502,16 +553,18 @@ class Gestos(Tela):
         tudo, esq, dir_ = QHBoxLayout(), QVBoxLayout(), QVBoxLayout()
         tudo.setSpacing(24)
         esq.setSpacing(8)
+        poses = {k: Pose(self, k) for k in NOMES}
+        colunas = max(3, min(7, (self.screen().availableGeometry().width() - 400) // (max(b.sizeHint().width() for b in poses.values()) + 6)))  # 400: a coluna da direita, as margens e a rolagem
         for titulo, quais in ((T("Com a mão"), list(POSES)), (T("Com o rosto"), [k for k in NOMES if k not in POSES])):
             secao(esq, titulo)
             g = QGridLayout()
             g.setSpacing(6)
             for i, k in enumerate(quais):
-                b = self.poses[k] = Pose(self, k)
+                b = self.poses[k] = poses[k]
                 self.grupo.addButton(b)
                 b.clicked.connect(lambda _, k=k: self.escolhe(k))
-                g.addWidget(b, i // 7, i % 7)
-            g.setColumnStretch(7, 1)
+                g.addWidget(b, i // colunas, i % colunas)
+            g.setColumnStretch(colunas, 1)
             esq.addLayout(g)
         esq.addStretch()
         tudo.addLayout(esq)
@@ -583,7 +636,7 @@ class Gestos(Tela):
 
 # botão -> como apertar em qualquer jogo: controle de Xbox, teclado e mouse. Entre colchetes vai uma tecla ou botão, desenhado como tal
 LINHAS = dict(gatilho=("[RT] [LT]", "Clique esquerdo"), grip=("[RB] [LB]", "Clique direito"), a_d=("[A]", ""), a_e=("[X]", ""), b_d=("[B]", ""), b_e=("[Y]", ""),
-              aperta_d=("[RS]", ""), aperta_e=("[LS]", ""), eixo_d=("Analógico direito", "[←] [→] [Q] [E]"), eixo_e=("Analógico esquerdo", "[W] [A] [S] [D]"))
+              aperta_d=("[RS]", ""), aperta_e=("[LS]", ""), eixo_d=("Analógico", "[←] [→] [Q] [E]"), eixo_e=("Analógico", "[W] [A] [S] [D]"))
 EIXOS = dict(eixo_d="Analógico direito", eixo_e="Analógico esquerdo")
 PINCAS = dict(simples=dict(gatilho=("pinca", "usar"), grip=("punho",)),
               completos=dict(gatilho=("pinca", "usar"), grip=("punho",), a_d=("pinca_minimo",), b_d=("pinca_anelar",), b_e=("pinca_anelar",), eixo_d=("pinca_medio",), eixo_e=("pinca_medio",)), desligados={})
@@ -598,6 +651,12 @@ def no_jogo(p, acao):
         return no_jogo(p, "eixo")
     lados = [T(efeito(p, f"{acao}_{l}")) for l in LADOS if efeito(p, f"{acao}_{l}")] if acao in (*BOTOES, "eixo") else []
     return T("{a} na esquerda, {b} na direita", a=lados[0], b=lados[1]) if len(set(lados)) == 2 else lados[0] if lados else T(efeito(p, acao))
+
+
+def solto(r):
+    """Rótulo de uma linha só: quem cede espaço é o campo ao lado."""
+    r.setWordWrap(False)
+    return r
 
 
 class Controles(Tela):
@@ -637,10 +696,10 @@ class Controles(Tela):
         h.addWidget(rotulo(T("Gestos da mão")))
         h.addWidget(Opcoes(T("Gestos da mão"), dict(simples=T("Gatilho e grip"), completos=T("Todos os botões"), desligados=T("Desligados")), p["gestos"], self._gestos), 1)
         v.addLayout(h)
-        g.setHorizontalSpacing(18)
         g.setVerticalSpacing(3)
         for k, t in enumerate((T("Botão no controle VR"), T("O que faz no jogo"), T("Com as mãos"), T("Controle de Xbox"), T("Teclado e mouse"))):
-            g.addWidget(rotulo(t, 13, "apagado"), 0, k)
+            g.addWidget(solto(rotulo(t, 13, "apagado")), 0, k)
+        self.estreita = estreita = self.screen().availableGeometry().width() < 1100  # letra grande em notebook: as figuras das mãos ficam sem o nome do lado, que aparece ao parar o mouse
         self.luzes, self.teclas = {}, {}
         for i, (k, (xbox, fixo)) in enumerate(LINHAS.items(), 1):
             luz = self.luzes[k] = QFrame()
@@ -649,11 +708,12 @@ class Controles(Tela):
             nome = T(EIXOS[k] if k in EIXOS else ACOES[k][0])
             faz = QLineEdit(T(efeito(p, k)), placeholderText=T("Escreva aqui"), maxLength=80)
             faz.setAccessibleName(T("O que {botao} faz no jogo", botao=nome))
+            faz.setCursorPosition(0)  # o começo da frase é o que importa ver
             faz.textEdited.connect(lambda t, k=k: self._guarda("faz", k, t.strip()))
             h = QHBoxLayout()
             h.setSpacing(8)
             h.addWidget(luz)
-            h.addWidget(rotulo(nome, peso=QFont.Bold), 1)
+            h.addWidget(solto(rotulo(nome, peso=QFont.Bold)), 1)
             g.addLayout(h, i, 0)
             g.addWidget(faz, i, 1)
             g.addLayout(self._maos(p, k), i, 2)
@@ -664,7 +724,7 @@ class Controles(Tela):
                 h.addWidget(Teclas(T(fixo)), 1)
             if k not in EIXOS:
                 if fixo:
-                    h.addWidget(rotulo(T("na esquerda"), 13, "apagado"))
+                    h.addWidget(solto(rotulo(T("na esquerda"), 13, "apagado")))
                 w = self.teclas[tecla] = combo({"": "Nenhuma", **{x: "Espaço" if x == "espaco" else x.upper() for x in LETRAS}}, p["teclas"].get(tecla, ""), lambda x, a=tecla: self._tecla(a, x),
                                                T("Tecla de {botao}", botao=T(ACOES[tecla][0])))
                 w.setFixedWidth(122)
@@ -672,7 +732,8 @@ class Controles(Tela):
             if not fixo:
                 h.addStretch()
             g.addLayout(h, i, 4)
-        g.setColumnMinimumWidth(0, 200)
+        g.setHorizontalSpacing(10 if estreita else 18)
+        g.setColumnMinimumWidth(1, 105 if estreita else 150)
         g.setColumnStretch(1, 3)
         g.setColumnStretch(2, 2)
         v.addLayout(g)
@@ -702,9 +763,9 @@ class Controles(Tela):
             fig.setToolTip(t)
             fig.setAccessibleName(t)
             h.addWidget(fig)
-            if len(quais) < 2:
+            if len(quais) < 2 and not self.estreita:
                 h.addWidget(rotulo(t, 13), 1)
-        if len(quais) > 1:
+        if len(quais) > 1 and not self.estreita:
             h.addWidget(rotulo(", ".join(t for _, t in quais), 13), 1)
         return h
 
@@ -815,7 +876,7 @@ class Acessibilidade(Tela):
         secao(e, T("Seu corpo"))
         maos = "e" if c["ausentes"] == ["braco_d"] else "d" if c["ausentes"] else "uma" if c["mao_unica"] else "duas"
         poe(e, combo(dict(duas=T("As duas"), d=T("Só a direita"), e=T("Só a esquerda"), uma=T("As duas, com os botões na direita")), maos, self._maos, T("Mãos")), "maos", T("Mãos"))
-        poe(e, Opcoes(T("Posição"), dict(completo=T("Em pé"), tronco=T("Sentado")), c["modo"], lambda v: self.muda("modo", v)), "modo", T("Posição, também na cadeira de rodas"))
+        poe(e, Opcoes(T("Como você joga"), dict(completo=T("Em pé"), tronco=T("Sentado ou na cadeira")), c["modo"], lambda v: self.muda("modo", v)), "modo", T("Como você joga"))
         poe(e, Barra(T("Alcance do braço"), (10, 40), round(c["alcance"] * 10), lambda x: T("Normal") if x == 10 else T("{x} vezes", x=dec(x / 10)), lambda x: self.muda("alcance", x / 10)), "alcance")
         poe(e, Opcoes(T("Aumentar o alcance"), {"": T("Nos dois"), "e": T("Esquerdo"), "d": T("Direito")}, c["alcance_lado"], lambda v: self.muda("alcance_lado", v)), "alcance", T("Aumentar o alcance"))
         secao(e, T("Mão firme"))

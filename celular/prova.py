@@ -90,6 +90,12 @@ time.sleep(3)
 print(f"câmera: {x.quadro.width} x {x.quadro.height}, {(x.n - n) / (time.time() - t):.0f} fps, giro {x.giro}")
 assert (x.quadro.width, x.quadro.height) == (1280, 720) and x.n - n > 20
 foto("camera")
+for a in (("Luz", "Light"), ("Grande-angular", "Wide lens")):  # só aparecem no aparelho que tem; a imagem não pode parar ao trocar
+    if any(map(acha, a)):
+        toca(*a)
+        n = x.n
+        espera(lambda: x.n > n + 20, nome=f"a imagem parou ao tocar em {a[0]}")
+        toca(*a)
 antes = x.giro
 toca("Espelhar", "Mirror")
 espera(lambda: x.espelho and x.giro == antes, nome="Espelhar não chegou ao PC")

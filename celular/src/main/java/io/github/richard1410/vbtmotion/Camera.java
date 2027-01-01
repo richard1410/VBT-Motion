@@ -15,6 +15,7 @@ import android.media.ImageReader;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -41,7 +42,7 @@ import okio.ByteString;
 class Camera {
     interface Ouve {
         void qr(String txt);
-        void filmando(int larg, int alt, int fps);
+        void filmando(int larg, int alt, int fps, boolean temLuz, boolean temAberta);
         void falhou(String porque);
     }
 
@@ -53,6 +54,9 @@ class Camera {
     private CameraCaptureSession sessao;
     private ImageReader leitor;
     private MediaCodec cod;
+    private CaptureRequest.Builder pedido;
+    private float abre = 1;  // o menor zoom: abaixo de 1, a lente grande-angular
+    private boolean temLuz;
     private volatile boolean viva = true;
 
     // imagem -> PC
@@ -153,7 +157,7 @@ class Camera {
                 Range<Integer> faixa = f < r.getUpper() ? ritmo(c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES), f) : r;
                 maxima = taxa = (int) Math.max(4e6, Math.min(50e6, s.getWidth() * (double) s.getHeight() * f * .13));
                 Surface entrada = codifica(s, f);
-                abre(frente, Arrays.asList(tela, entrada), faixa, () -> ouve.filmando(s.getWidth(), s.getHeight(), f));
+                abre(frente, Arrays.asList(tela, entrada), faixa, () -> ouve.filmando(s.getWidth(), s.getHeight(), f, temLuz, abre < 1));
             } catch (CameraAccessException | IOException | RuntimeException e) {
                 falhou(e);
             }
@@ -292,7 +296,23 @@ class Camera {
             b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, faixa);
             b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);  // atrasa e corta a imagem; o celular está parado
         }
+        temLuz = Boolean.TRUE.equals(k.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+        Range<Float> zoom = Build.VERSION.SDK_INT >= 30 ? k.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) : null;
+        if (zoom != null) abre = zoom.getLower();
+        pedido = b;
         return b.build();
+    }
+
+    /** A lanterna, para quarto escuro, e a lente grande-angular, para quarto pequeno. */
+    void ajeita(boolean luz, boolean aberta) {
+        h.post(() -> {
+            if (!viva || sessao == null || pedido == null) return;
+            if (temLuz) pedido.set(CaptureRequest.FLASH_MODE, luz ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+            if (abre < 1) pedido.set(CaptureRequest.CONTROL_ZOOM_RATIO, aberta ? abre : 1f);
+            try {
+                sessao.setRepeatingRequest(pedido.build(), null, h);
+            } catch (CameraAccessException | IllegalStateException | IllegalArgumentException ignored) { }  // continua filmando como estava
+        });
     }
 
     private void falhou(Exception e) {

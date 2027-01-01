@@ -111,6 +111,16 @@ class Canal extends WebSocketListener {
         return t == null ? 0 : SystemClock.uptimeMillis() - t;
     }
 
+    /** A pessoa parou pela notificação: a tela precisa saber. */
+    void para() {
+        fecha();
+        h.post(() -> {
+            try {
+                ouve.chegou(new JSONObject().put("erro", "parou"));
+            } catch (JSONException ignored) { }
+        });
+    }
+
     void fecha() {
         viva = pronto = false;
         if (wifi.isHeld()) wifi.release();

@@ -28,6 +28,7 @@ Este programa é livre, sob a [GPL-3.0](../LICENSE). Vem sem garantia.
 | [Meadow 2](https://polyhaven.com/a/meadow_2), da Poly Haven | Paisagem que aparece nas telinhas | CC0 |
 | [Blender](https://www.blender.org) | Onde as figuras foram montadas; a macaquinha Suzanne é dele | GPL, não limita as imagens |
 | Fotos de gatos | Memes da internet, de autoria desconhecida. Não fazem parte da licença deste programa. Se uma é sua, [avise](https://github.com/richard1410/VBT-Motion/issues) | |
+| [cloudflared](https://github.com/cloudflare/cloudflared), da Cloudflare | Liga o celular pela internet. Baixado só quando a pessoa escolhe esse caminho | Apache-2.0 |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) e [PyInstaller](https://pyinstaller.org) | Montagem do instalador | Licenças próprias, livres para distribuir |
 
 ## Conversa com, sem incluir

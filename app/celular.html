@@ -45,6 +45,7 @@ body.filma main section{max-width:34rem;margin:0 auto}
     <h1>VBT-Motion no celular</h1>
     <p id="casa_ruim" class="ruim" role="alert" hidden></p>
     <p id="casa_texto">No PC, clique em Ligar o celular. O QR aparece lá.</p>
+    <button id="h_ajustes" class="forte" hidden>Abrir as permissões</button>
     <button id="h_cabo" class="forte" hidden>Conectar pelo cabo</button>
     <button id="h_novo" class="forte" hidden>Conectar ao mesmo PC de antes</button>
     <button id="h_qr" class="forte">Ler o QR do PC</button>
@@ -57,9 +58,11 @@ body.filma main section{max-width:34rem;margin:0 auto}
   <section id="inicio" hidden>
     <h1>Como você vai usar este celular?</h1>
     <p id="ruim" class="ruim" role="alert" hidden></p>
+    <button id="i_ajustes" class="forte" hidden>Abrir as permissões</button>
     <button id="b_camera" class="escolha"><img src="fig/camera.webp" alt=""><b>Câmera</b><span>No lugar da webcam.</span></button>
     <button id="b_sensor" class="escolha"><img src="fig/sensor.webp" alt=""><b>Preso no corpo</b><span>Sensor de quadril, perna ou outra parte.</span></button>
     <button id="b_headset" class="escolha"><img src="fig/headset.webp" alt=""><b>Dentro do VR Box</b><span>Mostra o jogo e segue a sua cabeça.</span></button>
+    <p id="sem_camera" hidden>Este navegador não manda vídeo. Atualize-o ou use o Chrome para usar a câmera.</p>
     <p id="baixa" hidden><a href="https://github.com/richard1410/VBT-Motion/releases/latest/download/VBT-Motion.apk">Baixar o aplicativo para Android</a><span> </span><span>Filma em 60 fps e continua com a tela apagada.</span></p>
     <button id="i_voltar" hidden>Usar outro PC</button>
   </section>
@@ -67,6 +70,7 @@ body.filma main section{max-width:34rem;margin:0 auto}
     <h1 id="f_titulo" aria-live="polite">Conectando</h1>
     <p id="f_texto"></p>
     <div class="par"><button id="f_girar">Girar</button><button id="f_espelhar">Espelhar</button><button id="f_baixo">De cabeça para baixo</button><button id="f_troca">Trocar de câmera</button>
+      <button id="f_luz" aria-pressed="false" hidden>Luz</button><button id="f_aberta" aria-pressed="false" hidden>Grande-angular</button>
       <button id="f_escuro">Apagar a tela</button><button id="f_sair">Parar</button></div>
   </section>
   <section id="sensor" hidden>
@@ -98,7 +102,7 @@ body.filma main section{max-width:34rem;margin:0 auto}
 <div id="jogo" hidden><canvas id="tela"></canvas></div>
 <script>
 "use strict";
-const APP = window.VBT, EM_CASA = location.protocol === "file:";  // VBT: a ponte do aplicativo Android; em casa: ainda sem PC
+const APP = window.VBT, EM_CASA = location.protocol === "file:", LONGE = location.hostname.endsWith(".trycloudflare.com");  // VBT: a ponte do aplicativo Android; em casa: ainda sem PC
 const LINGUAS = {};  // o programa preenche com o que está em idiomas/
 const lingua = navigator.language.slice(0, 2);
 if (EM_CASA && APP) LINGUAS.en = JSON.parse(APP.textos()).celular;
@@ -113,7 +117,7 @@ if (lingua !== "pt") {
 const $ = id => document.getElementById(id), LS = localStorage;
 const chave = location.hash.slice(1).split(".")[0] || sessionStorage.chave || "";  // depois do ponto vem a digital, que só o aplicativo usa
 if (location.hash) { sessionStorage.chave = chave; history.replaceState(null, "", "/"); }
-LS.aparelho ||= Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, "0")).join("");
+if (!LS.aparelho) LS.aparelho = Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, "0")).join("");
 const guarda = (k, padrao) => { try { return { ...padrao, ...JSON.parse(LS[k] || "{}") }; } catch { return padrao; } };
 const lente = guarda("lente", { dist: 0, zoom: 1, curva: .22 }), mapa = guarda("mapa", {});
 let ws, papel, fov = 96, q = null, ultimo = 0, ping = 0, trava, quer = false, sensorOk = false, prova = true;
@@ -187,6 +191,7 @@ function chegou(m, eu) {
       permissao: T("Sem permissão para usar a câmera. Libere nas configurações do Android, em Aplicativos, VBT-Motion, Permissões."),
       camera: T("A câmera não abriu. Feche outros aplicativos que usem a câmera e confira se o programa do PC está atualizado.") }[m.erro] || "";
     if (APP && m.erro === "chave") APP.inicio(txt); else sai(txt);
+    $("i_ajustes").hidden = m.erro !== "permissao" || !(APP && APP.ajustes);
     return;
   }
   if (m.ok) {
@@ -195,8 +200,13 @@ function chegou(m, eu) {
     if (papel === "sensor") estado(T("Enviando"), APP ? T("Prenda o celular firme e escolha no PC, em Dispositivos, a parte do corpo. Pode apagar a tela.")
       : T("Prenda o celular firme e escolha no PC, em Dispositivos, a parte do corpo. Pode deixar a tela ligada e virada para fora."));
   }
+  if (m.filmando && APP) {  // a câmera acabou de abrir: a luz volta apagada, a lente fica como a pessoa deixou
+    marca("luz", false); marca("aberta", m.aberta && LS.aberta === "1");
+    $("f_luz").hidden = !m.luz; $("f_aberta").hidden = !m.aberta;
+    if (marcado("aberta")) APP.ajeita(false, true);
+  }
   if (m.filmando) estado(T("Filmando"), `${m.filmando[0]} x ${m.filmando[1]}, ${m.filmando[2]} fps. ` + T("Apoie o celular em algo firme e, no PC, escolha esta imagem."));
-  if (m.caiu) { eu.pronto = false; estado(T("Reconectando"), T("Confira se o programa está aberto no PC e se os dois estão na mesma rede.")); }
+  if (m.caiu) { eu.pronto = false; estado(T("Reconectando"), LONGE ? T("Confira a internet do celular e do PC. Se o programa foi reaberto, leia o QR de novo.") : T("Confira se o programa está aberto no PC e se os dois estão na mesma rede.")); }
   if (m.v) filme.voando.shift();
   if (m.ok && papel === "camera" && !APP) filma(m);
   if (m.p) { ping = performance.now() - m.p; eu.send(JSON.stringify({ ms: ping })); }
@@ -233,6 +243,7 @@ function sai(txt) {
 $("b_sensor").onclick = () => entra("sensor");
 $("b_camera").onclick = () => entra("camera");
 $("b_camera").hidden = !APP && !(navigator.mediaDevices && window.VideoEncoder && $("video").requestVideoFrameCallback);
+$("sem_camera").hidden = !$("b_camera").hidden;
 $("baixa").hidden = !!APP || !/Android/.test(navigator.userAgent);
 $("i_voltar").hidden = !APP;
 $("i_voltar").onclick = () => APP.inicio("");
@@ -242,7 +253,10 @@ new ResizeObserver(() => {  // a imagem inteira cabe no que o painel deixa livre
   if ($("camera").hidden) return;
   if (APP) APP.espaco((r.left || innerWidth) * k, (r.top || innerHeight) * k); else enquadra(r.left || innerWidth, r.top || innerHeight);
 }).observe(document.querySelector("main"));
-$("f_troca").onclick = async () => { if (APP) return APP.troca(); filme.frente = !filme.frente; const txt = await abreCamera(); if (txt) sai(txt); else ajeita(); };
+$("f_troca").onclick = async () => { if (APP) return APP.troca(); filme.frente = !filme.frente; LS.frente = filme.frente ? "1" : ""; const txt = await abreCamera(); if (txt) sai(txt); else ajeita(); };
+const marcado = k => $("f_" + k).getAttribute("aria-pressed") === "true";
+const marca = (k, v) => { $("f_" + k).setAttribute("aria-pressed", !!v); $("f_" + k).className = v ? "forte" : ""; };
+for (const k of ["luz", "aberta"]) $("f_" + k).onclick = () => { marca(k, !marcado(k)); LS.aberta = marcado("aberta") ? "1" : ""; APP.ajeita(marcado("luz"), marcado("aberta")); };
 for (const k of ["girar", "espelhar", "baixo"]) $("f_" + k).onclick = () => APP ? APP.arruma(k) : ajeita(k);
 $("f_escuro").onclick = () => { $("apagada").hidden = false; if (APP) APP.escurece(true); };
 $("apagada").onclick = () => { $("apagada").hidden = true; if (APP) APP.escurece(false); };
@@ -260,7 +274,7 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 $("jogo").addEventListener("touchstart", e => { e.preventDefault(); if (e.touches.length === 2) manda({ recentrar: 1 }); }, { passive: false });
 
 /* ---- câmera pelo navegador: a mesma conversa do aplicativo, com o codificador que o aparelho tiver */
-const filme = { frente: false, voando: [], pulando: true, n: 0, livre: [1, 1] };
+const filme = { frente: LS.frente === "1", voando: [], pulando: true, n: 0, livre: [1, 1] };
 const lado = () => guarda("lado" + filme.frente, { giro: 0, espelho: false });
 async function abreCamera() {
   const v = $("video");
@@ -413,7 +427,7 @@ function grade(txt) {
 }
 let pTela, pProva, qQuadro = null, posto = null;
 function desenhaProva() {
-  pProva ||= pintor($("prova"));
+  if (!pProva) pProva = pintor($("prova"));
   if (!pProva) return;
   pProva.textura(grade(""));
   pProva.pinta(PARADO);
@@ -432,7 +446,7 @@ async function quadro(b, eu) {
 }
 function desenha() {
   if ($("jogo").hidden) return;
-  pTela ||= pintor($("tela"));
+  if (!pTela) pTela = pintor($("tela"));
   if (!pTela) return sai(T("Este navegador não desenha 3D. Atualize o Chrome."));
   if (prova) {
     const txt = !ws || !ws.pronto ? T("Procurando o PC") : aviso || T("Esperando a imagem do PC");
@@ -447,7 +461,7 @@ function desenha() {
 /* ---- joystick: aprende os botões, porque cada modelo manda um diferente */
 const PEDE = [["gatilho", "Gatilho"], ["punho", "Grip"], ["menu", "Botão B"], ["pulo", "Botão A"], ["virar", "Segurar para o analógico virar em vez de andar"]];
 const teclas = new Set();
-let passo = -1, volta = "sensor", solto = true;
+let passo = -1, volta = "sensor", solto = true, antes = {};
 const pads = () => Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
 const apertados = () => [...Array.from(teclas), ...pads().flatMap(p => p.buttons.flatMap((b, i) => b.pressed || b.value > .5 ? ["b" + i] : []))];
 const SETAS = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
@@ -457,7 +471,7 @@ addEventListener("blur", () => teclas.clear());
 let alavancaApp = [0, 0];  // o joystick, quando quem o lê é o aplicativo
 window.tecla = (k, sim) => sim ? teclas.add(k) : teclas.delete(k);
 window.alavanca = (x, y) => { alavancaApp = Math.hypot(x, y) > .2 ? [x, y] : [0, 0]; };
-function ensina() { volta = papel === "headset" ? "ajuste" : "sensor"; passo = 0; for (const k in mapa) delete mapa[k]; solto = false; mostra("controle"); pergunta(); }
+function ensina() { volta = papel === "headset" ? "ajuste" : "sensor"; passo = 0; antes = { ...mapa }; for (const k in mapa) delete mapa[k]; solto = false; mostra("controle"); pergunta(); }
 function pergunta() {
   if (passo >= PEDE.length) { passo = -1; LS.mapa = JSON.stringify(mapa); mostra(volta); if (volta === "ajuste") desenhaProva(); return; }
   $("c_titulo").textContent = T("Aperte o que vai ser:") + " " + T(PEDE[passo][1]);
@@ -465,7 +479,7 @@ function pergunta() {
 }
 $("s_controle").onclick = $("a_controle").onclick = ensina;
 $("c_pular").onclick = () => { passo++; pergunta(); };
-$("c_voltar").onclick = () => { passo = PEDE.length; pergunta(); };
+$("c_voltar").onclick = () => { if (passo >= 0) { for (const k in mapa) delete mapa[k]; Object.assign(mapa, antes); } passo = PEDE.length; pergunta(); };  // desistir no meio não apaga o que já estava aprendido
 let tinha = "";
 setInterval(() => {
   const ap = apertados().filter(k => !SETAS[k]);
@@ -486,6 +500,7 @@ setInterval(() => {
 /* ---- a casa do aplicativo, antes de achar o PC */
 function chegaEmCasa(m) {
   m = typeof m === "string" ? JSON.parse(m) : m;
+  $("h_ajustes").hidden = m.erro !== "permissao" || !APP.ajustes;
   return m.erro === "permissao" ? T("Sem permissão para usar a câmera. Libere nas configurações do Android, em Aplicativos, VBT-Motion, Permissões.")
     : m.erro ? T("A câmera não abriu. Feche outros aplicativos que usem a câmera e tente de novo.") : "";
 }
@@ -504,6 +519,7 @@ function casa(txt) {
 $("h_qr").onclick = () => { mostra("qr"); APP.leQr(); };
 $("h_novo").onclick = () => APP.deNovo();
 $("h_cabo").onclick = () => APP.peloCabo();
+$("h_ajustes").onclick = $("i_ajustes").onclick = () => APP.ajustes();
 $("q_voltar").onclick = () => { APP.paraQr(); casa(""); };
 window.outroQr = () => { $("q_texto").textContent = T("Este QR é de outra coisa. O certo aparece no PC, em Ligar o celular."); };
 window.paraQr = () => casa("");

@@ -1,18 +1,21 @@
 """Janela do VBT-Motion. Abrir: python janela.py"""
+import copy
 import json
 import os
 import platform
+import re
 import socket
 import subprocess
 import sys
 import threading
+import time
 import traceback
 import webbrowser
 from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMainWindow, QMessageBox, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
@@ -80,6 +83,7 @@ class Palco(QWidget):
     def __init__(self):
         super().__init__()
         self.quadros, self.conta, self.espelho, self.titulo, self.detalhe, self.grave, self.luz = [], None, True, "", "", False, None
+        self.saida = 0.  # até quando dizer como sair da tela cheia
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMinimumSize(420, 260)
 
@@ -140,7 +144,13 @@ class Palco(QWidget):
             c.translate(QPointF(self.width() / 2, alto / 2) - c.boundingRect().center())
             p.strokePath(c, QPen(QColor(0, 0, 0, 170), 10, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.fillPath(c, QColor(TEXTO))
-
+        if mocap.relogio() < self.saida:
+            p.setFont(fonte(16))
+            r = QRectF(p.fontMetrics().boundingRect(T("Esc sai da tela cheia"))).adjusted(-14, -7, 14, 7)
+            r.moveCenter(QPointF(self.width() / 2, 34))
+            p.fillRect(r, QColor(0, 0, 0, 170))
+            p.setPen(QColor(TEXTO))
+            p.drawText(r, Qt.AlignCenter, T("Esc sai da tela cheia"))
         if self.luz:  # o som, para quem não ouve
             p.setBrush(Qt.NoBrush)
             p.setPen(QPen(QColor(self.luz), 28))
@@ -315,7 +325,7 @@ class Cartao(QAbstractButton):
         p.drawPixmap(int((self.width() - m.deviceIndependentSize().width()) / 2), 7, m)
         p.setPen(QColor("#1B1B1B" if sim else TEXTO))
         p.setFont(fonte(13, QFont.Bold if sim else QFont.Normal))
-        p.drawText(QRectF(8, 113, self.width() - 16, 52), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.text())
+        p.drawText(QRectF(8, 113, self.width() - 16, 52), Qt.AlignCenter | Qt.TextWordWrap, self.text())
 
 
 class Onde(QWidget):
@@ -412,9 +422,12 @@ class Configuracoes(QDialog):
         d.addWidget(lisa)
         d.addWidget(mao)
         q_extras = campo(d, T("Trackers extras"), extras)
-        secao(e, T("Junto com o corpo."))
-        for x in (self.teclado, self.rosto, self.avisos, self.vmc):
-            e.addWidget(x)
+        secao(tudo, T("Junto com o corpo"))
+        junto = QGridLayout()
+        junto.setHorizontalSpacing(28)
+        for k in (0, 1):
+            junto.setColumnStretch(k, 1)
+        tudo.addLayout(junto)
         for v in (e, d):
             v.addStretch()
 
@@ -423,9 +436,11 @@ class Configuracoes(QDialog):
             for x, sim in ((q_ip, destino == "quest"), (mao, destino == "steamvr"), (self.teclado, destino == "steamvr"), (q_extras, destino != "vmc"),
                            (self.vmc, destino != "vmc"), (self.avisos, destino in ("steamvr", "headset_pc")), (self.rosto, destino in ("steamvr", "vmc") and not headset)):
                 x.setVisible(sim)
+            for i, x in enumerate(x for x in (self.teclado, self.rosto, self.avisos, self.vmc) if not x.isHidden()):  # sem buraco no lugar das que não valem
+                junto.addWidget(x, i // 2, i % 2)
         self.onde.mudou.connect(arruma)
         arruma()
-        pe.addWidget(rotulo(T("Vale na hora."), 13, "apagado"), 1)
+        pe.addWidget(rotulo(T("As barras valem na hora."), 13, "apagado"), 1)
         pe.addWidget(botao(T("Cancelar"), self.reject))
         pe.addWidget(botao(T("Salvar"), self.aceita, "principal"))
         tudo.addStretch()
@@ -568,6 +583,7 @@ class Janela(QMainWindow):
         tela = self.screen().availableSize()
         self.resize(min(1120, tela.width()), min(700, tela.height() - 40))
         self.setMinimumSize(min(860, tela.width()), min(620, tela.height() - 40))  # com letra grande, a tela do notebook encolhe
+        self.restoreGeometry(QByteArray.fromBase64(self.cfg["janela"].encode()))  # o Qt traz para a tela a janela que ficou num monitor que não existe mais
 
         self.passo = QTimer(self, interval=33)
         self.passo.timeout.connect(self.atualiza)
@@ -603,12 +619,12 @@ class Janela(QMainWindow):
         item(m, T("Configurações"), self.configurar, "Ctrl+,")
         item(m, T("Salvar configurações em arquivo"), self.exporta)
         item(m, T("Abrir configurações de um arquivo"), self.importa)
+        item(m, T("Voltar tudo ao padrão"), self.padrao)
         m.addSeparator()
         item(m, T("Sair"), self.close, "Ctrl+Q")
         m = self.menuBar().addMenu(T("&Câmeras"))
-        item(m, T("Escolher câmera"), self.procurar)
+        item(m, T("Escolher, girar ou espelhar a câmera"), self.procurar)
         item(m, T("Ligar o celular"), lambda: self.abre(LigarCelular), "Ctrl+L")
-        item(m, T("Girar ou espelhar a imagem"), self.procurar)
         m.addSeparator()
         item(m, T("Salvar tabuleiro para imprimir"), self.tabuleiro)
         self.a_calcam = item(m, T("Calibrar as duas câmeras"), lambda: self.abre(DuasCameras))
@@ -621,6 +637,7 @@ class Janela(QMainWindow):
         m.addSeparator()
         item(m, T("Procurar versão nova"), lambda: webbrowser.open(CASA + "/releases"))
         item(m, T("Relatar um problema ou uma ideia"), lambda: webbrowser.open(CASA + "/issues"))
+        item(m, T("Licenças e créditos"), lambda: webbrowser.open(CASA + "/blob/main/docs/AVISOS.md"))
         m.addSeparator()
         item(m, T("Versão {v}", v=mocap.VERSAO), lambda: None).setEnabled(False)
 
@@ -692,6 +709,8 @@ class Janela(QMainWindow):
         self.abre(Controles)
 
     def configurar(self):
+        if self.findChild(Configuracoes):
+            return self.abre(Configuracoes)
         q = Configuracoes(self)
         q.setAttribute(Qt.WA_DeleteOnClose)
 
@@ -721,6 +740,7 @@ class Janela(QMainWindow):
         cheia = not self.isFullScreen()
         self.painel.setVisible(not cheia)
         self.menuBar().setMaximumHeight(0 if cheia else 16777215)  # escondido de verdade, o menu perderia os atalhos
+        self.palco.saida = mocap.relogio() + 5 if cheia else 0.
         self.showFullScreen() if cheia else self.showNormal()
 
     def keyPressEvent(self, e):
@@ -729,7 +749,7 @@ class Janela(QMainWindow):
         super().keyPressEvent(e)
 
     def tabuleiro(self):
-        arq = QFileDialog.getSaveFileName(self, T("Salvar tabuleiro"), T("tabuleiro.pdf"), "PDF (*.pdf)")[0]
+        arq = QFileDialog.getSaveFileName(self, T("Salvar tabuleiro"), documentos(T("tabuleiro.pdf")), "PDF (*.pdf)")[0]
         if arq:
             try:
                 mocap.salva_tabuleiro(arq)
@@ -750,18 +770,18 @@ class Janela(QMainWindow):
         g, s.grava = s.grava, None
         if g.segundos() < .5:
             return self.avisa(T("Gravação vazia"), T("Fique na frente da câmera durante a gravação."))
-        arq = QFileDialog.getSaveFileName(self, T("Salvar movimento"), T("movimento.bvh"), "BVH (*.bvh)")[0]
+        arq = QFileDialog.getSaveFileName(self, T("Salvar movimento"), documentos(time.strftime(T("movimento") + " %Y-%m-%d %H-%M.bvh")), "BVH (*.bvh)")[0]
         if arq:
             self.tenta(lambda: g.salva(arq))
 
     def exporta(self):
-        arq = QFileDialog.getSaveFileName(self, T("Salvar configurações em arquivo"), "mocap.json", "JSON (*.json)")[0]
+        arq = QFileDialog.getSaveFileName(self, T("Salvar configurações em arquivo"), documentos("VBT-Motion.json"), "JSON (*.json)")[0]
         if arq:
             self.tenta(lambda: mocap.grava(Path(arq), self.cfg))
 
     def importa(self):
         """Troca tudo menos as câmeras, que são de cada computador. O que não servir é ignorado."""
-        arq = QFileDialog.getOpenFileName(self, T("Abrir configurações de um arquivo"), "", "JSON (*.json)")[0]
+        arq = QFileDialog.getOpenFileName(self, T("Abrir configurações de um arquivo"), documentos(""), "JSON (*.json)")[0]
         if arq:
             novos = mocap.importa(arq)
             if not novos:
@@ -770,12 +790,23 @@ class Janela(QMainWindow):
             self.salva()
             self.reabre()
 
+    def padrao(self):
+        """Tudo como veio, menos o que custou trabalho: câmeras, altura, idioma e perfis de jogo."""
+        q = QMessageBox(QMessageBox.NoIcon, T("Voltar tudo ao padrão"), T("Câmeras, altura, idioma, tamanho da letra e perfis de jogo ficam como estão. O resto volta ao começo."), parent=self)
+        sim = q.addButton(T("Voltar ao padrão"), QMessageBox.AcceptRole)
+        q.addButton(T("Cancelar"), QMessageBox.RejectRole)
+        q.exec()
+        if q.clickedButton() is sim:
+            self.cfg.update({k: v for k, v in copy.deepcopy(mocap.PADRAO).items() if k not in ("cameras", "giros", "espelhos", "altura", "quadrado_mm", "idioma", "tamanho", "perfil", "perfis", "destino", "headset", "quest_ip", "janela")})
+            self.salva()
+            self.reabre()
+
     def relatorio(self):
         log = mocap.DADOS / "mocap.log"
         fim = log.read_text("utf-8", errors="replace")[-6000:] if log.exists() else ""
-        QApplication.clipboard().setText("\n".join([
+        QApplication.clipboard().setText(sem_nome("\n".join([
             f"VBT-Motion {mocap.VERSAO}, {platform.platform()}, Python {platform.python_version()}", json.dumps(self.cfg, ensure_ascii=False),
-            json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", *(self.sessao.tempos() if isinstance(self.sessao, mocap.Motor) else ()), f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim]))
+            json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", *(self.sessao.tempos() if isinstance(self.sessao, mocap.Motor) else ()), f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim])))
         self.avisa(T("Relatório copiado"), T("Cole com Ctrl+V."))
 
     def conserta(self, o_que):
@@ -1015,7 +1046,7 @@ class Janela(QMainWindow):
             else:
                 ok, t = (None if c["headset"] else bool(m.cel.ligacoes) or None), m.cel.aviso or (T("Ligados: {k}", k=len(m.cel.ligacoes)) if m.cel.ligacoes and not c["headset"]
                                                                                                   else T("Abra a página pelo QR"))
-            self.linhas["celular"].poe(ok, t, None if ok else (T("Mostrar QR"), lambda: self.abre(Dispositivos)))
+            self.linhas["celular"].poe(ok, t, None if ok else (T("Mostrar QR"), lambda: self.abre(LigarCelular)))
         if ve["sensores"]:
             uso = m.sensores.usando(mocap.relogio())
             fraca = [a for a in uso.values() if a.bateria is not None and a.bateria < .15]
@@ -1067,6 +1098,13 @@ class Janela(QMainWindow):
     def closeEvent(self, e):
         """Só fecha depois de soltar os botões do avatar e a câmera."""
         self._nao_perde()
+        if self.isFullScreen():
+            self.longe()
+        self.cfg["janela"] = self.saveGeometry().toBase64().data().decode()
+        try:
+            mocap.grava(mocap.CFG, self.cfg)
+        except OSError:
+            pass  # o lugar da janela não vale um aviso na saída
         self.fechando = True
         self.quer_ver.set()
         self.passo.stop()
@@ -1082,7 +1120,23 @@ class Janela(QMainWindow):
         e.accept()
 
 
-def registra(txt):
+def documentos(nome):
+    """Onde a pessoa procura os arquivos dela, e não a pasta do programa, que nem sempre aceita gravação."""
+    return str(Path(QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or Path.home()) / nome)
+
+
+def sem_nome(txt, casa=Path.home()):
+    """O relatório vai para uma página pública: o nome de quem usa o computador não vai junto."""
+    casa = str(casa)
+    for x in {casa, casa.replace("\\", "\\\\"), casa.replace("\\", "/")} if len(casa) > 3 else ():
+        txt = re.sub(re.escape(x), "~", txt, flags=re.I)
+    return txt
+
+
+def registra(txt, ant=[""]):
+    if txt == ant[0]:  # o mesmo erro a cada volta encheria o arquivo
+        return
+    ant[0], txt = txt, time.strftime("%Y-%m-%d %H:%M:%S ") + txt
     try:
         with open(mocap.DADOS / "mocap.log", "a", encoding="utf8") as f:
             f.write(txt.rstrip() + "\n")
@@ -1128,8 +1182,9 @@ def main():
         QMessageBox(QMessageBox.NoIcon, "VBT-Motion", T("O VBT-Motion já está aberto.")).exec()
         return 1
     try:
-        if (mocap.DADOS / "mocap.log").stat().st_size > 1_000_000:
-            (mocap.DADOS / "mocap.log").unlink()
+        log = mocap.DADOS / "mocap.log"
+        if log.stat().st_size > 1_000_000:
+            log.write_bytes(log.read_bytes()[-100_000:])  # o fim é o que ajuda a achar o defeito
     except OSError:
         pass
 

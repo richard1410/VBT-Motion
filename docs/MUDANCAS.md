@@ -1,6 +1,16 @@
-# Versão 5.2.1
+# Versão 5.3
 
+- **Ligar o celular ficou mais fácil:** uma tela só, com três caminhos: mesma rede, pela internet e cabo. Se algo impede, ela diz se é a VPN, o firewall ou a falta de rede.
+- **Pela internet:** para quando o Wi-Fi não deixa. Funciona como uma chamada de vídeo, com mais atraso, e a imagem passa pelos servidores da Cloudflare.
+- **Linux:** um `.deb` para Ubuntu e Linux Mint. Dois cliques e pronto.
+- **No aplicativo:** lente grande-angular, luz, botão *Parar* na notificação, e ele acha o PC quando o roteador troca o endereço.
+- As telas cabem em notebook pequeno e com letra grande, sem rolar para o lado.
+- A janela lembra o lugar e o tamanho. No menu *Mocap* dá para voltar tudo ao padrão.
+- O relatório de erro não leva mais o nome de usuário do seu computador.
+- Textos mais curtos.
 - As animações do instalador não piscam mais.
+
+A ligação pela internet foi testada entre computadores, não com celular de verdade.
 
 # Versão 5.2
 

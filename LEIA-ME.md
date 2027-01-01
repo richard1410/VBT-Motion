@@ -43,7 +43,7 @@ Quando o Windows perguntar sobre o firewall, libere em **redes privadas**. Celul
 
 ## Usar
 
-1. Celular como câmera: *Câmeras, Usar o celular como câmera*, e siga a tela. Veja [Celular como câmera](#celular-como-câmera). Webcam comum é só ligar.
+1. Celular como câmera: *Câmeras, Ligar o celular*, e siga a tela. Veja [Celular como câmera](#celular-como-câmera). Webcam comum é só ligar.
 2. Abra o **VBT-Motion**, clique na imagem da sua câmera e informe sua altura. Se ela estiver de lado, espelhada ou de cabeça para baixo, há um botão para cada caso. Em quarto pequeno, deixe a câmera em pé e use *Girar*: o corpo cabe de mais perto.
 3. O programa já abre do jeito que você escolheu ao instalar. Para trocar: *Configurações, Onde você vai usar*.
 4. Veja a lista à direita. O que tiver `!` diz o que falta, e quando dá para resolver dali aparece um botão.
@@ -60,13 +60,19 @@ Teclas: `C` calibra, `P` pausa, `R` recentra, `F11` tela cheia para ler de longe
 
 O aplicativo para Android manda a câmera do celular para o PC, em até 1080p a 60 fps se o aparelho filmar assim, por Wi-Fi ou cabo. Não precisa de Iriun nem de outro programa, mas eles continuam funcionando.
 
-1. No PC, *Câmeras, Usar o celular como câmera*. Aponte a câmera do celular para o primeiro QR e baixe o `VBT-Motion.apk`. É para Android 7 ou mais novo. Ele não está na Play Store, então o Android pergunta se pode instalar pelo navegador.
+1. No PC, *Câmeras, Ligar o celular*. Em *Aplicativo para Android* há um QR que baixa o `VBT-Motion.apk`. É para Android 7 ou mais novo. Ele não está na Play Store, então o Android pergunta se pode instalar pelo navegador.
 2. Abra o aplicativo, toque em *Ler o QR do PC* e escolha **Câmera**. Da próxima vez, basta *Conectar ao mesmo PC de antes*.
-3. Apoie o celular em algo firme, com o corpo inteiro na imagem e boa luz. *Girar*, *Espelhar*, *De cabeça para baixo* e *Trocar de câmera* ficam na tela. *Apagar a tela* economiza bateria sem parar de filmar.
+3. Apoie o celular em algo firme, com o corpo inteiro na imagem e boa luz. *Girar*, *Espelhar*, *De cabeça para baixo* e *Trocar de câmera* ficam na tela. Se o aparelho tiver, *Grande-angular* ajuda em quarto pequeno e *Luz* em quarto escuro. *Apagar a tela* economiza bateria sem parar de filmar.
 
-**Pelo cabo** a imagem não depende do Wi-Fi e o celular carrega: instale o adb com `winget install Google.PlatformTools`, ligue a depuração USB no celular e use *Usar cabo USB*.
+A tela *Ligar o celular* tem três caminhos:
 
-No iPhone, continue com um aplicativo de webcam, como o Iriun ou o Camo.
+| Caminho | Quando usar |
+|---|---|
+| **Mesma rede** | O comum. O PC pode estar no cabo e o celular no Wi-Fi, desde que seja o mesmo roteador |
+| **Pela internet** | Quando a rede barra a ligação, ou o celular está no 4G. Funciona como uma chamada de vídeo: mais atraso, perto de 1 GB por hora, e a imagem passa pelos servidores da Cloudflare. Na primeira vez o programa baixa o `cloudflared`. Não pede conta |
+| **Cabo USB** | O mais rápido, e o celular carrega. Instale o adb (`winget install Google.PlatformTools` no Windows, `sudo apt install adb` no Linux) e ligue a depuração USB no celular |
+
+Sem instalar nada, o QR também abre no navegador do celular. No iPhone isso ainda não foi testado: se não der, use um aplicativo de webcam, como o Iriun ou o Camo.
 
 ## Quest
 
@@ -110,12 +116,12 @@ Mãos do Quest junto com o corpo do VBT-Motion ainda não foram testadas em apar
 O celular mostra o jogo e acompanha a sua cabeça. A webcam vê onde você está. **O celular dentro do VR Box não pode ser a câmera ao mesmo tempo**: use uma webcam ou outro celular.
 
 1. *Configurações, Onde você vai usar, Celular no VR Box*. Na linha *Visão*, clique em *Corrigir* e reinicie o SteamVR.
-2. *Mocap, Dispositivos*: aponte a câmera do celular para o QR.
+2. *Câmeras, Ligar o celular*: aponte a câmera do celular para o QR.
 3. O navegador avisa que a página não é segura, porque o certificado foi criado pelo seu PC. Toque em *Avançado* e em *Continuar*.
 4. Escolha **Dentro do VR Box**, ajuste o tamanho e a distância até as duas imagens virarem uma, e entre no jogo.
 5. Dois dedos na tela recentram.
 
-**Pelo cabo é mais rápido** (Android): instale o adb com `winget install Google.PlatformTools`, ligue a depuração USB no celular e use *Dispositivos, Usar cabo USB*.
+**Pelo cabo é mais rápido** (Android): instale o adb com `winget install Google.PlatformTools`, ligue a depuração USB no celular e use *Câmeras, Ligar o celular, Cabo USB*.
 
 **Joystick:** pareie por Bluetooth com o celular, não com o PC. Coloque no modo jogo, em geral segurando `@` e `B` ao ligar. Na página, *Configurar o joystick* pergunta cada ação e você aperta o botão que quiser.
 
@@ -130,9 +136,11 @@ O que não esperar: um VR Box não vira um Quest. O atraso é maior e a imagem �
 | Sensores, celular como sensor, partes do avatar, VMC | Sim |
 | Sem headset, ou celular no VR Box | Não. Falta o VMT, que cria as mãos virtuais e só existe para Windows |
 
-1. Instale o Python 3.12 ou 3.13 e rode `sh instalar.sh`. Ele testa tudo e cria o atalho **VBT-Motion** no menu.
-2. Se a janela não abrir no Ubuntu ou Debian: `sudo apt install libxcb-cursor0 libegl1 libgl1`.
-3. Com firewall ligado, libere as portas `6969/udp`, `39539/udp` e `8766/tcp`.
+**Ubuntu 22.04, Linux Mint 21 ou mais novos:** [baixe o VBT-Motion.deb](https://github.com/richard1410/VBT-Motion/releases/latest), dê dois cliques e clique em *Instalar*. O ícone aparece na área de trabalho e no menu. Não precisa de Python nem de terminal.
+
+**Outros:** baixe o código, instale o Python 3.12 ou 3.13 e rode `sh instalar.sh`. Ele testa tudo e cria o atalho **VBT-Motion** no menu.
+
+Com firewall ligado, libere as portas `6969/udp`, `39539/udp` e `8766/tcp`.
 
 ## Sensores: SlimeVR, owoTrack e celular velho
 
@@ -266,7 +274,7 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 | Tracker com tipo errado, ou mudou os trackers extras | Reinicie o SteamVR |
 | O Quest não aparece em *Procurar* | OSC ligado? Mesmo Wi-Fi? Alguns roteadores isolam aparelhos: digite o endereço |
 | Corpo longe ou torto no Quest | Aperte `R` olhando para a frente e refaça *Calibrate FBT* |
-| O celular não abre a página | Libere o programa no firewall para redes privadas, ou use o cabo |
+| O celular não abre a página | A tela *Ligar o celular* diz se é VPN ou firewall. Se não resolver, use *Pela internet* ou *Cabo USB* |
 | VR Box com tela preta | A página diz o que falta: SteamVR fechado ou VRto3D sem janela |
 | Tracker SlimeVR não aparece | Feche o SlimeVR Server e reabra este programa |
 | VRChat não abre com o VRto3D | Alternativa conhecida: headset virtual do Driver4VR (pago) |
@@ -287,7 +295,7 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 
 ## Privacidade
 
-A imagem da câmera é analisada no seu PC, não é gravada e não sai dele. O programa não tem conta, anúncio nem estatística de uso. Pela rede de casa saem só movimento e ângulos, para o aparelho que você escolheu, e a imagem do jogo, para o celular que abriu o seu QR. O código do QR muda a cada vez que o programa abre.
+A imagem da câmera é analisada no seu PC, não é gravada e não sai dele. A exceção é você escolher *Pela internet* ao ligar o celular: aí o vídeo vai do celular ao PC pelos servidores da Cloudflare, e para quando você volta para outro caminho ou fecha o programa. O programa não tem conta, anúncio nem estatística de uso. Pela rede de casa saem só movimento e ângulos, para o aparelho que você escolheu, e a imagem do jogo, para o celular que abriu o seu QR. O código do QR muda a cada vez que o programa abre.
 
 Quer entender ou ajudar? Leia [como ajudar](docs/CONTRIBUINDO.md). Créditos em [docs/AVISOS.md](docs/AVISOS.md).
 

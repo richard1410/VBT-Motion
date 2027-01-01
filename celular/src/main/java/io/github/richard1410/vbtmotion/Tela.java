@@ -62,6 +62,7 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         dados = Canal.dados(this);
+        frente = dados.getBoolean("frente", false);
         if (!dados.contains("id")) dados.edit().putString("id", UUID.randomUUID().toString().replace("-", "").substring(0, 16)).apply();
         raiz = new FrameLayout(this) {
             @Override protected void onLayout(boolean mudou, int e, int c, int d, int f) {
@@ -299,7 +300,9 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
         });
     }
 
-    @Override public void filmando(int w, int h, int f) { js("doApp", "{\"filmando\":[" + w + "," + h + "," + f + "]}"); }
+    @Override public void filmando(int w, int h, int f, boolean temLuz, boolean temAberta) {
+        js("doApp", "{\"filmando\":[" + w + "," + h + "," + f + "],\"luz\":" + temLuz + ",\"aberta\":" + temAberta + "}");
+    }
 
     @Override public void falhou(String porque) {
         runOnUiThread(() -> {
@@ -441,11 +444,23 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
             if (c != null) c.manda(txt);
         }
 
+        @JavascriptInterface public void ajeita(boolean luz, boolean aberta) {
+            runOnUiThread(() -> {
+                if (camera != null) camera.ajeita(luz, aberta);
+            });
+        }
+
+        /** A tela do Android onde se libera a câmera depois de negada. */
+        @JavascriptInterface public void ajustes() {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        }
+
         @JavascriptInterface public void para() { runOnUiThread(Tela.this::larga); }
 
         @JavascriptInterface public void troca() {
             runOnUiThread(() -> {
                 frente = !frente;
+                dados.edit().putBoolean("frente", frente).apply();
                 if (camera != null) mostraPrevia(false);
             });
         }

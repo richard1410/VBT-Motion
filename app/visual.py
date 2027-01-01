@@ -139,6 +139,8 @@ def cabe(q):
     quer = min(max(q.width(), dentro.totalSizeHint().width()), larg)
     precisa = max(pede.height(), dentro.totalHeightForWidth(quer))
     if precisa > alt or pede.width() > larg:
+        if getattr(q, "cena", None):  # o desenho cede espaço antes de a tela precisar rolar para o lado
+            q.cena.setMinimumSize(180, 300)
         miolo, rola, fora, pe, m = QWidget(), QScrollArea(q), QVBoxLayout(), dentro.takeAt(dentro.count() - 1).layout(), dentro.contentsMargins()
         pe.setParent(None)
         miolo.setLayout(dentro)
@@ -155,6 +157,7 @@ def cabe(q):
         fora.addLayout(pe)
         q.setLayout(fora)
         rola.lower()
+        q.setMinimumSize(0, 0)  # o do desenho antigo ainda valeria
     q.resize(quer, min(max(q.height(), precisa), alt))
 
 
@@ -215,7 +218,8 @@ class Barra(QSlider):
         p.setClipPath(c)
         x = r.width() * (self.value() - self.minimum()) / max(1, self.maximum() - self.minimum())
         p.fillRect(QRectF(r.x(), r.y(), x, r.height()), QColor(CHEIO if self.isEnabled() else "#444444"))
-        p.fillRect(QRectF(r.x() + min(max(x - 1, 0), r.width() - 2), r.y(), 2, r.height()), QColor("#A8A8A8" if self.isEnabled() else "#666666"))
+        if x > 4:  # no mínimo, o risco pareceria uma borda torta
+            p.fillRect(QRectF(r.x() + min(x - 1, r.width() - 2), r.y(), 2, r.height()), QColor("#A8A8A8" if self.isEnabled() else "#666666"))
         p.restore()
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(QColor("#FFFFFF" if self.hasFocus() else "#2A2A2A"), 1))
@@ -248,7 +252,7 @@ class Opcoes(QWidget):
             b.clicked.connect(lambda _, v=v: (muda(v), self.mudou.emit(v)))
             self.grupo.addButton(b)
             self.botoes[v] = b
-            h.addWidget(b, max(3, len(t)))
+            h.addWidget(b, 1)
         if not self.grupo.checkedButton():
             next(iter(self.botoes.values())).setChecked(True)
 

@@ -23,10 +23,15 @@ import okio.ByteString;
 /** O celular preso no corpo: manda a rotação dele mesmo com a tela apagada. */
 public class Sensor extends Service implements SensorEventListener {
     static Canal canal;  // aberto pela Tela, usado aqui
+    private static final String PARA = "para";
     private PowerManager.WakeLock acordado;
 
     @SuppressLint("WakelockTimeout")  // dura o quanto a pessoa jogar; ela para na tela ou na notificação
     @Override public int onStartCommand(Intent i, int f, int id) {
+        if (i != null && PARA.equals(i.getAction()) && canal != null) {
+            canal.para();
+            canal = null;
+        }
         if (canal == null) {
             stopSelf();
             return START_NOT_STICKY;
@@ -38,7 +43,8 @@ public class Sensor extends Service implements SensorEventListener {
         }
         Notification aviso = n.setSmallIcon(R.drawable.aviso).setContentTitle("VBT-Motion").setOngoing(true)
                 .setContentText(i == null ? "" : i.getStringExtra("texto"))
-                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Tela.class), PendingIntent.FLAG_IMMUTABLE)).build();
+                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Tela.class), PendingIntent.FLAG_IMMUTABLE))
+                .addAction(new Notification.Action.Builder(null, getString(R.string.parar), PendingIntent.getService(this, 1, new Intent(this, Sensor.class).setAction(PARA), PendingIntent.FLAG_IMMUTABLE)).build()).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, aviso, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
         else startForeground(1, aviso);
         if (acordado == null) {

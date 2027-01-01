@@ -26,14 +26,14 @@ from idioma import AQUI, DADOS, IDIOMAS, T, dec, escolhe
 from rosto import Rosto
 from sensores import PARTES, Sensores, nome_custom
 
-VERSAO = "5.2.1"
+VERSAO = "5.3"
 CFG, CAL = DADOS / "config.json", DADOS / "calibracao.json"
 PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, quadrado_mm=38.0, modo="completo",
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, virar="corpo", virar_de=25, virar_vel=90, andar="nao", andar_cm=12, inclinacao_mao=0.0, suavizacao_ms=40,
               contagem_s=6, teclado=True, rosto=True, vrto3d_hmd_height=None,
               perfil="vrchat", perfis={}, segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
               interruptores={}, luz=False, avisos_vr=True, descanso_min=0, tamanho=100, giros={}, espelhos=[],
-              idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False)
+              idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False, janela="")
 relogio = time.perf_counter
 
 
@@ -115,6 +115,8 @@ def problemas(c):
         erros["sensores"] = "tem uma parte do corpo que não existe"
     if not tabela("pai", lambda a, b: b in ("cabeca", "peito", "quadril")):
         erros["pai"] = "só aceita cabeca, peito e quadril"
+    if not isinstance(c["janela"], str) or not c["janela"].isascii():
+        erros["janela"] = "precisa ser um texto"
     if not isinstance(c["ausentes"], list) or not all(x in ("braco_e", "braco_d") for x in c["ausentes"]) or len(set(c["ausentes"])) > 1:
         erros["ausentes"] = "só aceita um dos braços"
     if c["quest_ip"] != "" and not (isinstance(c["quest_ip"], str) and ip_vale(c["quest_ip"])):
@@ -160,7 +162,7 @@ def importa(arq):
     """Configurações válidas de um arquivo guardado, sem as câmeras. {} se não servir."""
     try:
         d = perfis.migra(json.loads(Path(arq).read_text("utf-8-sig")))
-        c = {k: v for k, v in d.items() if k in PADRAO and k not in ("cameras", "giros", "espelhos")}
+        c = {k: v for k, v in d.items() if k in PADRAO and k not in ("cameras", "giros", "espelhos", "janela")}
     except (OSError, ValueError, AttributeError, TypeError):
         return {}
     ruins = problemas({**PADRAO, **c})
@@ -756,12 +758,8 @@ class Motor:
             self.entrada, self.osc = saida.entrada, socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             if not self.boneco:
                 self.sensores = self.corpo.sensores = Sensores(cfg, self.pede)
-                self.cel = servidor_celular(cfg)
-                if self.cel:
-                    self.cel.sensores, self.cel.pede = self.sensores, self.pede
-                    saida.mandos = self.cel.mandos
-                    if cfg["headset"] and cfg["destino"] == "steamvr":
-                        saida.cabeca = self.corpo.cabeca_fora = self.cel.cabeca
+                servidor_celular(cfg)
+                self._pega_celular(saida)
                 if cfg["rosto"] and not tampado(cfg):
                     self.rosto = Rosto()
                     self.rosto.neutro = self.cal.get("rosto", {})
@@ -780,6 +778,16 @@ class Motor:
                 x.fecha()
             if self.osc:
                 self.osc.close()
+
+    def _pega_celular(self, saida):
+        """O servidor dos celulares pode nascer ou ser trocado com a câmera já aberta, pela tela Ligar o celular."""
+        self.cel, self.corpo.cabeca_fora = CEL, None
+        saida.mandos = saida.cabeca = lambda: None
+        if CEL:
+            CEL.sensores, CEL.pede = self.sensores, self.pede
+            saida.mandos = CEL.mandos
+            if self.cfg["headset"] and self.cfg["destino"] == "steamvr":
+                saida.cabeca = self.corpo.cabeca_fora = CEL.cabeca
 
     def _parametro(self, nome, valor):
         """Parâmetro do avatar, para onde o VRChat estiver rodando."""
@@ -859,6 +867,8 @@ class Motor:
                 raise RuntimeError(erro)
             if agora - checou > .5:
                 self.vmt, checou = saida.vmt(), agora
+                if CEL is not self.cel and not self.boneco:
+                    self._pega_celular(saida)
             if self.boneco:
                 self.P, self.conf, self.ultimo = n.boneco(agora - t0), np.ones(n.N), agora
                 self._corpo(saida, self.P, self.conf, agora, agora)
