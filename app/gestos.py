@@ -86,7 +86,7 @@ class Acoes:
         if aperta and t - r[0] < .3:
             mao["aperta"], self.radial[l] = int(t - r[0] < .15), (r[0], m)  # a mão ainda não conta: a origem é onde ela estiver quando abrir
             return
-        e = np.clip((m - r[1])[:2] / (.12 / self.cfg["alcance"]), -1, 1)
+        e = np.clip((m - r[1])[:2] / (.008 * self.cfg["arraste_cm"] / self.cfg["alcance"]), -1, 1)
         mao["eixo"] = tuple(float(x) for x in np.sign(e) * np.maximum(np.abs(e) - .2, 0) / .8)
 
     def _parada(self, d, l, p, t):
@@ -119,7 +119,7 @@ class Acoes:
         cara = None
         if formas:  # exagerada de propósito: falar e sorrir não pode clicar
             forte = {k: min(formas.get(x, 0.) for x in v) for k, v in ROSTO.items() if acoes.get(k, "nada") != "nada"}
-            cara = max(forte, key=forte.get) if forte and max(forte.values()) > .6 else None
+            cara = max(forte, key=forte.get) if forte and max(forte.values()) > self.cfg["expressao"] / 100 else None
         nome, novo = self.rosto(cara, t, tempo)
         if nome:
             l = 0 if "braco_d" in self.cfg["ausentes"] else 1

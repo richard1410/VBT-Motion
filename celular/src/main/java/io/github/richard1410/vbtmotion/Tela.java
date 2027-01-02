@@ -182,12 +182,13 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
 
     private void chegou(JSONObject m) {
         if (m.has("ok") && papel.equals("camera")) {
+            int antes = larg * alt * fps;
             if (m.optJSONArray("camera") != null) {
                 larg = m.optJSONArray("camera").optInt(0, larg);
                 alt = m.optJSONArray("camera").optInt(1, alt);
                 fps = m.optJSONArray("camera").optInt(2, fps);
             }
-            if (camera == null) mostraPrevia(false);
+            if (camera == null || larg * alt * fps != antes) mostraPrevia(false);  // o PC pediu outra qualidade
             gira();
         }
         js("doApp", m.toString());

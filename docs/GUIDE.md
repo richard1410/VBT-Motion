@@ -84,7 +84,7 @@ The QR code also opens in the phone's browser, with nothing to install. Nobody h
 
 ## Quest
 
-The Quest keeps handling your head and hands. The app adds hips and feet, plus knees, elbows and chest if you turn them on under *Extra trackers*. Your face is left out, because the headset covers your eyes.
+The Quest keeps handling your head and hands. The app adds hips and feet, plus knees, elbows and chest if you turn them on under *Trackers*. Your face is left out, because the headset covers your eyes.
 
 ### Playing on the Quest itself
 The PC only watches the camera. The game runs on the Quest and receives your body over Wi-Fi.
@@ -216,13 +216,13 @@ An **Xbox controller** is the easiest way. Turn it on and play, and the gestures
 
 While the menu is open, A doesn't jump and B doesn't open the quick menu. They go back to normal when you close it, turn, or leave it alone for 8 seconds. VRChat already picks an option when you push the stick all the way, or press the D-pad. If you'd rather point first and pick with A, turn off *Options > Action Menu > Flick Select* in the radial menu. To use the right hand's menu, press the right stick.
 
-The controller vibrates when the game makes your hands vibrate.
+The controller vibrates when the game makes your hands vibrate. You can turn that off in *Help > Controls*. If your avatar walks or turns on its own, raise the *Xbox stick dead zone* there.
 
 A PlayStation controller needs DS4Windows open.
 
 While you type in another window, the gestures wait, so your fingers on the keyboard don't click in the game.
 
-**With just your hands:** pinching with your index finger pulls the trigger, and a closed fist squeezes the grip. *Mocap > Gestures* has 14 poses and 6 facial expressions, each with the button you choose.
+**With just your hands:** pinching with your index finger pulls the trigger, and a closed fist squeezes the grip. *Mocap > Gestures* has 14 poses and 6 facial expressions, each with the button you choose. If your pinch doesn't register, or clicks on its own, change *Pinch sensitivity* in *Help > Controls*. To walk with smaller hand movements, lower the drag distance there. If your face can't make the whole expression, lower *Expression strength* in *Gestures*.
 
 ### A profile for each game
 
@@ -274,7 +274,7 @@ Looking around and blinking work on avatars with eyes set up. Mouth and eyebrows
 
 Not playing? In *Settings > Where you'll use it*, choose *No game*. It sends your body, fingers, mouth, blinks and smile, and you don't need SteamVR. It works on Linux too.
 
-To use it along with the game, *Settings > Also send to VSeeFace, Warudo and Blender* sends your body and fingers over VMC to `127.0.0.1`, port `39540`. VSeeFace, Warudo, and Blender with a VMC add-on can receive it.
+To use it along with the game, *Settings > Also send to VSeeFace, Warudo and Blender* sends your body and fingers over VMC to `127.0.0.1`, port `39540`. Is the receiving program on another PC at home, or on a different port? Change it in *Receiving program*. VSeeFace, Warudo, and Blender with a VMC add-on can receive it.
 
 *Mocap > Record motion* saves your body and fingers to a BVH file, which Blender and most animation programs can open. Your pose needs to be calibrated first.
 
@@ -303,7 +303,7 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 | Your stretched hand doesn't reach forward | Calibrate again with both hands visible and relaxed, because that's when your hand size is measured |
 | Your face doesn't move | Is OSC on? Did you change avatars afterwards? The *Face* line says what the avatar accepts |
 | Movement shakes or lags | More light in front of you helps the most, then coming closer to the camera. After that, *Settings > Smoothing*: higher is smoother and slower |
-| The camera is slow | *Settings > Tracking > Light, for slower PCs* |
+| The camera is slow | *Settings > Tracking > Light*. If that's not enough, lower the *Camera picture* |
 | You don't want the picture brightened in the dark | *Settings > Brighten when it's dark*, or *Don't brighten* in the *Camera* line |
 | A warning about strong light behind you | Close the curtain, or face the window |
 | The update doesn't install | The screen says why. You can always [download it](https://github.com/richard1410/VBT-Motion/releases/latest) and install over the old one. Nothing is lost |

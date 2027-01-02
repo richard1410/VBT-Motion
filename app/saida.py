@@ -12,7 +12,7 @@ from rede import redes
 from sensores import VMC_PAI, le_osc, matriz
 
 VMT, VMT_RETORNO, OPENTRACK = 39570, 39571, 4242
-VRCHAT, VMC_SAIDA = 9000, 39540
+VRCHAT = 9000
 OSC_ID = dict(quadril=1, pe_e=2, pe_d=3, joelho_e=4, joelho_d=5, peito=6, cotovelo_e=7, cotovelo_d=8)  # os mesmos números do SlimeVR
 MAOS, MODO_MAO, TRACKERS = (1, 2), (5, 6), dict(
     quadril=3, pe_e=4, pe_d=5, peito=6, joelho_e=7, joelho_d=8, cotovelo_e=9, cotovelo_d=10)  # modos 5/6 = Index, 7 = Vive Tracker

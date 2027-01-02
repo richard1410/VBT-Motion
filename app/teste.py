@@ -829,6 +829,41 @@ def t_instala_vmt():
         mocap.le_vrpath, mocap.PASTA_VMT, mocap.baixa, mocap.subprocess = guarda
 
 
+def t_ajustes_finos():
+    """Pinça, arraste, expressão, folga do controle, trackers e endereço do VMC mudam de verdade o que o programa faz."""
+    import entrada
+    import gestos
+    um, longe = np.ones(5), n.mao_sintetica(1, np.zeros(5))
+    longe[4] = longe[8] + np.array([0, 0, .4]) * np.linalg.norm(longe[9] - longe[0])  # dedos que não chegam a encostar
+    for facil, certo in ((1., 0), (1.6, 1)):
+        g = n.Gestos()
+        g(longe, um, facil=facil)
+        assert g(longe, um, facil=facil)["gatilho"] == certo
+    g, aberta = n.Gestos(), n.mao_sintetica(1, np.zeros(5))
+    g(aberta, um, facil=1.6)
+    assert g(aberta, um, facil=1.6) == n.NADA, "mão aberta não pode virar pinça nem no máximo"
+    g, pin = n.Gestos(), n.mao_sintetica(1, np.zeros(5), 1)
+    g(pin, um), g(pin, um)
+    assert g(pin + [0, .05, 0], um, curso=.05)["eixo"] == (0., 1.) and g(pin + [0, .05, 0], um)["eixo"][1] < .5
+    drift = lambda folga: entrada.do_controle(0, 0, 0, 9000, 0, 0, 0, folga)[0]["eixo"][0]
+    assert drift(.2) > 0 and drift(.3) == 0
+    x = entrada.Entrada({**CFG, "vibra": False})
+    x.treme(1, 1., 1.)
+    assert x.motor[1][0] == 0
+    cfg = joga({**CFG, "segurar_s": 0.}, acoes={"sorriso": "gatilho"})
+    c = novo_corpo()
+    c(n.boneco(1.) @ CA[0].T + CA[1], np.ones(n.N), 0.)
+    for forca, certo in ((30, 1.), (60, 0.)):
+        a, d = gestos.Acoes({**cfg, "expressao": forca}), {"maos": [dict(n.NADA), dict(n.NADA)]}
+        a(d, c, {"mouthSmileLeft": .4, "mouthSmileRight": .4}, 0.)
+        assert d["maos"][1]["gatilho"] == certo
+    for quais, certo in ((["quadril"], ["quadril"]), ([], [])):
+        assert list(novo_corpo(trackers=quais)(n.boneco(1.) @ CA[0].T + CA[1], np.ones(n.N), 0.)["trackers"]) == certo
+    assert mocap.vmc_vale("192.168.0.20:39539") == ("192.168.0.20", 39539)
+    for ruim in ("127.0.0.1:39539", "127.0.0.1", "8.8.8.8:39540", "127.0.0.1:80", "a:b", None, "127.0.0.1:99999"):
+        assert not mocap.vmc_vale(ruim) and "vmc_para" in mocap.problemas({**mocap.PADRAO, "vmc_para": ruim}), ruim
+
+
 def t_vibra():
     """O jogo pede para a mão vibrar, e o controle vibra do lado certo, pelo tempo pedido, e para quando o programa fecha."""
     import ctypes
@@ -865,7 +900,7 @@ def t_entrada_windows():
     """O caminho do Windows com DLLs de mentira: controle, teclado só com o jogo na frente e falha que não derruba nada."""
     import ctypes
     import entrada
-    e, est = entrada.Entrada(dict(teclado=True, interruptores={}, perfil="vrchat", perfis={})), dict(pad=None, exe="Discord.exe", vk={0x57}, mouse=(0, 0))
+    e, est = entrada.Entrada(dict(mocap.PADRAO)), dict(pad=None, exe="Discord.exe", vk={0x57}, mouse=(0, 0))
 
     class Estado(ctypes.Structure):
         _fields_ = [("n", ctypes.c_uint32), ("b", ctypes.c_uint16), ("lt", ctypes.c_uint8), ("rt", ctypes.c_uint8),
@@ -1692,7 +1727,7 @@ def t_celular_camera():
         espera(lambda: cam.quadro.shape == (640, 360, 3))
         assert cam.quadro[100, 200, 2] > 180 > 60 > cam.quadro[500, 200, 2]  # um quarto de volta no sentido do relógio: a esquerda vai para cima
         mocap.Celular, antes = lambda **_: c, mocap.Celular
-        m = mocap.Procura({**CFG, "celular": True}, total=0)
+        m = mocap.Procura({**CFG, "celular": True, "largura": 640, "altura_img": 360, "fps": 30}, total=0)
         th = threading.Thread(target=filma, args=(a, e, range(240)), daemon=True)
         th.start()
         espera(lambda: m.achadas)
@@ -1707,6 +1742,12 @@ def t_celular_camera():
         filma(b, codifica(), range(8))
         espera(lambda: cam.t > time.perf_counter() - .3 and cam.quadro.shape == (360, 640, 3))
         assert celular.Celular(None, lambda x: None, 0, 0, lambda: None, pasta).pares == c.pares
+        c.filmem((640, 360, 30))
+        assert c.cameras()  # o mesmo pedido não derruba ninguém
+        c.filmem((1280, 720, 30))
+        espera(lambda: not c.cameras())
+        b = PaginaFalsa(c.servidores[0].server_address[1])
+        assert b.entra("", "camera", par=oi["par"], app=1)["camera"] == [1280, 720, 30]  # ligou de novo, já na qualidade nova
         c.esquece()
         b = PaginaFalsa(c.servidores[0].server_address[1])
         assert b.entra("", par=oi["par"], app=1) == {"erro": "chave"}
@@ -1781,13 +1822,13 @@ def t_procura_quest():
 
 def t_motor_quest():
     """O caminho inteiro sem SteamVR: câmera -> corpo -> trackers OSC, gesto e parte custom chegando na porta do VRChat, e VMC."""
-    guarda = mocap.Rastreador, mocap.CAL, saida.VRCHAT, saida.VMC_SAIDA, saida.SaidaQuest.__init__.__defaults__
+    guarda = mocap.Rastreador, mocap.CAL, saida.VRCHAT, saida.SaidaQuest.__init__.__defaults__
     (r, porta), (v, porta_v) = escuta(), escuta()
     mocap.Rastreador, mocap.CAL = RastreadorFalso, Path(tempfile.mkdtemp()) / "cal.json"
-    saida.VRCHAT, saida.VMC_SAIDA, saida.SaidaQuest.__init__.__defaults__ = porta, porta_v, (porta,)
+    saida.VRCHAT, saida.SaidaQuest.__init__.__defaults__ = porta, (porta,)
     m = None
     try:
-        m = mocap.Motor({**CFG, "cameras": [0], "contagem_s": 1, "destino": "quest", "quest_ip": "127.0.0.1", "rosto": True, "vmc": True,
+        m = mocap.Motor({**CFG, "cameras": [0], "contagem_s": 1, "destino": "quest", "quest_ip": "127.0.0.1", "rosto": True, "vmc": True, "vmc_para": f"127.0.0.1:{porta_v}",
                          "sensores": {"x": "custom:Cauda", "y": "coxa_d"}, "trackers": ["quadril", "pes"]})
         espera(lambda: m.situacao()[0] == "calibrar")
         assert m.rosto is None  # o headset tampa o rosto
@@ -1807,7 +1848,7 @@ def t_motor_quest():
         if m:
             m.fecha()
             assert m.erro is None, m.erro
-        mocap.Rastreador, mocap.CAL, saida.VRCHAT, saida.VMC_SAIDA, saida.SaidaQuest.__init__.__defaults__ = guarda
+        mocap.Rastreador, mocap.CAL, saida.VRCHAT, saida.SaidaQuest.__init__.__defaults__ = guarda
         r.close()
         v.close()
 

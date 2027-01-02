@@ -47,12 +47,12 @@ def do_mouse(dx, dy, curso=110):
     return eixo(dx / curso / r, -dy / curso / r)
 
 
-def do_controle(b, lt, rt, lx, ly, rx, ry):
+def do_controle(b, lt, rt, lx, ly, rx, ry, folga=.2):
     """Estado do XInput -> [mão esquerda, mão direita]"""
     f = lambda bit: int(bool(b & bit))
     g = lambda v: 0. if v < 30 else v / 255
-    return [dict(gatilho=g(lt), punho=float(f(0x100)), menu=f(0x8000), pulo=f(0x4000), aperta=f(0x40), eixo=eixo(lx / 32767, ly / 32767)),  # LT LB Y X, apertar o analógico
-            dict(gatilho=g(rt), punho=float(f(0x200)), menu=f(0x2000), pulo=f(0x1000), aperta=f(0x80), eixo=eixo(rx / 32767, ry / 32767))]  # RT RB B A, apertar o analógico
+    return [dict(gatilho=g(lt), punho=float(f(0x100)), menu=f(0x8000), pulo=f(0x4000), aperta=f(0x40), eixo=eixo(lx / 32767, ly / 32767, folga)),  # LT LB Y X, apertar o analógico
+            dict(gatilho=g(rt), punho=float(f(0x200)), menu=f(0x2000), pulo=f(0x1000), aperta=f(0x80), eixo=eixo(rx / 32767, ry / 32767, folga))]  # RT RB B A, apertar o analógico
 
 
 CIMA, BAIXO, ESQUERDA, DIREITA, START, VIEW, LS, RS, A, B = 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80, 0x1000, 0x2000
@@ -134,13 +134,14 @@ class Entrada:
         for i in ([self.pad] if self.controle else range(4)):
             if self.x.XInputGetState(i, self.c.byref(e)) == 0:
                 self.pad, self.controle = i, True
-                return self.menu(do_controle(e.b, e.lt, e.rt, e.lx, e.ly, e.rx, e.ry), e.b, t, "vrchat.exe" in perfil(self.cfg)["exe"])
+                return self.menu(do_controle(e.b, e.lt, e.rt, e.lx, e.ly, e.rx, e.ry, self.cfg["folga"] / 100), e.b, t, "vrchat.exe" in perfil(self.cfg)["exe"])
         self.controle = False
         return None
 
     def treme(self, l, forca, dura):
         """O jogo pediu para a mão vibrar. Pulso curto demais o motor nem sente."""
-        self.motor[l] = forca and min(max(forca, .25), 1.), time.perf_counter() + min(max(dura, .06), 2.)
+        if self.cfg["vibra"]:
+            self.motor[l] = forca and min(max(forca, .25), 1.), time.perf_counter() + min(max(dura, .06), 2.)
 
     def motores(self, para=False):
         v = tuple(int(65535 * f) if not para and time.perf_counter() < ate else 0 for f, ate in self.motor)

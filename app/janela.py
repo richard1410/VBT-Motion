@@ -30,7 +30,8 @@ from dialogos import Acessibilidade, Atualizar, Controles, Dispositivos, DuasCam
 from idioma import IDIOMAS, LINGUAS, T, atual
 from painel_vr import ALTURA, LARGURA, Painel
 from perfis import BOTOES, perfil
-from saida import procura_quest
+from saida import meus_ips, procura_quest
+from sensores import PORTA_VMC
 from visual import (ACESO, APAGADO, BOTAO, CAMPO, DIR, ESQ, LINHA, PALCO, RUIM, TEXTO, Barra, Opcoes, botao, cabe, campo, figura, fonte, icone, pinta, rotulo, secao,
                     tubo, veste)
 
@@ -380,15 +381,25 @@ class Configuracoes(QDialog):
         self.teclado = caixa(T("Jogar também com teclado e mouse"), c["teclado"], T("Só com a janela do jogo na frente."))
         self.rosto = caixa(T("Enviar olhos, boca e sobrancelhas"), c["rosto"], T("No VRChat, ligue o OSC."))
         self.avisos = caixa(T("Avisos dentro do jogo"), c["avisos_vr"], T("Contagem da calibração, câmera sem imagem e outros, por cima do SteamVR."))
-        self.vmc = caixa(T("Enviar para VSeeFace, Warudo e Blender"), c["vmc"], T("VMC na porta 39540 deste PC."))
+        self.vmc = caixa(T("Enviar para VSeeFace, Warudo e Blender"), c["vmc"], T("Pelo VMC. O endereço é o de Programa que recebe."))
+        self.vmc_para = QLineEdit(c["vmc_para"], placeholderText="127.0.0.1:39540")
+        self.vmc_para.setAccessibleName(T("Programa que recebe (VMC)"))
         self.quad = QDoubleSpinBox(minimum=5, maximum=300, decimals=1, suffix=" mm", buttonSymbols=QDoubleSpinBox.NoButtons, value=c["quadrado_mm"])
         self.quad.setAccessibleName(T("Quadrado do tabuleiro"))
-        self.extras = {k: caixa(t, k in c["trackers"]) for k, t in dict(joelhos=T("Joelhos"), cotovelos=T("Cotovelos"), peito=T("Peito")).items()}
-        extras = QHBoxLayout()
-        extras.setSpacing(18)
-        for x in self.extras.values():
-            extras.addWidget(x)
-        extras.addStretch()
+        self.trackers = {k: caixa(t, k in c["trackers"], T("O VRChat precisa do quadril e dos pés.") if k in ("quadril", "pes") else "") for k, t in dict(quadril=T("Quadril"), pes=T("Pés"), joelhos=T("Joelhos"), cotovelos=T("Cotovelos"), peito=T("Peito")).items()}
+        trackers = QGridLayout()
+        trackers.setHorizontalSpacing(18)
+        trackers.setColumnStretch(3, 1)
+        for i, x in enumerate(self.trackers.values()):
+            trackers.addWidget(x, i // 3, i % 3)
+        imagens = {(w, h, f): T("{h}p a {f} fps", h=h, f=f) for w, h, f in ((1920, 1080, 60), (1920, 1080, 30), (1280, 720, 60), (1280, 720, 30), (640, 480, 30), (c["largura"], c["altura_img"], c["fps"]))}
+        self.imagem = QComboBox()
+        for k, x in imagens.items():
+            self.imagem.addItem(x)
+        self.imagens = list(imagens)
+        self.imagem.setCurrentIndex(self.imagens.index((c["largura"], c["altura_img"], c["fps"])))
+        self.imagem.setAccessibleName(T("Imagem da câmera"))
+        self.imagem.setToolTip(T("Menor pesa menos no PC e no Wi-Fi. Com duas câmeras, calibre-as de novo depois de mudar."))
         self.antes, vivo = {k: c[k] for k in ("suavizacao_ms", "inclinacao_mao")}, lambda k: lambda x: self.dona.cfg.__setitem__(k, x)
         lisa = Barra(T("Suavização"), (0, 400), round(c["suavizacao_ms"]), lambda x: f"{x} ms", vivo("suavizacao_ms"))
         lisa.setToolTip(T("Mais alto: movimento liso, resposta mais lenta."))
@@ -417,14 +428,17 @@ class Configuracoes(QDialog):
         campo(e, T("Sua altura"), self.altura)
         campo(e, T("Como você joga"), self.modo)
         q_ip = campo(e, T("Endereço do Quest"), linha_ip)
+        q_vmc = campo(e, T("Programa que recebe (VMC)"), self.vmc_para)
+        q_vmc.setToolTip(T("Endereço e porta. 127.0.0.1 é este PC."))
         campo(e, "Idioma / Language", self.idioma)
         campo(e, T("Quadrado do tabuleiro"), self.quad, T("Meça um quadrado impresso com a régua.")).setVisible(len(c["cameras"]) == 2)
         secao(d, T("Movimento"))
         campo(d, T("Rastreamento"), self.modelo)
+        campo(d, T("Imagem da câmera"), self.imagem)
         d.addWidget(self.clarear)
         d.addWidget(lisa)
         d.addWidget(mao)
-        q_extras = campo(d, T("Trackers extras"), extras)
+        q_trackers = campo(d, T("Trackers"), trackers)
         secao(tudo, T("Junto com o corpo"))
         junto = QGridLayout()
         junto.setHorizontalSpacing(28)
@@ -436,12 +450,13 @@ class Configuracoes(QDialog):
 
         def arruma(*_):  # com um headset, mãos, visão e rosto são dele: essas linhas não fariam nada
             destino, headset = self.onde.valor()
-            for x, sim in ((q_ip, destino == "quest"), (mao, destino == "steamvr"), (self.teclado, destino == "steamvr"), (q_extras, destino != "vmc"),
+            for x, sim in ((q_ip, destino == "quest"), (mao, destino == "steamvr"), (self.teclado, destino == "steamvr"), (q_trackers, destino != "vmc"), (q_vmc, destino == "vmc" or self.vmc.isChecked()),
                            (self.vmc, destino != "vmc"), (self.avisos, destino in ("steamvr", "headset_pc")), (self.rosto, destino in ("steamvr", "vmc") and not headset)):
                 x.setVisible(sim)
             for i, x in enumerate(x for x in (self.teclado, self.rosto, self.avisos, self.vmc) if not x.isHidden()):  # sem buraco no lugar das que não valem
                 junto.addWidget(x, i // 2, i % 2)
         self.onde.mudou.connect(arruma)
+        self.vmc.toggled.connect(arruma)
         arruma()
         pe.addWidget(rotulo(T("As barras valem na hora."), 13, "apagado"), 1)
         pe.addWidget(botao(T("Cancelar"), self.reject))
@@ -480,14 +495,18 @@ class Configuracoes(QDialog):
     def aceita(self):
         if self.onde.valor()[0] == "quest" and not mocap.ip_vale(self.ip.text().strip()):
             return self.dona.avisa(T("Falta o endereço do Quest"), T("Clique em Procurar ou digite um endereço como 192.168.0.12."))
+        para = mocap.vmc_vale(self.vmc_para.text().strip())
+        if not para or para[1] == PORTA_VMC and para[0] in meus_ips():
+            return self.dona.avisa(T("Endereço do VMC incompleto"), T("Use o endereço e a porta, como 127.0.0.1:39540 para este PC ou 192.168.0.20:39540 para outro. A porta 39539 deste PC já é do VBT-Motion."))
         self.accept()
 
     def novos(self):
         destino, headset = self.onde.valor()
         ip = self.ip.text().strip()
-        return dict(idioma=self.idioma.currentData() if self.idioma.currentData() != atual() else self.dona.cfg["idioma"], destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), avisos_vr=self.avisos.isChecked(), altura=self.altura.value() / 100, modo=self.modo.valor(), modelo=self.modelo.valor(),
+        largura, altura_img, fps = self.imagens[self.imagem.currentIndex()]
+        return dict(largura=largura, altura_img=altura_img, fps=fps, vmc_para=self.vmc_para.text().strip(), idioma=self.idioma.currentData() if self.idioma.currentData() != atual() else self.dona.cfg["idioma"], destino=destino, headset=headset, quest_ip=ip if mocap.ip_vale(ip) else self.dona.cfg["quest_ip"], vmc=self.vmc.isChecked(), avisos_vr=self.avisos.isChecked(), altura=self.altura.value() / 100, modo=self.modo.valor(), modelo=self.modelo.valor(),
                     teclado=self.teclado.isChecked(), rosto=self.rosto.isChecked(), clarear=self.clarear.isChecked(),
-                    quadrado_mm=self.quad.value(), trackers=["quadril", "pes"] + [k for k, x in self.extras.items() if x.isChecked()])
+                    quadrado_mm=self.quad.value(), trackers=[k for k, x in self.trackers.items() if x.isChecked()])
 
 
 LINKS = dict(site_vrto3d="https://github.com/oneup03/VRto3D/releases", site_vmt="https://github.com/gpsnmeajp/VirtualMotionTracker/releases")
@@ -842,7 +861,7 @@ class Janela(QMainWindow):
         log = mocap.DADOS / "mocap.log"
         fim = log.read_text("utf-8", errors="replace")[-6000:] if log.exists() else ""
         QApplication.clipboard().setText(sem_nome("\n".join([
-            f"VBT-Motion {mocap.VERSAO}, {platform.platform()}, Python {platform.python_version()}", json.dumps({k: len(v) if k in ("sensores", "pai", "quest_ip", "giros", "espelhos", "numeros") else [mocap.nome_da(c) for c in v] if k == "cameras" else v for k, v in self.cfg.items() if k != "janela"}, ensure_ascii=False),
+            f"VBT-Motion {mocap.VERSAO}, {platform.platform()}, Python {platform.python_version()}", json.dumps({k: len(v) if k in ("sensores", "pai", "quest_ip", "vmc_para", "giros", "espelhos", "numeros") else [mocap.nome_da(c) for c in v] if k == "cameras" else v for k, v in self.cfg.items() if k != "janela"}, ensure_ascii=False),
             json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", *(self.sessao.tempos() if isinstance(self.sessao, mocap.Motor) else ()), f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim])))
         self.avisa(T("Relatório copiado"), T("Cole com Ctrl+V."))
 
@@ -1101,7 +1120,7 @@ class Janela(QMainWindow):
         self.maos.botoes = not vmc
         if vmc:
             manda = bool(m and m.d)
-            self.linhas["vmc"].poe(manda or None, T("VMC na porta 39540") if manda else T("Calibre a pose para começar a enviar"), None)
+            self.linhas["vmc"].poe(manda or None, T("VMC para {para}", para=c["vmc_para"]) if manda else T("Calibre a pose para começar a enviar"), None)
         self.b_controles.setVisible(c["destino"] == "steamvr")
         self.a_virar.setEnabled(c["destino"] == "steamvr" and not headset)  # com headset, quem vira é a cabeça de verdade
         if quest:

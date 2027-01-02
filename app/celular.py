@@ -234,6 +234,19 @@ class Celular:
         """Os celulares que estão mandando imagem agora."""
         return [x for x in list(self.ligacoes) if x.papel == "camera" and x.viva and x.quadro is not None]
 
+    def filmem(self, camera):
+        """Largura, altura e quadros por segundo que os celulares devem filmar. Mudou: eles ligam de novo, sozinhos, e já vêm no novo."""
+        if camera == self.camera:
+            return
+        self.camera = camera
+        with self.trava:
+            velhas = [x for x in self.ligacoes if x.papel == "camera"]
+        for x in velhas:
+            try:
+                x.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
     def esquece(self):
         """Nenhum aplicativo entra mais sem ler o QR."""
         self.pares = {}

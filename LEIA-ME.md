@@ -84,7 +84,7 @@ Sem instalar nada, o QR também abre no navegador do celular. No iPhone isso ain
 
 ## Quest
 
-O Quest continua dando cabeça e mãos. O programa acrescenta quadril e pés, e joelhos, cotovelos e peito se você ligar em *Trackers extras*. O rosto fica de fora, porque o headset cobre os olhos.
+O Quest continua dando cabeça e mãos. O programa acrescenta quadril e pés, e joelhos, cotovelos e peito se você ligar em *Trackers*. O rosto fica de fora, porque o headset cobre os olhos.
 
 ### Jogando direto no Quest
 O PC só olha a câmera. O jogo roda no Quest e recebe o corpo pelo Wi-Fi.
@@ -216,13 +216,13 @@ Um **controle de Xbox** é o jeito mais fácil: ligue e jogue, os gestos param s
 
 Com o menu aberto, A não pula e B não abre o menu rápido. Eles voltam ao normal quando você fecha o menu, vira ou passa 8 segundos sem usar. O VRChat já escolhe quando o analógico vai até o fim, ou quando você aperta o direcional. Se preferir apontar primeiro e escolher com A, desligue *Options, Action Menu, Flick Select* no menu redondo. Para usar o menu da mão direita, aperte o analógico direito.
 
-O controle vibra quando o jogo faz as suas mãos vibrarem.
+O controle vibra quando o jogo faz as suas mãos vibrarem. Dá para desligar em *Ajuda, Controles*. Se o avatar anda ou vira sozinho, aumente ali a *Folga do analógico do Xbox*.
 
 Controle de PlayStation precisa do DS4Windows aberto.
 
 Enquanto você digita em outra janela, os gestos esperam: dedos no teclado não clicam no jogo.
 
-**Só com as mãos:** pinça do indicador aperta o gatilho e mão fechada aperta o grip. Em *Mocap, Gestos* há 14 poses e 6 expressões do rosto, cada uma com o botão que você escolher.
+**Só com as mãos:** pinça do indicador aperta o gatilho e mão fechada aperta o grip. Em *Mocap, Gestos* há 14 poses e 6 expressões do rosto, cada uma com o botão que você escolher. A pinça não pega, ou clica sozinha? Ajuste a *Sensibilidade da pinça* em *Ajuda, Controles*. Para andar com a mão mexendo pouco, diminua ali o arraste. Se o rosto não faz a expressão inteira, diminua a *Força da expressão* em *Gestos*.
 
 ### Um perfil para cada jogo
 
@@ -274,7 +274,7 @@ Olhar e piscar funcionam em avatares com olhos configurados. Boca e sobrancelhas
 
 Não vai jogar? Em *Configurações, Onde você vai usar*, escolha *Sem jogo*. Vão corpo, dedos, boca, piscadas e sorriso, e o SteamVR não é preciso. Também funciona no Linux.
 
-Para usar junto com o jogo, *Configurações, Mandar também para* envia o corpo e os dedos por VMC para `127.0.0.1`, porta `39540`. VSeeFace, Warudo e o Blender com um complemento de VMC recebem.
+Para usar junto com o jogo, *Configurações, Enviar para VSeeFace, Warudo e Blender* manda o corpo e os dedos por VMC para `127.0.0.1`, porta `39540`. O programa que recebe está em outro PC de casa, ou usa outra porta? Mude em *Programa que recebe*. VSeeFace, Warudo e o Blender com um complemento de VMC recebem.
 
 *Mocap, Gravar movimento* guarda o corpo e os dedos em um arquivo BVH, que o Blender e a maioria dos programas de animação abrem. Precisa da pose calibrada.
 
@@ -303,7 +303,7 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 | Mão esticada não chega na frente | Calibre de novo com as duas mãos visíveis e relaxadas: é ali que o tamanho da sua mão é medido |
 | Rosto não mexe | OSC ligado? Trocou de avatar depois? A linha *Rosto* diz o que o avatar aceita |
 | Movimento treme ou atrasa | Mais luz na sua frente é o que mais ajuda; depois, chegar mais perto da câmera. Se ainda tremer: Configurações, *Suavização*: mais alto é mais liso e mais lento |
-| Câmera lenta | Configurações, *Rastreamento, Leve* |
+| Câmera lenta | Configurações, *Rastreamento, Leve*. Se não bastar, diminua a *Imagem da câmera* |
 | Você não quer a imagem clareada no escuro | *Configurações > Clarear quando faltar luz*, ou *Não clarear* na linha *Câmera* |
 | Aviso de luz forte atrás | Feche a cortina, ou fique com a janela na sua frente |
 | A atualização não instala | A tela diz por quê. Sempre dá para [baixar](https://github.com/richard1410/VBT-Motion/releases/latest) e instalar por cima, sem perder nada |

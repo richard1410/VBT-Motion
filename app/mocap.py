@@ -36,7 +36,8 @@ PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, qu
               contagem_s=6, teclado=True, rosto=True, vrto3d_hmd_height=None,
               perfil="vrchat", perfis={}, segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
               interruptores={}, luz=False, clarear=True, avisos_vr=True, descanso_min=0, tamanho=100, giros={}, espelhos=[],
-              idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False, janela="",
+              pinca=100, arraste_cm=15, expressao=60, folga=20, vibra=True,
+              idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, vmc_para="127.0.0.1:39540", celular=False, headset=False, janela="",
               avisa_versao=True, versao="", numeros={})
 relogio = time.perf_counter
 
@@ -105,11 +106,20 @@ def ip_vale(ip):
         return False
 
 
+def vmc_vale(x):
+    """"192.168.0.20:39540" -> (endereço, porta), ou None. A 39539 deste PC é onde o programa ouve: ele receberia a si mesmo."""
+    ip, _, porta = x.partition(":") if isinstance(x, str) else ("", "", "")
+    if not (ip_vale(ip) and porta.isascii() and porta.isdigit() and 1024 <= int(porta) <= 65535) or ip.startswith("127.") and porta == "39539":
+        return None
+    return ip, int(porta)
+
+
 def problemas(c):
     """{chave: o que está errado} da configuração."""
     num = lambda k, a, b: isinstance(c[k], (int, float)) and not isinstance(c[k], bool) and a <= c[k] <= b
     faixas = dict(largura=(160, 7680), altura_img=(120, 4320), fps=(1, 240), altura=(.8, 2.5), quadrado_mm=(5, 300), giro_cabeca=(0, 2), virar_de=(10, 60), virar_vel=(20, 240), andar_cm=(5, 30),
-                  inclinacao_mao=(-180, 180), suavizacao_ms=(0, 400), contagem_s=(1, 60), segurar_s=(.1, 5), clique_parado_s=(0, 10), alcance=(.5, 4), tremor=(0, 100), brusco=(0, 10), descanso_min=(0, 240))
+                  inclinacao_mao=(-180, 180), suavizacao_ms=(0, 400), contagem_s=(1, 60), segurar_s=(.1, 5), clique_parado_s=(0, 10), alcance=(.5, 4), tremor=(0, 100), brusco=(0, 10), descanso_min=(0, 240),
+                  pinca=(60, 160), arraste_cm=(5, 30), expressao=(20, 90), folga=(5, 50))
     erros = {k: f"precisa ser um número entre {a} e {b}" for k, (a, b) in faixas.items() if not num(k, a, b)}
     if not (isinstance(c["cameras"], list) and len(c["cameras"]) <= 2 and all(isinstance(x, (int, str)) for x in c["cameras"])
             and len(set(map(str, c["cameras"]))) == len(c["cameras"])):
@@ -117,7 +127,7 @@ def problemas(c):
     if not isinstance(c["trackers"], list) or not all(isinstance(t, str) and t in n.GRUPOS for t in c["trackers"]):
         erros["trackers"] = f"só aceita {list(n.GRUPOS)}"
     for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), virar=tuple(VIRAR), andar=tuple(ANDAR), idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
-                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "clarear", "avisos_vr", "avisa_versao"), (True, False))).items():
+                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "clarear", "avisos_vr", "avisa_versao", "vibra"), (True, False))).items():
         if c[k] not in v:
             erros[k] = f"precisa ser um de {v}"
     tabela = lambda k, ok: isinstance(c[k], dict) and all(isinstance(a, str) and isinstance(b, str) and ok(a, b) for a, b in c[k].items())
@@ -145,6 +155,8 @@ def problemas(c):
         erros["ausentes"] = "só aceita um dos braços"
     if c["quest_ip"] != "" and not (isinstance(c["quest_ip"], str) and ip_vale(c["quest_ip"])):
         erros["quest_ip"] = "precisa ser um endereço da rede de casa, como 192.168.0.12"
+    if not vmc_vale(c["vmc_para"]):
+        erros["vmc_para"] = "precisa ser um endereço da rede de casa com a porta, como 127.0.0.1:39540"
     if c["vrto3d_hmd_height"] is not None and not num("vrto3d_hmd_height", -5, 5):
         erros["vrto3d_hmd_height"] = "precisa ser null ou um número"
     return erros
@@ -302,7 +314,7 @@ def servidor_celular(cfg):
             CEL = None
         if usa:
             CEL = CEL or Celular(pasta=DADOS, versao=VERSAO)
-            CEL.camera = cfg["largura"], cfg["altura_img"], cfg["fps"]
+            CEL.filmem((cfg["largura"], cfg["altura_img"], cfg["fps"]))
         return CEL
 
 
@@ -957,7 +969,7 @@ class Calibrador:
         if medido and abs(alt / cfg["altura"] - 1) > .1:
             return True, T("Altura medida: {medida} m. Informada: {altura} m. Confira o tamanho do quadrado do tabuleiro.", medida=dec(alt, 2), altura=dec(cfg["altura"], 2))
         if cfg["destino"] == "vmc":
-            return True, T("Pose calibrada. No outro programa, receba VMC na porta 39540.")
+            return True, T("Pose calibrada. No outro programa, receba VMC na porta {porta}.", porta=vmc_vale(cfg["vmc_para"])[1])
         fim = T("Pose calibrada. Agora calibre o corpo no jogo (no VRChat, Calibrate FBT).") if cfg["modo"] == "completo" else T("Pose calibrada.")
         return True, fim + (" " + T("Gire o tronco e continue olhando a tela.") if cfg["virar"] == "corpo" and not tampado(cfg) else "")
 
@@ -1072,7 +1084,10 @@ class Motor:
             self.sensores.custom(corpo, agora, self._parametro)
         if self.cfg["vmc"] or self.cfg["destino"] == "vmc":
             for b in sai.pacotes_vmc(corpo, t, self.rosto.v if self.rosto else {}):
-                self.osc.sendto(b, ("127.0.0.1", sai.VMC_SAIDA))
+                try:
+                    self.osc.sendto(b, vmc_vale(self.cfg["vmc_para"]))
+                except OSError:  # o outro PC saiu da rede: o jogo daqui continua
+                    break
         for lado, p in zip("ED", self.acoes.poses):
             v, (ant, quando) = NUMERO.get(p, 0), self.gesto_ant.get(lado, (None, 0.))
             if v != ant or agora - quando > 1:
@@ -1273,7 +1288,7 @@ class Motor:
             return "mexeu", T("A câmera saiu do lugar"), (T("Calibre de novo em Câmeras, Calibrar as duas câmeras.") if self.ext else T("Ponha a câmera de volta ou calibre a pose."))
         if self.grava:
             return "ativo", *self._gravando()
-        if self.corpo.nomes and self.conf[list(n.TORNOZELO)].min() < .3:
+        if {"pe_e", "joelho_e"} & set(self.corpo.nomes) and self.conf[list(n.TORNOZELO)].min() < .3:
             return "aviso", T("Pés fora da imagem"), T("Afaste-se, incline a câmera para baixo ou use Jogar sentado.")
         return "ativo", T("Rastreando"), self.aviso or ""
 

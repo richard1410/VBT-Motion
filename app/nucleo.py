@@ -362,8 +362,8 @@ class Gestos:
         self.dedo, self.origem, self.punho, self.armado, self.cont = None, None, False, False, 0
         return dict(NADA)
 
-    def __call__(self, m, ab, ombro=0., modo="completos"):
-        """modo: completos, simples (só clicar e agarrar) ou desligados. m: 21 pontos no mundo; ombro: referência do arraste, para andar com o corpo não mexer o analógico."""
+    def __call__(self, m, ab, ombro=0., modo="completos", facil=1., curso=CURSO):
+        """facil: acima de 1, a pinça vale com os dedos mais longe. curso: quantos metros de arraste enchem o analógico. modo: completos, simples (só clicar e agarrar) ou desligados. m: 21 pontos no mundo; ombro: referência do arraste, para andar com o corpo não mexer o analógico."""
         if modo == "desligados":
             return self.solta()
         simples = modo == "simples"
@@ -371,7 +371,7 @@ class Gestos:
         d = np.linalg.norm(m[[8, 12, 16, 20]] - m[4], axis=1) / (np.linalg.norm(m[9] - m[0]) + 1e-6)
         if simples:
             d[1:] = 9.
-        liga, desliga = (self.LIGA1, self.DESLIGA1) if simples else (self.LIGA, self.DESLIGA)
+        liga, desliga = (self.LIGA1 * facil, self.DESLIGA1 * facil) if simples else (self.LIGA * facil, self.DESLIGA * facil)
         rel = m[0] - ombro
         # Ligar e desligar pedem leituras seguidas: uma detecção ruim isolada não clica nem interrompe a caminhada.
         if self.punho:
@@ -386,7 +386,7 @@ class Gestos:
                 self.dedo, self.origem = (int(d.argmin()), rel.copy()) if self.dedo is None else (None, None)
         eixo = np.zeros(2)
         if self.dedo == 1:  # cima = frente; a zona morta é descontada para o analógico não dar tranco ao sair dela
-            e = np.clip((rel - self.origem)[:2] / self.CURSO, -1, 1)
+            e = np.clip((rel - self.origem)[:2] / curso, -1, 1)
             eixo = np.sign(e) * np.maximum(np.abs(e) - self.ZONA, 0) / (1 - self.ZONA)
         gat = self.dedo == 0 or (self.punho and self.armado and ab[1] < .35)
         return dict(gatilho=float(gat), punho=float(self.punho), menu=int(self.dedo == 2), pulo=int(self.dedo == 3), aperta=0,
@@ -608,7 +608,7 @@ class Corpo:
             if conf[i] > .5:
                 self.visto[l] = t
                 self.ab[l] = abertura(m)
-                self.g_ant[l] = self.gestos[l](m + W[PULSO[l]], self.ab[l], W[OMBRO[l]], perfil(self.cfg)["gestos"])
+                self.g_ant[l] = self.gestos[l](m + W[PULSO[l]], self.ab[l], W[OMBRO[l]], perfil(self.cfg)["gestos"], self.cfg["pinca"] / 100, self.cfg["arraste_cm"] / 100)
                 if l == 0:
                     self.g_ant[l]["pulo"] = 0  # em muito jogo é o microfone: nunca por acidente
             else:
