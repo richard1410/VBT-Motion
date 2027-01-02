@@ -33,6 +33,7 @@ jobs:
             if (Test-Path C:\SteamVR\bin\win64\vrserver.exe) { break }
           }
           Get-Item C:\SteamVR\bin\win64\vrserver.exe
+          exit 0  # o steamcmd às vezes sai com erro depois de instalar tudo; sem o arquivo, a linha de cima já para aqui
       - name: As mãos chegam ao jogo
         timeout-minutes: 8
         run: python .github/steamvr.py C:\SteamVR
