@@ -2,6 +2,7 @@
 Uso (Windows): python steamvr.py <pasta do SteamVR> <pasta do driver VMT>"""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ import numpy as np
 import openvr
 sys.path.insert(0, str(Path(__file__).parent.parent / "app"))
 import mocap
+import saida
 
 runtime, vmt, base = Path(sys.argv[1]), Path(sys.argv[2]), Path(tempfile.mkdtemp())
 steam = base / "steam"
@@ -26,6 +28,18 @@ with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
     winreg.SetValueEx(k, "SteamPath", 0, winreg.REG_SZ, str(steam))
 mocap.CAL = base / "calibracao.json"
 CFG = {**mocap.PADRAO, "destino": "steamvr", "rosto": False}
+voltou, le = {}, saida.le_osc
+
+
+def anota(b):
+    r = le(b)
+    for end, args in r:
+        k = f"{end} {args[0]}" if "Subscribed" in end else end
+        voltou[k] = voltou.get(k, (0,))[0] + 1, args
+    return r
+
+
+saida.le_osc = anota
 
 
 def conta(titulo):
@@ -33,14 +47,28 @@ def conta(titulo):
 
 
 def registros():
-    for a in logs.glob("*.txt"):
-        print(f"\n--- {a.name}\n" + a.read_text("utf-8", "replace")[-5000:], flush=True)
+    print("o VMT devolveu:", {k: (v[0], str(v[1])[:160]) for k, v in voltou.items()})
+    try:
+        vr = openvr.VRSystem()
+        poses = vr.getDeviceToAbsoluteTrackingPose(openvr.TrackingUniverseRawAndUncalibrated, 0, openvr.k_unMaxTrackedDeviceCount)
+        for i, x in enumerate(poses):
+            if vr.getTrackedDeviceClass(i):
+                print(f"aparelho {i}: {vr.getStringTrackedDeviceProperty(i, openvr.Prop_SerialNumber_String)}, classe {vr.getTrackedDeviceClass(i)}, papel {vr.getControllerRoleForTrackedDeviceIndex(i)}, "
+                      f"ligado {x.bDeviceIsConnected}, válido {x.bPoseIsValid}, resultado {x.eTrackingResult}, posição {[round(x.mDeviceToAbsoluteTracking[j][3], 2) for j in range(3)]}")
+    except Exception as e:
+        print("sem lista de aparelhos:", repr(e))
+    vistas = {}
+    for linha in (logs / "vrserver.txt").read_text("utf-8", "replace").splitlines():
+        if re.search("vmt|null|hmd|error|fail|standby|device", linha, re.I):
+            vistas.setdefault(re.sub(r"^.*? - ", "", linha), linha)
+    print("\n".join(list(vistas.values())[:120]), flush=True)
 
 
 def exige(vale, motivo):
     if not vale:
+        print("FALHOU:", motivo, flush=True)
         registros()
-        raise SystemExit("FALHOU: " + motivo)
+        os._exit(1)
 
 
 def espera(faz, seg):
