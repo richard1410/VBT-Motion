@@ -3,6 +3,7 @@
 - **Avisa quando sai versão nova e atualiza por um botão.** Baixa, instala e abre de novo, no Windows e no Linux. Câmeras, calibração e configurações continuam como estavam. Nada é baixado sem você pedir, e dá para desligar o aviso em *Ajuda*. Quem está na 5.3 baixa esta uma última vez.
 - **Lembra a sua câmera pelo nome,** mesmo em outra porta USB ou com uma câmera virtual instalada depois. Antes ela era só um número, e o número muda.
 - **As configurações têm cópia boa.** Se o arquivo estragar, como numa queda de energia, ela volta.
+- **As mãos agora se mexem com o VMT recém-instalado.** Ele ignora qualquer posição até alguém definir a *Room Matrix* no VMT Manager, e isso não estava escrito em lugar nenhum. O programa cuida disso sozinho.
 - **Mão bem mais firme.** Quando a câmera perdia os dedos por um instante, a mão do avatar pulava para a frente e para trás. Em vídeos de gente dançando no escuro, os saltos de distância caíram pela metade.
 - **A mão não gira mais sozinha.** De um quadro para o outro, a câmera às vezes confundia a palma com as costas da mão, e ela dava meia-volta no jogo. Agora o programa percebe o engano e segue o antebraço até ver direito. Em quatro vídeos de gente se mexendo, os giros bruscos caíram de 277 para 13.
 - **Mão no escuro e em movimento.** O programa clareia só o pedaço da imagem onde está a mão e, se perde os dedos, procura de novo no mesmo quadro. Ela aparece mais, mas mão borrada pelo movimento ainda se perde: luz na sua frente é o que mais ajuda.

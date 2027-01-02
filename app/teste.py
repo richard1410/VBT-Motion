@@ -2281,6 +2281,20 @@ def t_maos_no_steamvr():
             r = passa(3, 1)  # uma mão só não serve
         assert r == ("SEM MÃOS", False), r
         assert passa(1, 1, 2) == ("OK", True)
+        # VMT recém-instalado recusa toda posição até ter uma Room Matrix: o programa manda a neutra, só quando ele pede
+        def matrizes(codigo):
+            vmt.sendto(b"/VMT/Out/Unavailable\0\0\0\0,is\0" + struct.pack(">i", codigo) + b"nada\0\0\0\0", ("127.0.0.1", livre))
+            time.sleep(.02)
+            s.vmt()
+            vmt.settimeout(.05)
+            r = []
+            try:
+                while True:
+                    r += [x for end, x in sensores.le_osc(vmt.recv(8192)) if "RoomMatrix" in end]
+            except TimeoutError:
+                return r
+        assert matrizes(0) == []
+        assert matrizes(1) == [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]]
     finally:
         saida.VMT, saida.VMT_RETORNO = guarda
         saida.time = relogio

@@ -211,6 +211,8 @@ class Saida:
                 b = self.r.recv(8192)
                 if b.startswith(b"/VMT/Out/Alive"):
                     self.vivo = time.perf_counter()
+                elif b.startswith(b"/VMT/Out/Unavailable\0") and le_osc(b)[0][1][0] == 1:  # recém-instalado, ele recusa toda posição até ter uma Room Matrix; /Raw não a usa, então serve a neutra, sem gravar
+                    self.s.sendto(osc("/VMT/Set/RoomMatrix/Temporary", 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.), ("127.0.0.1", VMT))
                 elif b.startswith(b"/VMT/Out/SubscribedDevice\0"):
                     self._headset(le_osc(b)[0][1])
             except (BlockingIOError, ConnectionResetError):
