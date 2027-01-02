@@ -278,7 +278,7 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 | Sintoma | O que fazer |
 |---|---|
 | Mãos mexem, visão parada | Botão *Corrigir* em Visão e reinicie o SteamVR |
-| Mãos paradas no jogo | Veja a linha *Mãos e corpo*. Se disser *Desligado no SteamVR*, feche o SteamVR, clique em *Ligar* e abra de novo: ele desliga o VMT sozinho depois de travar. Se o VMT não responde, reinicie o SteamVR e libere o `vrserver.exe` no firewall. Se disser *Só o corpo* e você não tem headset, troque em *Configurações, Onde você vai usar*. No Linux as mãos virtuais não existem, porque o VMT é só para Windows |
+| Mãos paradas no jogo | Veja a linha *Mãos e corpo*. Se disser *O SteamVR recebeu as mãos*, falta algo no jogo: abra-o em modo VR, feche o menu do SteamVR e desligue controles de verdade. Se disser *Desligado no SteamVR*, feche o SteamVR, clique em *Ligar* e abra de novo: ele desliga o VMT sozinho depois de travar. Se o VMT não responde, reinicie o SteamVR e libere o `vrserver.exe` no firewall. Se disser *Só o corpo* e você não tem headset, troque em *Configurações, Onde você vai usar*. No Linux as mãos virtuais não existem, porque o VMT é só para Windows |
 | Mãos sem botão no VRChat | *Controller Binding, VRChat*: padrão "Index Controller" |
 | Tracker com tipo errado, ou mudou os trackers extras | Reinicie o SteamVR |
 | O Quest não aparece em *Procurar* | OSC ligado? Mesmo Wi-Fi? Alguns roteadores isolam aparelhos: digite o endereço |

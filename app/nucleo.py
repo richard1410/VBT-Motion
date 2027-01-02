@@ -230,7 +230,7 @@ def funde(a, b, ext):
     for l, k in enumerate(MAO):
         f = slice(k, k + 21)
         if ok[f].sum() < 19:  # misturar dedo medido com estimado deforma a mão: ou tudo, ou nada
-            m = ma if usa_a[k] else mb
+            m = ma if (a[2][k], a[2][k + 9]) >= (b[2][k], b[2][k + 9]) else mb  # empate: a câmera que não leu a palma pelo avesso
             saida[f] = saida[PULSO[l]] + m[f] - m[k]
     return saida, np.maximum(a[2], b[2]), float(ok[:33].mean())
 
@@ -472,7 +472,8 @@ class Corpo:
         self.braco = [-9., -9.]
         self.salto, self.yaw, self.yaw0, self.trava = np.zeros(N, int), 0., 0., [None, None]
         self.Rmao, self.ab = [np.eye(3), np.eye(3)], [np.ones(5), np.ones(5)]
-        self.ante, self.g_ant = [None, None], [g.solta() for g in self.gestos]
+        self.palma = [None, None]  # de cada mão, o que o _vira lembra
+        self.g_ant = [g.solta() for g in self.gestos]
         self.Rb, self.freio = {}, [None, None]
 
     def calibra(self, P, medido):
@@ -560,6 +561,8 @@ class Corpo:
             for filho in {TORNOZELO[0]: (CALCANHAR[0], PONTA[0]), TORNOZELO[1]: (CALCANHAR[1], PONTA[1])}.get(f, ()):
                 W[filho] += novo - W[f]
             W[f] = novo
+        for l in (0, 1):
+            self._vira(l, W, conf, t)
         antes = self.ultimo
         W = self.filtro(W, t).copy()
         dt, self.ultimo, self.t_ult = max(t - self.t_ult, 1e-3), W, t
@@ -597,22 +600,18 @@ class Corpo:
             m, ante = W[i:i + 21], W[PULSO[l]] - W[COTOVELO[l]]
             solto = self.g_ant[l]
             Bmao, self.Bmao[l] = self.Bmao[l], firme.get("mao_" + "ed"[l], (None,))[0]
-            if conf[i] > .5:
-                self.visto[l], self.ante[l] = t, ante
-                z = m[0] - m[9]
+            if self.palma[l] and (conf[i] > .5 or Bmao is None or self.Bmao[l] is None):  # dedos sumiram, braço não: _vira girou a mão junto com ele
                 lado = m[5] - m[17]  # mínimo -> indicador = "cima" do controle em pose de aperto de mão
-                self.Rmao[l] = base(np.cross(lado, z), lado) @ rot("x", np.radians(self.cfg["inclinacao_mao"]))
+                self.Rmao[l] = base(np.cross(lado, m[0] - m[9]), lado) @ rot("x", np.radians(self.cfg["inclinacao_mao"]))
+            elif Bmao is not None and self.Bmao[l] is not None:  # a câmera perdeu a mão, o sensor não
+                self.Rmao[l] = self.Bmao[l] @ Bmao.T @ self.Rmao[l]
+            if conf[i] > .5:
+                self.visto[l] = t
                 self.ab[l] = abertura(m)
                 self.g_ant[l] = self.gestos[l](m + W[PULSO[l]], self.ab[l], W[OMBRO[l]], perfil(self.cfg)["gestos"])
                 if l == 0:
                     self.g_ant[l]["pulo"] = 0  # em muito jogo é o microfone: nunca por acidente
             else:
-                if Bmao is not None and self.Bmao[l] is not None:  # a câmera perdeu a mão, o sensor não
-                    self.Rmao[l] = self.Bmao[l] @ Bmao.T @ self.Rmao[l]
-                    self.ante[l] = ante
-                elif self.ante[l] is not None:  # dedos sumiram, braço não: a mão gira junto com o antebraço
-                    self.Rmao[l] = leva(self.ante[l], ante) @ self.Rmao[l]
-                    self.ante[l] = ante
                 if t - self.visto[l] > .3:  # solta tudo, senão o avatar sai andando sozinho
                     self.g_ant[l] = self.gestos[l].solta()
             pos = W[PULSO[l]] - self.Rmao[l] @ np.array([0, 0, .07])
@@ -623,6 +622,40 @@ class Corpo:
                 pos = self._freia(l, pos, W[OMBRO[l]], solto, dt)
             disp["maos"].append(dict(pos=pos, R=self.Rmao[l], abertura=self.ab[l], **self.g_ant[l]))
         return disp
+
+    PERTO, PROVA, SOME = 60., 1.5, .4  # meia-volta passa de PERTO (graus) e pede PROVA (certezas somadas), menos depois de SOME (s) sem ver bem
+    GIRO, BRACO, LENTO = 1200., 600., .12  # graus/s que a mão gira pela leitura e pelo antebraço; s de filtro numa leitura sem certeza
+
+    def _vira(self, l, W, conf, t):
+        """A IA às vezes lê a palma pelo avesso, e a mão daria meia-volta num quadro. Orientação sem confiança vira a anterior, levada
+        pelo antebraço; os dedos continuam os da leitura."""
+        f = slice(MAO[l], MAO[l] + 21)
+        m, ante, vista = W[f].copy(), W[PULSO[l]] - W[COTOVELO[l]], conf[MAO[l]] > .5
+        certeza = float(np.clip(2 * conf[MAO[l] + 9] / conf[MAO[l]] - 1, .05, 1)) if vista else 0.  # nunca zero: numa mão diferente a IA pode errar o lado sempre
+        Rn = base(np.cross(m[5] - m[17], m[0] - m[9]), m[5] - m[17]) if vista else None
+        if self.palma[l] is None:
+            if vista:
+                self.palma[l] = Rn, m, ante, t, Rn, 0., t
+            return
+        R, forma, a0, t0, outra, prova, ok = self.palma[l]
+        dt = t - t0
+        v = cv2.Rodrigues(leva(a0, ante))[0]
+        v = cv2.Rodrigues(v * min(1, np.radians(self.BRACO * dt) / max(np.linalg.norm(v), 1e-6)))[0]  # cotovelo que pula não chicoteia a mão
+        R, forma, outra = v @ R, forma @ v.T, v @ outra
+        longe = lambda A: np.degrees(np.linalg.norm(cv2.Rodrigues(Rn @ A.T)[0]))
+        if vista:
+            g = longe(R)
+            if g < self.PERTO:
+                prova = 0.
+            else:  # meia-volta: só acredita se as leituras seguintes concordam com ela
+                prova, outra = certeza + (prova if longe(outra) < 45 else 0.), Rn
+            if prova == 0 or prova > self.PROVA - (certeza > .05) * (t - ok) / self.SOME:  # faz tempo que não a via bem: aceita antes
+                ok = t
+                k = 1 - np.exp(-dt / (.02 + self.LENTO * (1 - certeza)))
+                R = mistura(R, Rn, min(k, self.GIRO * dt / max(g, 1e-6)))
+        if vista:
+            forma = m @ (R @ Rn.T).T
+        W[f], self.palma[l] = forma, (R, forma, ante, t, outra, prova, ok)
 
     def _freia(self, l, pos, ombro, botoes, dt):
         """Movimento brusco sem querer: a mão do avatar tem velocidade máxima e, enquanto ela corre atrás, os botões ficam como estavam."""

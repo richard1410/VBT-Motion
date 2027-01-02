@@ -4,11 +4,12 @@
 - **Lembra a sua câmera pelo nome,** mesmo em outra porta USB ou com uma câmera virtual instalada depois. Antes ela era só um número, e o número muda.
 - **As configurações têm cópia boa.** Se o arquivo estragar, como numa queda de energia, ela volta.
 - **Mão bem mais firme.** Quando a câmera perdia os dedos por um instante, a mão do avatar pulava para a frente e para trás. Em vídeos de gente dançando no escuro, os saltos de distância caíram pela metade.
+- **A mão não gira mais sozinha.** De um quadro para o outro, a câmera às vezes confundia a palma com as costas da mão, e ela dava meia-volta no jogo. Agora o programa percebe o engano e segue o antebraço até ver direito. Em quatro vídeos de gente se mexendo, os giros bruscos caíram de 277 para 13.
 - **Mão no escuro e em movimento.** O programa clareia só o pedaço da imagem onde está a mão e, se perde os dedos, procura de novo no mesmo quadro. Ela aparece mais, mas mão borrada pelo movimento ainda se perde: luz na sua frente é o que mais ajuda.
 - **A tela conta de onde vêm as mãos.** Com um headset ligado ao PC, e no Linux, o programa manda só o corpo, e as mãos são as dos controles. Antes não dizia isso em lugar nenhum.
 - Trocar de câmera ou sair do teste não faz mais aparecer "feche o VMT Manager" sem ele estar aberto.
 - **Suavização até 400 ms,** para quem prefere o movimento bem liso. Antes ia até 150.
-- **Mãos paradas no jogo:** o SteamVR desliga o VMT sozinho depois de travar. Agora o programa percebe, diz isso e tem um botão para ligar de novo.
+- **Mãos paradas no jogo:** o SteamVR desliga o VMT sozinho depois de travar. Agora o programa percebe, diz isso e tem um botão para ligar de novo. Ele também confere com o SteamVR se as mãos chegaram lá, e a linha *Mãos e corpo* conta.
 - **Segue só você.** Se alguém passar na frente, ele volta para você em cerca de um segundo. Se você sair, ele não segue quem ficou.
 - **Lente do celular:** o aplicativo diz a abertura dela, e a distância fica certa também na grande-angular.
 - O aplicativo do Android avisa quando há um novo.

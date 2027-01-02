@@ -527,8 +527,10 @@ class Detector:
         if not r.hand_landmarks:
             self.falhou[l] += 1
             return None
+        h = r.handedness[0][0]  # jurou que é a outra mão: leu a palma pelo avesso
+        lado_certo = h.score if h.category_name == ("Left", "Right")[l] else 1 - h.score
         p = np.array([(a.x, a.y) for a in r.hand_landmarks[0]]) * lado + (x, y)
-        return p, np.array([(a.x, a.y, a.z) for a in r.hand_world_landmarks[0]]), .35 * lado
+        return p, np.array([(a.x, a.y, a.z) for a in r.hand_world_landmarks[0]]), .35 * lado, lado_certo
 
     def __call__(self, q, K, dist):
         self.ms = max(self.ms + 1, int(relogio() * 1000))
@@ -571,6 +573,7 @@ class Detector:
                 px[f], c[f], self.pego[l] = res[0], .9, agora
                 if (res[0] < 2).any() or (res[0] > np.array(q.shape[1::-1]) - 2).any():
                     c[f] = .6  # cortada na borda: dedos valem, tamanho não
+                c[n.MAO[l] + 1:f.stop] *= res[3]  # os dedos levam a dúvida sobre o lado; o pulso diz só se a mão foi vista
                 if c[n.PULSO[l]] < .5:  # a mão foi vista: o pulso está ali, mesmo que a pose duvide
                     px[n.PULSO[l]], c[n.PULSO[l]] = res[0][0], .6
                 W[f] = W[n.PULSO[l]] + res[1] - res[1][0]
@@ -1004,6 +1007,10 @@ class Motor:
         """Há quantos segundos o SteamVR informou a posição do headset."""
         return relogio() - getattr(self.saida, "t_hmd", -1e9)
 
+    def maos_chegam(self):
+        """O SteamVR devolveu a posição das duas mãos agora há pouco?"""
+        return hasattr(self.saida, "eco") and self.saida.chega()
+
     def _recentra(self, saida):
         """A pessoa está olhando para onde o tronco aponta: cabeça, headset e trackers passam a concordar com isso."""
         yaw = self.corpo.giros.get("peito", 0.)
@@ -1176,7 +1183,7 @@ class Motor:
 
     def tempos(self):
         """Para o relatório: onde vai o tempo de cada câmera."""
-        return [f"câmera {r.cam.nome}: {r.tam}, {r.fps:.0f} fps, IA {r.ia * 1000:.0f} ms, da imagem ao envio {1000 * (r.ia + 1 / max(r.fps, 1) / 2):.0f} ms em média" for r in self.rs]
+        return [f"VMT: {self.vmt}, mãos no SteamVR: {self.maos_chegam()}"] + [f"câmera {r.cam.nome}: {r.tam}, {r.fps:.0f} fps, IA {r.ia * 1000:.0f} ms, da imagem ao envio {1000 * (r.ia + 1 / max(r.fps, 1) / 2):.0f} ms em média" for r in self.rs]
 
     # --- o que a janela mostra
     def contagem(self):
@@ -1208,7 +1215,7 @@ class Motor:
             if por_osc(self.cfg):
                 return "teste", T("Teste sem câmera"), T("No VRChat, com o OSC ligado e o corpo calibrado, quadril e pés devem se mexer.")
             if self.vmt != "OK":
-                return "teste", T("Teste sem câmera"), T("SteamVR sem resposta. O que falta está ao lado.")
+                return "teste", T("Teste sem câmera"), T("Falta algo no SteamVR. Veja ao lado.")
             return "teste", T("Teste sem câmera"), T("No SteamVR, os trackers do corpo devem se mexer.") if self.cfg["destino"] == "headset_pc" else T("No SteamVR, a visão, as mãos e os dedos devem se mexer.")
         if not self.rs or not self.rs[0].tam or not any(r.cam.conectada for r in self.rs):
             caiu = self.rs and self.rs[0].tam

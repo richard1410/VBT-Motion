@@ -177,6 +177,7 @@ class Saida:
             self.r.bind(("127.0.0.1", VMT_RETORNO))
         except OSError:
             self.r = None
+        self.eco, self.pediu, self.desde = [-9., -9.], -9., None  # quando o SteamVR devolveu cada mão; último pedido; desde quando espera
 
     def envia_cabeca(self, p, R):
         self.s.sendto(pacote_cabeca(p, R, self.altura_hmd), ("127.0.0.1", self.porta))
@@ -184,6 +185,19 @@ class Saida:
     def envia(self, d):
         self.envia_cabeca(*d["cabeca"])
         self.s.sendto(pacote(mensagens(d)), ("127.0.0.1", VMT))
+        agora = time.perf_counter()
+        if self.vmt() in ("OK", "SEM MÃOS"):
+            self.desde = self.desde or agora
+            if agora - min(self.eco) > 2 and agora - self.pediu > 2:  # o VMT devolve a posição que o SteamVR tem de cada mão
+                self.pediu = agora
+                for i in MAOS:
+                    self.s.sendto(osc_txt("/VMT/Subscribe/Device", f"VMT_{i}"), ("127.0.0.1", VMT))
+        else:
+            self.desde = None
+
+    def chega(self):
+        """As duas mãos estão mesmo dentro do SteamVR?"""
+        return time.perf_counter() - min(self.eco) < 2
 
     def recentra(self, yaw):
         pass
@@ -203,11 +217,15 @@ class Saida:
                 break
             except (ValueError, struct.error, IndexError):
                 pass
-        return "OK" if self.vivo and time.perf_counter() - self.vivo < 5 else "SEM RESPOSTA"
-
+        agora = time.perf_counter()
+        if not self.vivo or agora - self.vivo > 5:
+            return "SEM RESPOSTA"
+        return "SEM MÃOS" if self.desde and agora - max(self.desde, min(self.eco)) > 8 else "OK"
 
     def _headset(self, args):
-        pass
+        for l, i in enumerate(MAOS):
+            if args[0] == f"VMT_{i}":
+                self.eco[l] = time.perf_counter()
 
 
 class SaidaHeadset(Saida):

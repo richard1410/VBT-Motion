@@ -1104,8 +1104,12 @@ class Janela(QMainWindow):
         rot = dict(abrir_steamvr=T("Abrir SteamVR"), conserta_vrto3d=T("Corrigir"), site_vrto3d=T("Instalar VRto3D"), site_vmt=T("Instalar VMT"), liga_drivers=T("Ligar"))
         for k in ("steamvr", "cabeca", "maos"):
             ok, txt, acao = self.instal.get(k, (None, T("Verificando"), None))
-            if m and m.vmt == "OK" and k in ("steamvr", "maos"):  # o driver respondeu: vale mais que qualquer arquivo
+            if m and m.vmt in ("OK", "SEM MÃOS") and k in ("steamvr", "maos"):  # o driver respondeu: vale mais que qualquer arquivo
                 ok, txt, acao = True, T("Conectado"), None
+                if k == "maos" and m.vmt == "SEM MÃOS":
+                    ok, txt = False, T("O SteamVR não mostra as mãos. Feche e abra o SteamVR")
+                elif k == "maos" and m.maos_chegam():
+                    txt = T("O SteamVR recebeu as mãos")
             elif k == "maos" and ok and self.instal["steamvr"][0] and m and mocap.relogio() - m.nasceu > 8:
                 ok, txt = False, T("VMT sem resposta. Reinicie o SteamVR e veja o firewall")
             if k == "maos" and ok and self.cfg["destino"] == "headset_pc":

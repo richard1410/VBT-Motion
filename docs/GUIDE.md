@@ -278,7 +278,7 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 | What you see | What to do |
 |---|---|
 | Hands move, but the view is stuck | Click *Fix* on the View line and restart SteamVR |
-| Hands don't move at all in the game | Look at the *Hands, body* line. If it says *Turned off in SteamVR*, close SteamVR, click *Turn on* and open it again: SteamVR turns VMT off by itself after a crash. If VMT isn't answering, restart SteamVR and allow `vrserver.exe` through the firewall. If it says *Body only* and you have no headset, change it in *Settings, Where you'll use it*. On Linux the virtual hands don't exist, because VMT is Windows only |
+| Hands don't move at all in the game | Look at the *Hands, body* line. If it says *SteamVR got your hands*, the problem is in the game: start it in VR mode, close the SteamVR menu and turn off any real controllers. If it says *Turned off in SteamVR*, close SteamVR, click *Turn on* and open it again: SteamVR turns VMT off by itself after a crash. If VMT isn't answering, restart SteamVR and allow `vrserver.exe` through the firewall. If it says *Body only* and you have no headset, change it in *Settings, Where you'll use it*. On Linux the virtual hands don't exist, because VMT is Windows only |
 | Hands have no buttons in VRChat | *Controller Binding > VRChat*: use the "Index Controller" default |
 | A tracker has the wrong type, or you changed the extra trackers | Restart SteamVR |
 | *Find* doesn't find the Quest | Is OSC on? Same Wi-Fi? Some routers keep devices apart, so type the address |

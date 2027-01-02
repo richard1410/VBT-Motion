@@ -608,7 +608,7 @@ def t_motor():
     """Boneco transmite, pausa solta; câmera ausente avisa; IA quebrada vira erro explicado, e tudo fecha."""
     m = mocap.Motor(dict(CFG), boneco=True)
     espera(lambda: m.d and m.quadros())
-    for destino, vmt, diz in (("steamvr", "OK", "mãos"), ("steamvr", "", "sem resposta"), ("headset_pc", "OK", "SteamVR, os trackers" if mocap.WINDOWS else "VRChat"), ("quest", "", "VRChat")):
+    for destino, vmt, diz in (("steamvr", "OK", "mãos"), ("steamvr", "", "Falta algo"), ("headset_pc", "OK", "SteamVR, os trackers" if mocap.WINDOWS else "VRChat"), ("quest", "", "VRChat")):
         x = mocap.Motor.__new__(mocap.Motor)  # só o texto: manda olhar onde o boneco aparece de verdade
         x.__dict__.update(erro=None, boneco=True, pausa=False, grava=None, cfg={**CFG, "destino": destino}, vmt=vmt)
         assert diz in x.situacao()[2], x.situacao()
@@ -2227,6 +2227,67 @@ def t_porta_do_vmt():
         saida.VMT_RETORNO = guarda
 
 
+def t_palma_avessa():
+    """A IA lê a palma pelo avesso num quadro e a mão não dá meia-volta. Virar a mão de verdade continua valendo, e logo."""
+    c, l, ang = novo_corpo(), 1, lambda A, B: np.degrees(np.linalg.norm(cv2.Rodrigues(A.T @ B)[0]))
+    P, f, t = n.boneco(parado=True), slice(n.MAO[1], n.MAO[1] + 21), [0.]
+
+    def passa(graus=0., certeza=.95):
+        t[0] += 1 / 30
+        Q, conf = P.copy(), np.ones(n.N)
+        eixo = n.unit(P[f][9] - P[f][0])
+        Q[f] = P[f][0] + (P[f] - P[f][0]) @ cv2.Rodrigues(eixo * np.radians(graus))[0].T
+        conf[f.start + 1:f.stop] = certeza
+        return c(Q, conf, t[0])["maos"][l]["R"].copy()
+    for _ in range(15):
+        base = passa()
+    for graus, certeza in ((170, .1), (170, .95), (120, .6)):  # jurou que é a outra mão; errou com certeza, um quadro só; na dúvida
+        pior = max(ang(base, R) for R in [passa(graus, certeza)] + [passa() for _ in range(5)])
+        assert pior < 10, (graus, certeza, pior)
+    k = next(k for k in range(1, 30) if ang(base, passa(150)) > 130)
+    assert k <= 12, k  # virou mesmo: menos de meio segundo
+    c.reinicia_filtro()
+    passa()
+    assert ang(base, [passa(150, .1) for _ in range(60)][-1]) > 130  # mão que a IA sempre acha que é a outra: não congela
+    return f"meia-volta de verdade em {k / 30 * 1000:.0f} ms"
+
+
+def t_maos_no_steamvr():
+    """O SteamVR devolve cada mão: a tela sabe se elas chegaram lá, e diz quando o VMT responde mas as mãos não aparecem."""
+    guarda, vmt, s, agora = (saida.VMT, saida.VMT_RETORNO), socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, [100.]
+    relogio, saida.time = saida.time, SimpleNamespace(perf_counter=lambda: agora[0])
+    try:
+        vmt.bind(("127.0.0.1", 0))
+        vmt.settimeout(2)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as x:
+            x.bind(("127.0.0.1", 0))
+            livre = x.getsockname()[1]
+        saida.VMT, saida.VMT_RETORNO = vmt.getsockname()[1], livre
+        s, d = saida.Saida(1.), novo_corpo()(n.boneco(parado=True), np.ones(n.N), 0.)
+
+        def passa(dt, *volta):
+            agora[0] += dt
+            vmt.sendto(saida.osc_txt("/VMT/Out/Alive", "0.15"), ("127.0.0.1", livre))
+            for i in volta:
+                vmt.sendto(saida.osc_txt("/VMT/Out/SubscribedDevice", f"VMT_{i}", 0., 1., 0., 0., 0., 0., 1.), ("127.0.0.1", livre))
+            time.sleep(.02)
+            s.envia(d)
+            return s.vmt(), s.chega()
+        assert passa(0) == ("OK", False)
+        pediu = [sensores.le_osc(vmt.recv(8192)) for _ in range(3)]
+        assert [m[0][1] for m in pediu[1:]] == [["VMT_1"], ["VMT_2"]], pediu[1:]
+        assert passa(1, 1, 2) == ("OK", True)
+        for _ in range(4):
+            r = passa(3, 1)  # uma mão só não serve
+        assert r == ("SEM MÃOS", False), r
+        assert passa(1, 1, 2) == ("OK", True)
+    finally:
+        saida.VMT, saida.VMT_RETORNO = guarda
+        saida.time = relogio
+        for x in (vmt, s and s.s, s and s.r):
+            x and x.close()
+
+
 def t_distancia_sem_salto():
     """Sem ver os dedos, a pose chuta a distância da mão e erra 20 cm de um quadro para o outro: a mão não vai junto, mas segue quem estica o braço."""
     P, dt = n.boneco(parado=True), 1 / 30
@@ -2268,7 +2329,7 @@ def t_mao_dificil():
 
     class Mao:
         def __init__(self, x):  # onde o pulso cai no recorte, que é puxado para o lado dos dedos
-            self.achou = SimpleNamespace(hand_landmarks=[[ponto(x, .5)] * 21], hand_world_landmarks=[[ponto(0, 0)] * 21])
+            self.achou = SimpleNamespace(hand_landmarks=[[ponto(x, .5)] * 21], hand_world_landmarks=[[ponto(0, 0)] * 21], handedness=[[SimpleNamespace(category_name="Left" if x < .5 else "Right", score=.9)]])
 
         def detect_for_video(self, im, ms):
             viu.append((float(im.mean()), ms))
