@@ -1948,6 +1948,7 @@ def t_janela_cuida():
         w.atualiza()
         assert w.diz.text() == "Tente de novo." and not w.b_vai.isHidden()
         w.obra.fase, w.obra.erro = "pronto", ""
+        j.fechando = j.de_novo = False  # voltar tudo ao padrão, lá em cima, também reabre
         w.atualiza()
         assert j.fechando and j.de_novo != mocap.WINDOWS and mocap.le(mocap.CFG, {})[0]["janela"]
     finally:
