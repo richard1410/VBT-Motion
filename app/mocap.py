@@ -26,33 +26,50 @@ from idioma import AQUI, DADOS, IDIOMAS, T, dec, escolhe
 from rosto import Rosto
 from sensores import PARTES, Sensores, nome_custom
 
-VERSAO = "5.3"
+VERSAO = "5.4"
 CFG, CAL = DADOS / "config.json", DADOS / "calibracao.json"
 PADRAO = dict(cameras=[], largura=1920, altura_img=1080, fps=60, altura=1.75, quadrado_mm=38.0, modo="completo",
               trackers=["quadril", "pes"], modelo="full", giro_cabeca=0.5, virar="corpo", virar_de=25, virar_vel=90, andar="nao", andar_cm=12, inclinacao_mao=0.0, suavizacao_ms=40,
               contagem_s=6, teclado=True, rosto=True, vrto3d_hmd_height=None,
               perfil="vrchat", perfis={}, segurar_s=.5, clique_parado_s=0, mao_unica=False, ausentes=[], alcance=1., alcance_lado="", tremor=0, brusco=0,
               interruptores={}, luz=False, clarear=True, avisos_vr=True, descanso_min=0, tamanho=100, giros={}, espelhos=[],
-              idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False, janela="")
+              idioma="", sensores={}, pai={}, destino="steamvr", quest_ip="", vmc=False, celular=False, headset=False, janela="",
+              avisa_versao=True, versao="", numeros={})
 relogio = time.perf_counter
 
 
 # ---------- arquivos ----------
 
 def le(p, padrao):
-    """(dados, aviso). Arquivo ilegível vira .ruim e o programa segue com o padrão, em vez de não abrir."""
+    """(dados, aviso). Arquivo ilegível vira .ruim e vale a última cópia boa dele; sem ela, o padrão."""
     padrao = copy.deepcopy(padrao)  # as tabelas do padrão não podem mudar junto com as da pessoa
-    try:
-        d = json.loads(p.read_text("utf-8-sig")) if p.exists() else {}
+    boa = p.with_suffix(".boa")
+
+    def abre(arq):
+        d = json.loads(arq.read_text("utf-8-sig"))
         if not isinstance(d, dict):
             raise ValueError
-        return {**padrao, **d}, None
+        return {**padrao, **d}
+    if not p.exists():
+        return padrao, None
+    try:
+        d = abre(p)
+        try:
+            shutil.copyfile(p, boa)
+        except OSError:
+            pass  # disco cheio: lê assim mesmo
+        return d, None
     except (ValueError, OSError):
         try:
             os.replace(p, p.with_suffix(".ruim"))
         except OSError:
             pass
-        return dict(padrao), T("{arquivo} estava ilegível. Há uma cópia dele na pasta, e vale o padrão.", arquivo=p.name)
+        try:
+            d = abre(boa)
+            shutil.copyfile(boa, p)
+            return d, T("{arquivo} estava ilegível. Voltou a última cópia boa.", arquivo=p.name)
+        except (ValueError, OSError):
+            return padrao, T("{arquivo} estava ilegível. Há uma cópia dele na pasta, e vale o padrão.", arquivo=p.name)
 
 
 def grava(p, d):
@@ -97,7 +114,7 @@ def problemas(c):
     if not isinstance(c["trackers"], list) or not all(isinstance(t, str) and t in n.GRUPOS for t in c["trackers"]):
         erros["trackers"] = f"só aceita {list(n.GRUPOS)}"
     for k, v in dict(modo=("completo", "tronco"), modelo=("full", "lite"), virar=tuple(VIRAR), andar=tuple(ANDAR), idioma=("", *IDIOMAS), alcance_lado=("", "e", "d"), tamanho=(100, 125, 150),
-                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "clarear", "avisos_vr"), (True, False))).items():
+                     destino=DESTINOS, **dict.fromkeys(("teclado", "rosto", "mao_unica", "vmc", "celular", "headset", "luz", "clarear", "avisos_vr", "avisa_versao"), (True, False))).items():
         if c[k] not in v:
             erros[k] = f"precisa ser um de {v}"
     tabela = lambda k, ok: isinstance(c[k], dict) and all(isinstance(a, str) and isinstance(b, str) and ok(a, b) for a, b in c[k].items())
@@ -117,6 +134,10 @@ def problemas(c):
         erros["pai"] = "só aceita cabeca, peito e quadril"
     if not isinstance(c["janela"], str) or not c["janela"].isascii():
         erros["janela"] = "precisa ser um texto"
+    if not (isinstance(c["numeros"], dict) and all(type(i) is int and 0 <= i < 99 for i in c["numeros"].values())):
+        erros["numeros"] = "só aceita números de câmera"
+    if not isinstance(c["versao"], str):
+        erros["versao"] = "precisa ser um texto"
     if not isinstance(c["ausentes"], list) or not all(x in ("braco_e", "braco_d") for x in c["ausentes"]) or len(set(c["ausentes"])) > 1:
         erros["ausentes"] = "só aceita um dos braços"
     if c["quest_ip"] != "" and not (isinstance(c["quest_ip"], str) and ip_vale(c["quest_ip"])):
@@ -162,7 +183,7 @@ def importa(arq):
     """Configurações válidas de um arquivo guardado, sem as câmeras. {} se não servir."""
     try:
         d = perfis.migra(json.loads(Path(arq).read_text("utf-8-sig")))
-        c = {k: v for k, v in d.items() if k in PADRAO and k not in ("cameras", "giros", "espelhos", "janela")}
+        c = {k: v for k, v in d.items() if k in PADRAO and k not in ("cameras", "giros", "espelhos", "janela", "versao", "numeros")}
     except (OSError, ValueError, AttributeError, TypeError):
         return {}
     ruins = problemas({**PADRAO, **c})
@@ -249,9 +270,61 @@ def servidor_celular(cfg):
             CEL.fecha()
             CEL = None
         if usa:
-            CEL = CEL or Celular(pasta=DADOS)
+            CEL = CEL or Celular(pasta=DADOS, versao=VERSAO)
             CEL.camera = cfg["largura"], cfg["altura_img"], cfg["fps"]
         return CEL
+
+
+def aparelhos():
+    """{identidade: número no OpenCV} das webcams ligadas. O número muda quando se troca a porta USB ou se instala uma câmera virtual; a identidade, não. Vazio se o sistema não disser."""
+    try:
+        if WINDOWS:
+            import av
+            # a mesma lista, na mesma ordem, em que o OpenCV conta; os microfones vêm junto, e o tipo de mídia falta quando outro programa está com a câmera
+            lista = [(i, a.description, a.name) for i, a in enumerate(a for a in av.enumerate_input_devices("dshow") if "{33D9A762-90C8-11D0-BD43-00A0C911CE86}" not in a.name.upper())]
+        else:
+            nos = [x for x in Path("/sys/class/video4linux").glob("video*") if (x / "index").read_text().strip() == "0"]  # os outros são metadados da mesma câmera
+            lista = [(int(x.name[5:]), (x / "name").read_text().strip(), str((x / "device").resolve()) if (x / "device").exists() else "") for x in sorted(nos, key=lambda x: int(x.name[5:]))]
+    except Exception:  # sem nomes, valem os números, como sempre foi
+        return {}
+    ids = [f"usb/{nome}|{onde}" for _, nome, onde in lista]
+    return {x: i for x, (i, *_) in zip(ids, lista) if ids.count(x) == 1}
+
+
+def numero(fonte, cfg):
+    """Onde está agora esta webcam, ou None. Mudou de porta: vale a única ligada com o mesmo nome. O sistema não disse nada (acontece em PC sem microfone): vale o último número."""
+    tem = aparelhos()
+    if not tem:
+        return cfg["numeros"].get(fonte)
+    if fonte in tem:
+        return tem[fonte]
+    iguais = [i for x, i in tem.items() if x.split("|")[0] == fonte.split("|")[0] and x not in cfg["cameras"]]
+    return iguais[0] if len(iguais) == 1 else None
+
+
+def nome_da(fonte):
+    """Como chamar a câmera na tela."""
+    f = str(fonte)
+    return f[4:].split("|")[0] if f.startswith("usb/") else T("Celular") if f.startswith("celular/") else T("Câmera {i}", i=fonte) if isinstance(fonte, int) else Path(f).name
+
+
+def batiza(cfg):
+    """Troca o número das câmeras guardadas pela identidade, levando junto giro, espelho e calibração. Só muda quem ainda está pelo número."""
+    numeros = {str(c) for c in cfg["cameras"] if isinstance(c, int)}
+    novos = {str(i): x for x, i in aparelhos().items() if str(i) in numeros} if numeros else {}
+    if not novos:
+        return
+    troca = lambda k: novos.get(str(k), k)
+    cal = le(CAL, {})[0]
+    if cal:
+        cal["cameras"] = {troca(k): v for k, v in cal.get("cameras", {}).items()}
+        cal["ordem"] = [troca(k) for k in cal.get("ordem", [])]
+        chave = cal.get("corpo", {}).get("chave")
+        if chave:  # a pose continua valendo: é a mesma câmera no mesmo lugar
+            cal["corpo"]["chave"] = [*chave[:4], *(troca(a) + b + c for a, b, c in (k.partition(" ") for k in chave[4:]))]
+        grava(CAL, cal)
+    cfg.update(cameras=[troca(c) for c in cfg["cameras"]], giros={troca(k): v for k, v in cfg["giros"].items()}, espelhos=[troca(k) for k in cfg["espelhos"]])
+    grava(CFG, cfg)
 
 
 class Camera:
@@ -267,16 +340,23 @@ class Camera:
     def _abre(self):
         if str(self.nome).startswith("celular/"):
             return CEL and Fonte(CEL, self.nome[8:])
-        if not isinstance(self.nome, int):
-            return cv2.VideoCapture(self.nome)
+        qual = self.nome
+        if str(qual).startswith("usb/"):
+            qual = numero(qual, self.cfg)
+            if qual is None:
+                return None
+        if not isinstance(qual, int):
+            return cv2.VideoCapture(qual)
         for api in (cv2.CAP_DSHOW, cv2.CAP_MSMF) if os.name == "nt" else (cv2.CAP_ANY,):
-            cap = cv2.VideoCapture(self.nome, api)
+            cap = cv2.VideoCapture(qual, api)
             if cap.isOpened():
                 for p, v in ((cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG")), (cv2.CAP_PROP_FRAME_WIDTH, self.cfg["largura"]),
                              (cv2.CAP_PROP_FRAME_HEIGHT, self.cfg["altura_img"]), (cv2.CAP_PROP_FPS, self.cfg["fps"]),
                              (cv2.CAP_PROP_BUFFERSIZE, 1)):
                     cap.set(p, v)
                 if cap.read()[0]:
+                    if qual != self.nome:
+                        self.cfg["numeros"][self.nome] = qual
                     return cap
             cap.release()
         return None
@@ -306,6 +386,11 @@ class Camera:
                 cap.release()
             if self.viva:
                 time.sleep(1)
+
+    @property
+    def foco(self):
+        """Distância focal que o celular informou, em larguras da imagem, ou None."""
+        return CEL.focos.get(self.nome[8:]) if CEL and str(self.nome).startswith("celular/") else None
 
     def espera(self, depois=0., limite=8.):
         fim = relogio() + limite
@@ -340,10 +425,12 @@ class Detector:
             base_options=op("face_landmarker.task"), output_face_blendshapes=True, num_faces=1, running_mode=v.RunningMode.VIDEO))
         self.vez, self.custo = False, 0.
         self.pool, self.ms, self.ant, self.formas, self.falhou = ThreadPoolExecutor(3), -1, None, None, [0, 0]
+        self.todos = lambda: v.PoseLandmarker.create_from_options(v.PoseLandmarkerOptions(base_options=op(f"pose_landmarker_{modelo}.task"), num_poses=4))
+        self.gente, self.solto, self.roupa, self.porte, self.olhou, self.outro, self.onde, self.saiu = None, True, None, 0., relogio(), 0., None, False
 
     def fecha(self):
         self.pool.shutdown()
-        for m in filter(None, (self.pose, *self.maos, self.face)):
+        for m in filter(None, (self.pose, *self.maos, self.face, self.gente)):
             m.close()
 
     def _img(self, q):
@@ -358,6 +445,63 @@ class Detector:
         xa, ya, xb, yb = max(x, 0), max(y, 0), min(x + lado, w), min(y + lado, h)
         rec[ya - y:yb - y, xa - x:xb - x] = q[ya:yb, xa:xb]
         return cv2.resize(rec, (tam, tam), interpolation=cv2.INTER_AREA if lado > tam else cv2.INTER_LINEAR)
+
+    @staticmethod
+    def _veste(q, px):
+        """(cor da roupa no peito, altura do tronco) de uma pessoa, ou (None, tronco) se o peito está fora da imagem."""
+        om, qu = px[list(n.OMBRO)].mean(0), px[list(n.QUADRIL)].mean(0)
+        alto = float(np.linalg.norm(om - qu))
+        (x, y), r = om + .45 * (qu - om), max(2, .17 * alto)
+        rec = q[max(0, int(y - 1.5 * r)):max(0, int(y + 1.5 * r)), max(0, int(x - r)):max(0, int(x + r))]
+        if rec.size < 48:
+            return None, alto
+        return cv2.cvtColor(np.uint8([[np.median(rec.reshape(-1, 3), 0)]]), cv2.COLOR_BGR2LAB)[0, 0] * np.array([.5, 1, 1]), alto  # luz muda mais que cor
+
+    def _quem(self, q, r):
+        """A IA segue um corpo, não uma pessoa: quem passa na frente leva o avatar embora. Aqui se confere a roupa e, se trocou, volta para quem joga.
+        Enquanto a pose não foi calibrada (solto), quem joga é quem está mais perto da câmera."""
+        t, tam = relogio(), q.shape[1::-1]
+        pontos = lambda a: np.array([(p.x, p.y) for p in a]) * tam
+        px = pontos(r.pose_landmarks[0]) if r.pose_landmarks else None
+        cor, porte = self._veste(q, px) if px is not None else (None, 0.)
+        longe = lambda c: 99. if c is None or self.roupa is None else float(np.linalg.norm(c - self.roupa))
+        if cor is not None and (self.roupa is None or self.solto or longe(cor) < 12 or self.outro and t - self.outro > 8):  # 8 s e ninguém melhor: trocou de roupa ou de luz
+            k = 1. if self.roupa is None or longe(cor) >= 12 else .05
+            self.roupa, self.porte = cor if k == 1 else self.roupa + k * (cor - self.roupa), porte
+            self.outro, self.saiu = 0., False
+        elif cor is not None:
+            self.outro = self.outro or t
+            self.saiu = self.saiu or np.linalg.norm(px[list(n.QUADRIL)].mean(0) - self.onde) > .6 * self.porte  # outra roupa e longe de onde a pessoa estava: é outro
+        if px is not None and not self.saiu:
+            self.onde = px[list(n.QUADRIL)].mean(0)
+        if self.saiu:
+            r.pose_landmarks = []
+        if t - self.olhou < (1.5 if self.solto else .4) or not (self.solto or self.outro):
+            return r
+        self.olhou, self.gente = t, self.gente or self.todos()
+        bom, nota = None, 0.
+        for a in self.gente.detect(self._img(q)).pose_landmarks:
+            p = pontos(a)
+            c, alto = self._veste(q, p)
+            if px is not None and np.linalg.norm(p[list(n.QUADRIL)].mean(0) - px[list(n.QUADRIL)].mean(0)) < .5 * porte:
+                continue  # é quem já está sendo seguido
+            x = alto / max(porte, 1e-6) - 1.2 if self.solto else (min(.5 * longe(cor), 12) - longe(c)) * (.5 < alto / max(self.porte, 1e-6) < 2)
+            if x > nota:
+                bom, nota = p, x
+        if bom is None:
+            return r
+        a, b = np.clip(bom.min(0) - .15 * np.ptp(bom, 0), 0, tam).astype(int), np.clip(bom.max(0) + .15 * np.ptp(bom, 0), 0, tam).astype(int)
+        so = np.zeros_like(q)
+        so[a[1]:b[1], a[0]:b[0]] = q[a[1]:b[1], a[0]:b[0]]  # com o resto apagado, a IA larga um e pega o outro
+        for _ in range(3):
+            self.ms += 1
+            novo = self.pose.detect_for_video(self._img(so), self.ms)
+            if novo.pose_landmarks and np.linalg.norm(pontos(novo.pose_landmarks[0])[list(n.QUADRIL)].mean(0) - bom[list(n.QUADRIL)].mean(0)) < np.ptp(bom, 0).max() * .2:
+                self.ant, self.outro, self.saiu, self.onde = None, 0., False, bom[list(n.QUADRIL)].mean(0)
+                if self.solto:
+                    self.roupa = None
+                return novo
+        return r
 
     def _rosto(self, q, px):
         """{forma ARKit: 0..1} ou None"""
@@ -398,6 +542,7 @@ class Detector:
         menor = cv2.resize(q, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else q  # o modelo usa 256 px
         r = self.pose.detect_for_video(self._img(menor), self.ms)
         maos, self.formas = [m and m.result() for m in maos], face and face.result()
+        r = self._quem(menor, r)
         if not r.pose_landmarks:
             self.ant = None
             return None
@@ -422,13 +567,13 @@ class Detector:
         return (n.normaliza(px, K, dist), W, c), px
 
 
-def intrinsecos(cal, fonte, tam):
-    """K e distorção calibrados desta câmera, ou um chute de ~70° de abertura horizontal."""
+def intrinsecos(cal, fonte, tam, foco=None):
+    """K e distorção calibrados desta câmera; senão, o que o celular informou da lente dele; senão, um chute de ~70° de abertura."""
     w, h = tam
     c = cal.get("cameras", {}).get(str(fonte))
-    if c and c["tamanho"] == [w, h]:
+    if c and c["tamanho"] == [w, h] and (not foco or .85 < c["K"][0][0] / (foco * max(w, h)) < 1.18):  # fora disso, foi calibrada com a outra lente do celular
         return np.array(c["K"]), np.array(c["dist"])
-    f = .714 * max(w, h)  # em pé, a câmera é a mesma, só virada
+    f = (foco or .714) * max(w, h)  # em pé, a câmera é a mesma, só virada
     return np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1]]), np.zeros(5)
 
 
@@ -514,7 +659,7 @@ class Rastreador:
     def __init__(self, fonte, cfg, cal):
         self.cam, self.modelo, self.rosto, self.cal, self.formas = Camera(fonte, cfg), cfg["modelo"], cfg["rosto"] and not tampado(cfg), cal, None
         self.hist, self.trava, self.vista, self.fps, self.erro, self.ia = deque(maxlen=600), threading.Lock(), None, 0., None, 0.
-        self.tam, self.det, self.vigia, self.cfg, self.luz = None, None, Vigia(), cfg, Luz()
+        self.tam, self.det, self.vigia, self.cfg, self.luz, self.foco, self.solto = None, None, Vigia(), cfg, Luz(), None, True
         self.th = threading.Thread(target=self._loop, daemon=True)
         self.th.start()
 
@@ -527,14 +672,15 @@ class Rastreador:
             try:
                 if self.det is None:
                     self.det = Detector(self.modelo, self.rosto)
-                if q.shape[1::-1] != self.tam:  # primeira imagem, ou o app trocou de resolução no meio
+                if (q.shape[1::-1], self.cam.foco) != (self.tam, self.foco):  # primeira imagem, ou trocou de resolução ou de lente no meio
                     with self.trava:
                         self.hist.clear()
-                    self.K, self.dist = intrinsecos(self.cal, self.cam.nome, q.shape[1::-1])
-                    self.det.ant, self.tam = None, q.shape[1::-1]
+                    self.K, self.dist = intrinsecos(self.cal, self.cam.nome, q.shape[1::-1], self.cam.foco)
+                    self.det.ant, self.tam, self.foco = None, q.shape[1::-1], self.cam.foco
                 ini = relogio()
                 r = self.vista and self.vista[1]
                 q = self.luz(q, r and r[1], r and r[0][2], novo, self.cfg["clarear"])
+                self.det.solto = self.solto
                 r = self.det(q, self.K, self.dist)
                 falhas = 0
             except Exception as e:  # a IA pode falhar num quadro: recria antes de desistir
@@ -759,6 +905,8 @@ class Motor:
     """Sessão de uso: lê as câmeras (ou um boneco de teste) e transmite. Roda em thread própria; a janela só observa e pede."""
 
     def __init__(self, cfg, boneco=False):
+        if not boneco:
+            batiza(cfg)
         self.cfg, self.boneco, self.pedidos, self.viva = cfg, boneco, deque(), True
         self.cal, self.aviso = le(CAL, {})
         self.entrada, self.rosto, self.neutros, self.t_rosto = None, None, [], 0.
@@ -891,7 +1039,7 @@ class Motor:
             corpo.carrega(dict(R=np.eye(3), t=np.zeros(3), P=n.boneco(parado=True)))
         while self.viva:
             agora = relogio()
-            erro = saida.erro or next((f"câmera {r.cam.nome}: {r.erro}" for r in self.rs if r.erro), None)
+            erro = saida.erro or next((f"câmera {nome_da(r.cam.nome)}: {r.erro}" for r in self.rs if r.erro), None)
             if erro:
                 raise RuntimeError(erro)
             if agora - checou > .5:
@@ -904,6 +1052,8 @@ class Motor:
                 self._atende(saida, agora, None, corpo)
                 time.sleep(1 / 40)
                 continue
+            for r in self.rs:
+                r.solto = not corpo.pronto or bool(self.calib)
             novos = [r.tam for r in self.rs]
             if novos != tams and novos and novos[0]:  # a segunda câmera pode chegar depois, ou nunca
                 tams = novos
@@ -1038,7 +1188,7 @@ class Motor:
             if caiu or (self.rs and self.rs[0].cam.falhas):
                 sem = [r.cam for r in self.rs if not r.cam.conectada] or [self.rs[0].cam]
                 return "camera", T("Câmera sem imagem"), (T("No celular, abra o VBT-Motion e toque em Câmera.") if str(sem[0].nome).startswith("celular/")
-                                                         else T("Confira o cabo. Com o Iriun, abra-o no celular e no PC."))
+                                                         else T("{nome}: confira o cabo. Com o Iriun, abra-o no celular e no PC.", nome=nome_da(sem[0].nome)))
             return "espera", T("Abrindo a câmera"), T("Leva alguns segundos.")
         if self.calib:
             if self.calib.falta() > 0:
@@ -1067,16 +1217,19 @@ class Procura:
     """Sessão que abre cada câmera para o usuário escolher pela imagem."""
 
     def __init__(self, cfg, total=6):
+        batiza(cfg)
         self.achadas, self.fim, self.viva, self.atual, self.total = [], False, True, 0, total
         self.th = threading.Thread(target=self._loop, args=(cfg,), daemon=True)
         self.th.start()
 
     def _loop(self, cfg):
         servidor_celular(cfg)
-        for i in range(self.total):
+        fontes = (list(aparelhos()) or list(range(self.total)))[:self.total]
+        self.total = len(fontes)
+        for i, f in enumerate(fontes):
             if self.viva:
                 self.atual = i
-                self._prova(i, cfg)
+                self._prova(f, cfg)
         self.fim = True
         while self.viva:  # o celular pode chegar a qualquer momento
             for x in CEL.cameras() if CEL else ():

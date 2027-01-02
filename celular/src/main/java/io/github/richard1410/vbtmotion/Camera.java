@@ -21,6 +21,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Range;
 import android.util.Size;
+import android.util.SizeF;
 import android.view.Surface;
 
 import com.google.zxing.BinaryBitmap;
@@ -57,6 +58,8 @@ class Camera {
     private CaptureRequest.Builder pedido;
     private float abre = 1;  // o menor zoom: abaixo de 1, a lente grande-angular
     private boolean temLuz;
+    private volatile double foco;  // distância focal em larguras da imagem, sem zoom; 0 se o aparelho não diz
+    private volatile boolean aberta;
     private volatile boolean viva = true;
 
     // imagem -> PC
@@ -155,6 +158,7 @@ class Camera {
                 long quadro = t.getOutputMinFrameDuration(MediaCodec.class, s);
                 int f = quadro > 0 ? (int) Math.min(r.getUpper(), Math.round(1e9 / quadro)) : r.getUpper();
                 Range<Integer> faixa = f < r.getUpper() ? ritmo(c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES), f) : r;
+                foco = foco(c, s);
                 maxima = taxa = (int) Math.max(4e6, Math.min(50e6, s.getWidth() * (double) s.getHeight() * f * .13));
                 Surface entrada = codifica(s, f);
                 abre(frente, Arrays.asList(tela, entrada), faixa, () -> ouve.filmando(s.getWidth(), s.getHeight(), f, temLuz, abre < 1));
@@ -162,6 +166,14 @@ class Camera {
                 falhou(e);
             }
         });
+    }
+
+    /** O quanto a lente abre, pelo que o fabricante informou: o PC precisa disto para medir distâncias. */
+    private static double foco(CameraCharacteristics c, Size s) {
+        SizeF chapa = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+        float[] f = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        return chapa == null || f == null || f.length == 0 || chapa.getWidth() <= 0 || chapa.getHeight() <= 0 ? 0
+                : f[0] / Math.min(chapa.getWidth(), chapa.getHeight() * s.getWidth() / s.getHeight());
     }
 
     private Surface codifica(Size s, int fps) throws IOException {
@@ -232,6 +244,7 @@ class Camera {
         if (inteiro) System.arraycopy(cabeca, 0, tudo, 1, cabeca.length);
         System.arraycopy(x, 0, tudo, tudo.length - x.length, x.length);
         canal.filma(ByteString.of(tudo));
+        if (inteiro && foco > 0) canal.manda("{\"foco\":" + foco * (aberta ? abre : 1) + "}");  // de novo a cada 2 s: o PC pode ter sido reaberto
     }
 
     private void ajusta(String k, int v) {
@@ -308,6 +321,7 @@ class Camera {
         h.post(() -> {
             if (!viva || sessao == null || pedido == null) return;
             if (temLuz) pedido.set(CaptureRequest.FLASH_MODE, luz ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+            this.aberta = aberta && Build.VERSION.SDK_INT >= 30 && abre < 1;
             if (Build.VERSION.SDK_INT >= 30 && abre < 1) pedido.set(CaptureRequest.CONTROL_ZOOM_RATIO, aberta ? abre : 1f);
             try {
                 sessao.setRepeatingRequest(pedido.build(), null, h);

@@ -66,6 +66,41 @@ jobs:
           roda "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' 60
           Start-Sleep 3
           if (Test-Path "$dir\VBT-Motion.exe") { throw "a desinstalação deixou o programa" }
+      - name: Atualiza por cima, como o botão do programa faz
+        run: |
+          function janela($seg) {
+            for ($i = 0; $i -lt $seg; $i++) {
+              if ($p = Get-Process VBT-Motion -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'VBT-Motion') { return $p }
+              Start-Sleep 1
+            }
+            Get-Content "$env:LOCALAPPDATA\VBT-Motion\mocap.log" -ErrorAction Ignore
+            throw "a janela não apareceu"
+          }
+          $dir = "$env:LOCALAPPDATA\Programs\VBT-Motion"; $dados = "$env:LOCALAPPDATA\VBT-Motion"
+          $novo = Resolve-Path saida/VBT-Motion-Setup.exe
+          Invoke-WebRequest https://github.com/richard1410/VBT-Motion/releases/download/v5.3/VBT-Motion-Setup.exe -OutFile velho.exe
+          $p = Start-Process (Resolve-Path velho.exe) '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru
+          if (!$p.WaitForExit(180000) -or $p.ExitCode) { throw "a 5.3 não instalou" }
+          New-Item -ItemType Directory -Force $dados | Out-Null
+          '{"altura": 1.62, "idioma": "pt", "cameras": [1], "giros": {"1": 90}}' | Set-Content "$dados\config.json"
+          '{"cameras": {}, "ordem": ["1"], "atraso": 0.5}' | Set-Content "$dados\calibracao.json"
+          foreach ($vez in 'da 5.3', 'desta') {
+            Start-Process "$dir\VBT-Motion.exe"
+            $velha = (janela 40).Id
+            $p = Start-Process $novo '/SILENT /SUPPRESSMSGBOXES /NORESTART /REABRE=1' -PassThru
+            Start-Sleep 4
+            (Get-Process -Id $velha -ErrorAction Ignore)?.CloseMainWindow()  # o programa se fecha depois de chamar o instalador
+            if (!$p.WaitForExit(180000)) { throw "a atualização $vez não acabou" }
+            if ($p.ExitCode) { throw "a atualização $vez saiu com $($p.ExitCode)" }
+            $nova = janela 60
+            if ($nova.Id -eq $velha) { throw "o programa não abriu de novo" }
+            $c = Get-Content "$dados\config.json" -Raw | ConvertFrom-Json
+            if ($c.altura -ne 1.62 -or $c.cameras[0] -ne 1 -or $c.giros.'1' -ne 90) { throw "perdeu as configurações" }
+            if ((Get-Content "$dados\calibracao.json" -Raw | ConvertFrom-Json).atraso -ne 0.5) { throw "perdeu a calibração" }
+            "Atualizou a partir $($vez): processo $velha virou $($nova.Id)"
+            Stop-Process -InputObject $nova
+            Start-Sleep 2
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: VBT-Motion-Setup
@@ -115,7 +150,11 @@ jobs:
         run: |
           mkdir -p ~/Desktop
           sudo apt-get update -q
-          sudo apt-get install -y -q ./VBT-Motion.deb xvfb x11-utils
+          curl -fsSLo velho.deb https://github.com/richard1410/VBT-Motion/releases/download/v5.3/VBT-Motion.deb
+          sudo apt-get install -y -q ./velho.deb xvfb x11-utils
+          mkdir -p ~/.local/share/VBT-Motion
+          echo '{"altura": 1.62, "idioma": "pt"}' > ~/.local/share/VBT-Motion/config.json
+          sudo apt-get install -y -q ./VBT-Motion.deb  # por cima, como o botão do programa faz
           test -x ~/Desktop/vbt-motion.desktop
           QT_QPA_PLATFORM=offscreen timeout 90 vbt-motion --confere || { cat ~/.local/share/VBT-Motion/mocap.log; exit 1; }
           Xvfb :9 & sleep 2
@@ -123,6 +162,7 @@ jobs:
           vbt-motion & sleep 15
           xwininfo -root -tree | grep '"VBT-Motion"' || { cat ~/.local/share/VBT-Motion/mocap.log; exit 1; }
           kill %2
+          grep -q '"altura": 1.62' ~/.local/share/VBT-Motion/config.json
           sudo apt-get remove -y -q vbt-motion
           test ! -e /opt/vbt-motion/VBT-Motion && test ! -e ~/Desktop/vbt-motion.desktop
   anexa:

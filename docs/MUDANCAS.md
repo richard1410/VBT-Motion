@@ -1,3 +1,14 @@
+# Versão 5.4
+
+- **Avisa quando sai versão nova e atualiza por um botão.** Baixa, instala e abre de novo, no Windows e no Linux. Câmeras, calibração e configurações continuam como estavam. Nada é baixado sem você pedir, e dá para desligar o aviso em *Ajuda*. Quem está na 5.3 baixa esta uma última vez.
+- **Lembra a sua câmera pelo nome,** mesmo em outra porta USB ou com uma câmera virtual instalada depois. Antes ela era só um número, e o número muda.
+- **As configurações têm cópia boa.** Se o arquivo estragar, como numa queda de energia, ela volta.
+- **Segue só você.** Se alguém passar na frente, ele volta para você em cerca de um segundo. Se você sair, ele não segue quem ficou.
+- **Lente do celular:** o aplicativo diz a abertura dela, e a distância fica certa também na grande-angular.
+- O aplicativo do Android avisa quando há um novo.
+
+Os nomes das webcams e a abertura da lente ainda não foram testados em aparelhos de verdade.
+
 # Versão 5.3
 
 - **Ligar o celular ficou mais fácil:** uma tela só, com três caminhos: mesma rede, pela internet e cabo. Se algo impede, ela diz se é a VPN, o firewall ou a falta de rede.

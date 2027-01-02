@@ -16,6 +16,8 @@ LETRA = ["Atkinson Hyperlegible Next", "Segoe UI", "Noto Sans", "DejaVu Sans"]  
 
 ESTILO = """
 QPushButton, QToolButton {{ background: {BOTAO}; color: {TEXTO}; border: 1px solid #2A2A2A; border-radius: 4px; padding: 6px 15px; }}
+QProgressBar {{ background: {CAMPO}; border: none; border-radius: 4px; }}
+QProgressBar::chunk {{ background: {ACESO}; border-radius: 4px; }}
 QPushButton:hover, QToolButton:hover {{ background: #646464; }}
 QPushButton:pressed {{ background: #474747; }}
 QPushButton:disabled {{ background: #434343; color: #8F8F8F; }}

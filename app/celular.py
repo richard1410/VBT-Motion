@@ -76,10 +76,10 @@ def certificado(ips, arq):
     return arq
 
 
-def pagina():
-    """A página do celular com as traduções dentro; quem escolhe o idioma é o navegador."""
+def pagina(versao=""):
+    """A página do celular com as traduções e a versão deste programa dentro; quem escolhe o idioma é o navegador."""
     textos = json.dumps({k: d["celular"] for k, d in LINGUAS.items()}, ensure_ascii=False).replace("<", "\\u003c")
-    return (AQUI / "celular.html").read_text("utf8").replace("LINGUAS = {}", "LINGUAS = " + textos, 1).encode()
+    return (AQUI / "celular.html").read_text("utf8").replace("LINGUAS = {}", "LINGUAS = " + textos, 1).replace('PC = ""', f'PC = "{versao}"', 1).encode()
 
 
 def tela_vrto3d():
@@ -170,10 +170,10 @@ class Fonte:
 
 
 class Celular:
-    def __init__(self, sensores=None, pede=lambda x: None, porta=PORTA, porta_usb=PORTA_USB, tela=tela_vrto3d, pasta=AQUI):
+    def __init__(self, sensores=None, pede=lambda x: None, porta=PORTA, porta_usb=PORTA_USB, tela=tela_vrto3d, pasta=AQUI, versao=""):
         self.sensores, self.pede, self.tela, self.chave, self.viva = sensores, pede, tela, secrets.token_urlsafe(16), True
         self.ligacoes, self.trava, self.aviso, self.imagem = [], threading.Lock(), None, None
-        self.html, self.servidores, self.tunel, self.bateu = pagina(), [], None, 0.
+        self.html, self.servidores, self.tunel, self.bateu, self.focos = pagina(versao), [], None, 0., {}
         self.camera, self.digital, self.arq = (1920, 1080, 60), "", pasta / "celulares.json"
         try:
             self.pares = {str(k): str(v) for k, v in json.loads(self.arq.read_text("utf8")).items()}  # aparelho -> sha256 da senha que demos a ele
@@ -349,6 +349,8 @@ class Celular:
             x.voo = max(0, x.voo - 1)
             if x.enviado:  # rede lenta: imagem pior chega antes, e atraso enjoa mais que imagem feia
                 x.qualidade = int(np.clip(x.qualidade + (2 if t - x.enviado.popleft() < (.25 if x.longe else .045) else -6), 25, 80))
+        if isinstance(m.get("foco"), (int, float)):  # a abertura da lente, em larguras da imagem
+            self.focos[x.id] = float(m["foco"]) if .2 < m["foco"] < 3 else None
         if m.get("giro") in (0, *GIRA):
             x.giro, x.espelho = m["giro"], bool(m.get("espelho"))
         if "p" in m:

@@ -94,6 +94,24 @@ TUNEL = {("win32", "AMD64"): ("cloudflared-windows-amd64.exe", "6957105acaf646bd
          ("linux", "aarch64"): ("cloudflared-linux-arm64", "4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947")}
 
 
+def baixa(abre, url, arq, soma, conta, viva):
+    """Baixa para arq e confere a soma: o que foi trocado ou cortado no caminho não fica. conta(0..1); viva() falso desiste."""
+    h, parte, n = hashlib.sha256(), arq.with_suffix(".parte"), 0
+    with abre(url, timeout=20) as r, open(parte, "wb") as f:
+        tudo = int(r.headers.get("Content-Length") or 0)
+        conta(0.)
+        while viva() and (b := r.read(1 << 18)):
+            f.write(b)
+            h.update(b)
+            n += len(b)
+            conta(n / tudo if tudo else 0.)
+    if h.hexdigest() != soma:
+        parte.unlink(missing_ok=True)
+        raise ValueError
+    parte.chmod(0o755)
+    parte.replace(arq)
+
+
 class Tunel:
     """Um endereço https temporário que traz o celular até aqui, de qualquer rede. Quem faz a ponte é o cloudflared, sem conta nem abrir porta no roteador."""
 
@@ -109,27 +127,17 @@ class Tunel:
         arq = self.pasta / f"{VERSAO_TUNEL}-{nome}"
         if arq.exists() and hashlib.sha256(arq.read_bytes()).hexdigest() == soma:
             return arq
-        h, parte, n = hashlib.sha256(), arq.with_suffix(".parte"), 0
-        with self._abre(f"https://github.com/cloudflare/cloudflared/releases/download/{VERSAO_TUNEL}/{nome}", timeout=20) as r, open(parte, "wb") as f:
-            self.erro = ""  # a internet voltou: a tela mostra quanto falta
-            tudo = int(r.headers.get("Content-Length") or 0)
-            while b := r.read(1 << 18):
-                if not self.viva:
-                    break
-                f.write(b)
-                h.update(b)
-                n += len(b)
-                self.baixou = n / tudo if tudo else 0.
-        self.baixou = None
-        if h.hexdigest() != soma:
-            parte.unlink(missing_ok=True)
-            raise ValueError
-        parte.chmod(0o755)
-        parte.replace(arq)
+        try:
+            baixa(self._abre, f"https://github.com/cloudflare/cloudflared/releases/download/{VERSAO_TUNEL}/{nome}", arq, soma, self._conta, lambda: self.viva)
+        finally:
+            self.baixou = None
         for velho in self.pasta.glob("*-cloudflared-*"):
             if velho != arq:
                 velho.unlink(missing_ok=True)
         return arq
+
+    def _conta(self, x):
+        self.baixou, self.erro = x, ""  # a internet voltou: a tela mostra quanto falta
 
     def _no_ar(self, url):
         """O endereço já existe para o resto da internet? Pergunta direto à Cloudflare: perguntar cedo ao roteador o faria decorar que não."""

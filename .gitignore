@@ -3,6 +3,7 @@ __pycache__/
 
 # Só do seu PC: câmera, corpo, chave privada da página do celular e relatórios
 config.json
+*.boa
 calibracao.json
 *.pem
 *.log

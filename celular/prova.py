@@ -62,7 +62,7 @@ def abre(*x):
 pasta = Path(tempfile.mkdtemp())
 celular.redes = lambda: (["10.0.2.2"], False)  # é assim que o emulador chama este PC
 s = sensores.Sensores(dict(sensores={}, pai={}), porta=0, porta_vmc=0)
-c = celular.Celular(s, tela=lambda: None, pasta=pasta)
+c = celular.Celular(s, tela=lambda: None, pasta=pasta, versao="99.0")
 assert not c.aviso, c.aviso
 par, id = "senha-de-prova", "a1b2c3d4e5f60718"
 c.pares = {id: hashlib.sha256(par.encode()).hexdigest()}
@@ -82,9 +82,11 @@ adb("shell", "wm", "density", "420")
 assert c.cabo() == ""
 toca("cabo", "cable")
 espera(lambda: acha("VR Box"), nome="a página do PC não abriu pelo cabo")
+espera(lambda: acha("versão nova") or acha("new version"), nome="o aplicativo velho não avisou que há um novo")
 foto("escolha")
 toca("Câmera", "Camera")
 x = espera(lambda: papel("camera") and papel("camera").n > 30 and papel("camera"), nome="a imagem não chegou")
+print("abertura da lente, em larguras da imagem:", espera(lambda: c.focos.get(x.id), nome="a abertura da lente não chegou"))
 x.sock.shutdown(socket.SHUT_RDWR)  # a rede caiu: volta a filmar, e a tela volta a dizer que filma
 x = espera(lambda: papel("camera") and papel("camera") is not x and papel("camera").n > 30 and papel("camera"), nome="a imagem não voltou")
 espera(lambda: acha("Filmando") or acha("Filming"), nome="voltou a filmar e a tela não disse")

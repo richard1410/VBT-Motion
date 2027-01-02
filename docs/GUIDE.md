@@ -56,6 +56,14 @@ While you play, short messages show up inside SteamVR when they matter, like the
 
 Keys: `C` calibrates, `P` pauses, `R` recenters, `F11` goes full screen so you can read it from far away, `F1` shows the controls.
 
+The app remembers all of it: your camera, even in another USB port, how you turned the picture, your height, the calibration and every setting. Next time, just open it.
+
+## Updating
+
+When there's a new version, a button shows up at the top of the window. Click it, then *Update now*: it downloads, installs and opens again, and everything stays the way you left it. Nothing is downloaded until you ask. To check yourself, or to turn the notice off, use the *Help* menu.
+
+Version 5.3 and older don't have the button, so [download it](https://github.com/richard1410/VBT-Motion/releases/latest) one last time and install over the old one. The Android app tells you when there's a new one, and you install it over the old one too. If you run it from the source code, download the new code and run the install script again.
+
 ## Phone as the camera
 
 The Android app sends your phone's camera to the PC in up to 1080p at 60 fps, if the phone can film that, over Wi-Fi or a cable. You don't need Iriun or any other program, but they still work.
@@ -284,6 +292,8 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 | The camera is slow | *Settings > Tracking > Light, for slower PCs* |
 | You don't want the picture brightened in the dark | *Settings > Brighten when it's dark*, or *Don't brighten* in the *Camera* line |
 | A warning about strong light behind you | Close the curtain, or face the window |
+| The update doesn't install | The screen says why. You can always [download it](https://github.com/richard1410/VBT-Motion/releases/latest) and install over the old one. Nothing is lost |
+| The avatar follows someone else | Calibrate again with only you in the picture, or wear a colour that stands out from theirs |
 | Anything else | *Help > Copy error report*, and [send it to us](https://github.com/richard1410/VBT-Motion/issues). Read it first: your user name is removed, but folder names and device names from your PC may show up |
 
 ## What it can't do
@@ -291,12 +301,12 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 - One camera estimates depth. To measure it, use two or add sensors.
 - Fingers that are covered or sideways to the camera get lost. When you stop suddenly, your hand may overshoot a little.
 - With your back to the camera, position gets worse. Sensors help.
-- One person at a time in the picture.
+- It follows one person, by the clothes. If someone walks in front of you, it takes about a second to find you again.
 - On Linux you need a headset to play.
 
 ## Privacy
 
-The camera picture is analysed on your PC. It isn't recorded and doesn't leave it. The exception is if you choose *Over the internet* when connecting your phone: the video then goes from the phone to the PC through Cloudflare's servers, and stops when you pick another way or close the app. The app has no account, no ads and no usage statistics. Only two things travel over your home network: movement and angles, to the device you chose, and the game picture, to the phone that scanned your QR code. The code changes every time the app opens.
+The camera picture is analysed on your PC. It isn't recorded and doesn't leave it. The exception is if you choose *Over the internet* when connecting your phone: the video then goes from the phone to the PC through Cloudflare's servers, and stops when you pick another way or close the app. When it opens, the app asks GitHub which version is the newest. It sends nothing about you, and you can turn that off in the *Help* menu. There is no account, no ads and no usage statistics. Only two things travel over your home network: movement and angles, to the device you chose, and the game picture, to the phone that scanned your QR code. The code changes every time the app opens.
 
 Want to understand it or help? Read [how to help](../CONTRIBUTING.md). Credits are in [AVISOS.md](AVISOS.md).
 

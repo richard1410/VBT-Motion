@@ -170,6 +170,7 @@ Filename: "steam://install/250820"; Description: "{cm:AbreSteamVR}"; Flags: post
 Filename: "{code:PastaBaixados}\VRto3D-Installer.exe"; Description: "{cm:AbreVRto3D}"; Flags: postinstall shellexec waituntilterminated skipifsilent; Check: Baixado('VRto3D-Installer.exe') and TemSteamVR
 Filename: "{code:PastaBaixados}\VMT-Setup.exe"; Description: "{cm:AbreVMT}"; Flags: postinstall shellexec waituntilterminated skipifsilent; Check: Baixado('VMT-Setup.exe') and TemSteamVR
 Filename: "{app}\VBT-Motion.exe"; Description: "{cm:LaunchProgram,VBT-Motion}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\VBT-Motion.exe"; Flags: nowait; Check: Atualizando
 
 [Code]
 const
@@ -287,6 +288,24 @@ end;
 function JaInstalado: Boolean;
 begin
   Result := FileExists(ExpandConstant('{app}\VBT-Motion.exe'));
+end;
+
+{ Foi o próprio programa que chamou: no fim ele abre de novo. }
+function Atualizando: Boolean;
+begin
+  Result := ExpandConstant('{param:REABRE|0}') = '1';
+end;
+
+{ Soltar a câmera pode levar segundos: só troca os arquivos depois que o programa acabou de fechar. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if Atualizando then
+    for I := 1 to 150 do
+      if CheckForMutexes('VBT-Motion') then
+        Sleep(200);
 end;
 
 { O programa lê isto na primeira vez que abre. }

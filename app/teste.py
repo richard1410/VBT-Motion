@@ -1,5 +1,6 @@
 """Autoteste sem câmera nem SteamVR: python teste.py"""
 import base64
+import copy
 import hashlib
 import json
 import os
@@ -15,8 +16,10 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 import cv2
 import numpy as np
+import atualiza
 import celular
 import gestos
 import idioma
@@ -543,7 +546,12 @@ def t_config():
         assert mocap.le(p, dict(b=1)) == (dict(a="ção", b=1), None)
         p.write_text("{ruim", "utf8")
         dados, aviso = mocap.le(p, dict(b=1))
-        assert dados == dict(b=1) and aviso and p.with_suffix(".ruim").exists()
+        assert dados == dict(a="ção", b=1) and "cópia boa" in aviso and p.with_suffix(".ruim").exists()
+        assert mocap.le(p, dict(b=1)) == (dados, None)  # o conserto ficou no disco
+        p.write_text("{ruim", "utf8")
+        p.with_suffix(".boa").write_text("[]", "utf8")
+        dados, aviso = mocap.le(p, dict(b=1))
+        assert dados == dict(b=1) and "padrão" in aviso
         velho, mocap.CFG = mocap.CFG, p
         mocap.grava(p, dict(altura=175, cameras=[2]))
         cfg, aviso = mocap.carrega_cfg()
@@ -1565,6 +1573,9 @@ def t_celular_camera():
         filma(a, e, range(12))
         espera(lambda: cam.quadro is not None)
         assert cam.quadro.shape == (360, 640, 3) and np.abs(cam.quadro[200, 100].astype(int) - (40, 60, 220)).max() < 25 and cam.quadro[200, 500].max() < 25
+        for x in (99, "x", None, .4):  # só vale abertura que existe
+            a.manda({"foco": x})
+        espera(lambda: c.focos.get("abcdef0123456789") == .4)
         a.manda({"giro": 0, "espelho": 1})
         filma(a, e, range(6))
         espera(lambda: cam.quadro[200, 500, 2] > 180)
@@ -1844,7 +1855,8 @@ def t_telas_em_ingles():
     mocap.CFG.write_text(json.dumps(dict(idioma="en")))
     try:
         j = janela.Janela()
-        for tela in (dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar, dialogos.LigarCelular):
+        j.nova = dict(versao="9.9", pagina="", tamanho=1, url="x", soma="")
+        for tela in (dialogos.Atualizar, dialogos.Dispositivos, dialogos.Gestos, dialogos.Acessibilidade, dialogos.DuasCameras, dialogos.Virar, dialogos.LigarCelular):
             j.abre(tela)
         j.configurar()
         j.controles()
@@ -1917,8 +1929,27 @@ def t_janela_cuida():
             app.processEvents()
             for r in j.findChild(q).findChildren(QScrollArea):
                 assert r.widget().minimumSizeHint().width() <= 880, (q, r.widget().minimumSizeHint().width())
-        j.close()
-        assert mocap.le(mocap.CFG, {})[0]["janela"]
+        # a versão nova: o aviso não atrapalha, a tela conta o que faz e, no fim, o programa fecha para abrir o novo
+        nova = dict(versao="9.9", pagina="", tamanho=10 ** 8, url="x", soma="")
+        assert j.b_nova.isHidden()
+        j.resposta = nova, False
+        j.atualiza()
+        assert not j.b_nova.isHidden() and "9.9" in j.b_nova.text() and not j.findChild(dialogos.Atualizar)
+        j.abre(dialogos.Atualizar)
+        w = j.findChild(dialogos.Atualizar)
+        assert mocap.VERSAO in w.diz.text() and not w.b_vai.isHidden()
+        w.obra = SimpleNamespace(fase="baixa", feito=.5, erro="", viva=True)
+        w.atualiza()
+        assert "50 de 100 MB" in w.diz.text() and w.b_vai.isHidden()
+        w.obra.fase = "instala"
+        w.atualiza()
+        assert not w.close()  # no meio da instalação não dá para largar
+        w.obra.fase, w.obra.erro = "erro", "Tente de novo."
+        w.atualiza()
+        assert w.diz.text() == "Tente de novo." and not w.b_vai.isHidden()
+        w.obra.fase, w.obra.erro = "pronto", ""
+        w.atualiza()
+        assert j.fechando and j.de_novo != mocap.WINDOWS and mocap.le(mocap.CFG, {})[0]["janela"]
     finally:
         mocap.servidor_celular({**CFG, "celular": False, "headset": False})
         mocap.CFG, mocap.DADOS, mocap.Procura, mocap.verifica, QMessageBox.exec, QMessageBox.clickedButton = guarda
@@ -2013,6 +2044,10 @@ def t_camera_girada():
     assert "girada" in mocap.ext_de({**cal, "ext": 1}, cfg, [0, 0])[1]
     em_pe, deitada = mocap.intrinsecos({}, 0, (1080, 1920))[0], mocap.intrinsecos({}, 0, (1920, 1080))[0]
     assert em_pe[0, 0] == deitada[0, 0] and em_pe[0, 2] == 540
+    # o celular disse a abertura da lente: vale no lugar do chute, e mais que a calibração feita com a outra lente dele
+    f = lambda cal, foco: mocap.intrinsecos(cal, "celular/ab", (1920, 1080), foco)[0][0, 0]
+    feita = dict(cameras={"celular/ab": dict(tamanho=[1920, 1080], K=[[1400, 0, 960], [0, 1400, 540], [0, 0, 1]], dist=[0] * 5)})
+    assert f({}, .4) == 768 and f(feita, .72) == f(feita, None) == 1400 and f(feita, .4) == 768
 
 
 def t_bvh():
@@ -2143,6 +2178,150 @@ def t_proximo_passo():
     espera(lambda: p.fim)
     p.fecha()
     assert p.situacao()[0] == "camera" and "webcam" in p.situacao()[2]
+
+
+def t_camera_pelo_nome():
+    """A webcam é lembrada por quem ela é: trocar de porta ou instalar uma câmera virtual não abre outra, nem perde giro, espelho e calibração."""
+    a, b, falsa = "usb/C920|porta 1", "usb/Lifecam|porta 2", "usb/OBS Virtual Camera|"
+    guarda, tem = (mocap.aparelhos, mocap.CFG, mocap.CAL), {a: 0, b: 1}
+    mocap.aparelhos = lambda: dict(tem)
+    pasta = Path(tempfile.mkdtemp())
+    mocap.CFG, mocap.CAL = pasta / "config.json", pasta / "calibracao.json"
+    try:
+        cfg = {**copy.deepcopy(mocap.PADRAO), "cameras": [1, 0], "giros": {"0": 90}, "espelhos": ["1"]}
+        vira = [mocap.virada(cfg, c) for c in cfg["cameras"]]
+        mocap.grava(mocap.CAL, dict(cameras={"0": {"x": 1}, "1": {"x": 2}}, ordem=["1", "0"], viradas=vira, ext=1, corpo=dict(chave=["v5", "completo", 1.75, True, "1" + vira[0], "0" + vira[1]])))
+        mocap.batiza(cfg)  # quem vem da 5.3 tem só números
+        cal = mocap.le(mocap.CAL, {})[0]
+        assert cfg["cameras"] == [b, a] == cal["ordem"] and cfg["giros"] == {a: 90} and cfg["espelhos"] == [b] and cal["cameras"] == {a: {"x": 1}, b: {"x": 2}}
+        assert cal["corpo"]["chave"][4:] == [f"{c}{mocap.virada(cfg, c)}" for c in cfg["cameras"]] and [mocap.virada(cfg, c) for c in cfg["cameras"]] == vira
+        assert not mocap.problemas(cfg) and mocap.le(mocap.CFG, {})[0]["cameras"] == [b, a]
+        antes = copy.deepcopy(cfg)
+        mocap.batiza(cfg)
+        assert cfg == antes
+        tem = {falsa: 0, a: 1, b: 2}  # uma câmera virtual entrou na frente
+        assert mocap.numero(a, cfg) == 1 and mocap.numero(b, cfg) == 2
+        tem = {"usb/C920|porta 7": 0, b: 1}  # mudou de porta
+        assert mocap.numero(a, cfg) == 0
+        tem = {b: 0}  # desligada: espera por ela em vez de abrir a outra
+        assert mocap.numero(a, cfg) is None
+        tem = {"usb/C920|porta 7": 0, "usb/C920|porta 8": 1}  # duas iguais, e nenhuma na porta de antes: não chuta
+        assert mocap.numero(a, cfg) is None and mocap.numero(a, {**cfg, "cameras": [a, "usb/C920|porta 8"]}) == 0
+        assert [mocap.nome_da(x) for x in (a, 2, "celular/ab", "/v/a.avi")] == ["C920", "Câmera 2", "Celular", "a.avi"]
+        tem = {}
+        assert mocap.numero(a, cfg) is None and mocap.numero(a, {**cfg, "numeros": {a: 3}}) == 3
+        cfg = {**copy.deepcopy(mocap.PADRAO), "cameras": [0]}
+        mocap.batiza(cfg)
+        assert cfg["cameras"] == [0]  # o sistema não diz os nomes: fica o número
+    finally:
+        mocap.aparelhos, mocap.CFG, mocap.CAL = guarda
+    import av
+    lista, windows = av.enumerate_input_devices, mocap.WINDOWS
+    av.enumerate_input_devices = lambda f: [SimpleNamespace(name=x, description=y, media_types=m) for x, y, m in (
+        ("@device_pnp_x", "Cam", []), ("@device_sw_{860BB310-5D01-11D0-BD3B-00A0C911CE86}\\y", "OBS", ["video"]), ("@device_cm_{33D9A762-90C8-11D0-BD43-00A0C911CE86}\\z", "Microfone", ["audio"]))]
+    try:
+        mocap.WINDOWS = True
+        assert list(mocap.aparelhos().values()) == [0, 1] and list(mocap.aparelhos())[0] == "usb/Cam|@device_pnp_x"  # a primeira está ocupada, e a conta não anda
+    finally:
+        av.enumerate_input_devices, mocap.WINDOWS = lista, windows
+    assert isinstance(mocap.aparelhos(), dict)
+
+
+def t_outra_pessoa():
+    """Quem passa na frente não leva o avatar; quem sobra na imagem quando a pessoa sai também não."""
+    class R:
+        def __init__(self, *ps):
+            self.pose_landmarks = [[SimpleNamespace(x=x / 400, y=y / 200) for x, y in p] for p in ps]
+    d = object.__new__(mocap.Detector)
+    d.ms, d.ant, d.solto, d.roupa, d.porte, d.olhou, d.outro, d.onde, d.saiu, d._img = 0, None, True, None, 0., -9., 0., None, False, lambda q: q
+    quem, visto = {}, [None]  # {centro: cor da roupa}; quem a IA está seguindo
+
+    def corpo(x):
+        p = np.full((33, 2), (x, 100.))
+        p[list(n.OMBRO)], p[list(n.QUADRIL)], p[0], p[-1] = (x, 60), (x, 120), (x - 25, 20), (x + 25, 190)
+        return p
+
+    def segue(q, ms):
+        vivos = [x for x in quem if q[85, x].any()]
+        visto[0] = visto[0] if visto[0] in vivos else next(iter(vivos), None)
+        return R() if visto[0] is None else R(corpo(visto[0]))
+    d.gente, d.pose = SimpleNamespace(detect=lambda q: R(*map(corpo, quem))), SimpleNamespace(detect_for_video=segue)
+    agora, relogio = [0.], mocap.relogio
+    mocap.relogio = lambda: agora[0]
+
+    def passa(s):
+        for _ in range(round(s / .1)):
+            agora[0] += .1
+            q = np.full((200, 400, 3), 90, np.uint8)
+            for x, cor in quem.items():
+                q[40:140, x - 30:x + 30] = cor
+            r = d._quem(q, segue(q, 0))
+        return r.pose_landmarks and round(r.pose_landmarks[0][0].x * 400 + 25)
+    eu, outro = (200, 40, 40), (40, 40, 200)
+    try:
+        quem[100] = eu
+        assert passa(2) == 100
+        d.solto = False
+        quem[300] = outro
+        assert passa(3) == 100
+        visto[0] = 300  # passou na frente e a IA foi junto
+        assert passa(1) == 100
+        del quem[100]  # a pessoa saiu e a outra ficou
+        assert not passa(3)
+        quem[200] = eu
+        assert passa(1) == 200
+        quem.clear()
+        quem[210] = (90, 200, 200)  # a mesma pessoa no mesmo lugar, com outra roupa ou outra luz: não perde um quadro
+        assert passa(.3) == 210 and passa(9) == 210 and not d.outro
+    finally:
+        mocap.relogio = relogio
+
+
+def t_atualiza():
+    """Procura, baixa, confere e instala a versão nova. O que vier trocado, cortado ou de outro lugar não é aberto."""
+    import io
+    bom = b"instalador" * 999
+    a = dict(name="VBT-Motion.deb", size=len(bom), digest="sha256:" + hashlib.sha256(bom).hexdigest(), browser_download_url=atualiza.CASA + "/releases/download/v5.10/VBT-Motion.deb")
+    d, veio = dict(tag_name="v5.10", assets=[a]), [bom]
+
+    def abre(req, timeout):
+        b = json.dumps(d).encode() if not isinstance(req, str) else veio[0]
+        if b is None:
+            raise OSError("sem rede")
+        r = io.BytesIO(b)
+        r.headers = {"Content-Length": str(len(bom))}
+        return r
+    acha = lambda minha="5.9", nome="VBT-Motion.deb": atualiza.procura(minha, abre, nome)
+    nova = acha()
+    assert nova["versao"] == "5.10" and nova["url"] == a["browser_download_url"] and nova["soma"] == a["digest"][7:]
+    assert acha("5.10") == acha("6.0") == acha(nome="VBT-Motion-Setup.exe") == {}  # a última parte ainda está sendo montada
+    assert acha(nome="")["versao"] == "5.10" and not acha(nome="")["url"]
+    for ruim in (dict(digest=None), dict(browser_download_url="https://exemplo.com/VBT-Motion.deb")):
+        d["assets"] = [{**a, **ruim}]
+        assert not acha()["url"]
+    guarda, atualiza.PASTA, abriu = atualiza.PASTA, Path(tempfile.mkdtemp()) / "x", []
+
+    def faz(instala=lambda arq: abriu.append(arq.read_bytes()) or ""):
+        o = atualiza.Atualizacao(nova, abre, instala)
+        o.th.join(5)
+        return o
+    try:
+        o = faz()
+        assert o.fase == "pronto" and o.feito == 1 and abriu == [bom]
+        for veio[0], diz in ((bom[:-1], "defeito"), (b"outra coisa", "defeito"), (None, "internet")):
+            o = faz()
+            assert o.fase == "erro" and diz in o.erro and len(abriu) == 1, o.erro
+        assert not list(atualiza.PASTA.glob("*.parte"))
+        veio[0] = bom
+        assert "senha" in faz(lambda arq: "a senha").erro
+
+        def barra(arq):
+            raise PermissionError
+        assert "antivírus" in faz(barra).erro
+        atualiza.limpa()
+        assert not atualiza.PASTA.exists()
+    finally:
+        atualiza.PASTA = guarda
 
 
 def t_importa():

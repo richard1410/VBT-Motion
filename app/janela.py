@@ -23,9 +23,10 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QChe
 import mascote
 import mocap
 import nucleo as n
+from atualiza import CASA, limpa, procura as procura_versao
 from bvh import Gravacao
 from celular import arruma, vira
-from dialogos import Acessibilidade, Controles, Dispositivos, DuasCameras, Gestos, LigarCelular, Virar
+from dialogos import Acessibilidade, Atualizar, Controles, Dispositivos, DuasCameras, Gestos, LigarCelular, Virar
 from idioma import IDIOMAS, LINGUAS, T, atual
 from painel_vr import ALTURA, LARGURA, Painel
 from perfis import BOTOES, perfil
@@ -489,7 +490,6 @@ class Configuracoes(QDialog):
                     quadrado_mm=self.quad.value(), trackers=["quadril", "pes"] + [k for k, x in self.extras.items() if x.isChecked()])
 
 
-CASA = "https://github.com/richard1410/VBT-Motion"
 LINKS = dict(site_vrto3d="https://github.com/oneup03/VRto3D/releases", site_vmt="https://github.com/gpsnmeajp/VirtualMotionTracker/releases")
 
 PASSOS = dict(site_vrto3d=("Instalar o VRto3D", "1. Na página que abriu, baixe o VRto3D-Installer.exe.\n2. Rode o instalador.\n3. Abra o SteamVR uma vez e volte aqui."),
@@ -502,6 +502,7 @@ class Janela(QMainWindow):
         self.cfg, aviso = mocap.carrega_cfg()
         self.sessao, self.trocando, self.proxima, self.instal, self.fechando, self.erro_reg, self._sit = None, None, None, {}, False, "", None
         self.quer_ver, self.volta, self.de_novo = threading.Event(), 0, False
+        self.nova, self.resposta = None, None  # a versão nova, se houver; e o que o GitHub acabou de responder
         self.painel_vr = Painel()
         self.setWindowTitle("VBT-Motion")
         self.palco, self.maos = Palco(), Maos()
@@ -637,11 +638,41 @@ class Janela(QMainWindow):
         item(m, T("Copiar relatório de erro"), self.relatorio)
         item(m, T("Abrir a pasta de configurações, sons e idiomas"), lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(mocap.DADOS))))
         m.addSeparator()
-        item(m, T("Procurar versão nova"), lambda: webbrowser.open(CASA + "/releases"))
+        item(m, T("Procurar versão nova"), lambda: self.novidade(True))
+        a = item(m, T("Avisar quando sair versão nova"), lambda: (self.cfg.update(avisa_versao=not self.cfg["avisa_versao"]), self.salva()))
+        a.setCheckable(True)
+        a.setChecked(self.cfg["avisa_versao"])
         item(m, T("Relatar um problema ou uma ideia"), lambda: webbrowser.open(CASA + "/issues"))
         item(m, T("Licenças e créditos"), lambda: webbrowser.open(CASA + "/blob/main/docs/AVISOS.md"))
         m.addSeparator()
         item(m, T("Versão {v}", v=mocap.VERSAO), lambda: None).setEnabled(False)
+        self.b_nova = botao("", lambda: self.abre(Atualizar))
+        self.menuBar().setCornerWidget(self.b_nova)
+        self.b_nova.hide()
+
+    # --- versão nova
+    def novidade(self, pediu=False):
+        """Pergunta ao GitHub fora da tela; a resposta aparece quando chegar."""
+        def vai():
+            try:
+                r = procura_versao(mocap.VERSAO)
+            except Exception as e:
+                r = e
+            self.resposta = r, pediu
+        threading.Thread(target=vai, daemon=True).start()
+
+    def _respondeu(self, r, pediu):
+        if r and not isinstance(r, Exception):
+            self.nova = r
+            self.b_nova.setText(T("Atualizar para a {v}", v=r["versao"]))
+            self.b_nova.show()
+            self.menuBar().adjustSize()
+            if pediu:
+                self.abre(Atualizar)
+        elif pediu and isinstance(r, Exception):
+            self.avisa(T("Não deu para procurar"), T("O GitHub não respondeu. Confira a internet e tente de novo."))
+        elif pediu:
+            self.avisa(T("Tudo em dia"), T("A {v} é a versão mais nova.", v=mocap.VERSAO))
 
     # --- sessões: só uma por vez usa as câmeras
     def troca(self, cria):
@@ -802,7 +833,7 @@ class Janela(QMainWindow):
     def padrao(self):
         """Tudo como veio, menos o que custou trabalho: câmeras, altura, idioma, letra e perfis de jogo."""
         if self.certeza(T("Voltar tudo ao padrão"), T("Câmeras, altura, idioma, tamanho da letra e perfis de jogo ficam como estão. O resto volta ao começo."), T("Voltar ao padrão")):
-            self.cfg.update({k: v for k, v in copy.deepcopy(mocap.PADRAO).items() if k not in ("cameras", "giros", "espelhos", "altura", "quadrado_mm", "idioma", "tamanho", "perfil", "perfis", "destino", "headset", "quest_ip", "janela")})
+            self.cfg.update({k: v for k, v in copy.deepcopy(mocap.PADRAO).items() if k not in ("cameras", "giros", "espelhos", "altura", "quadrado_mm", "idioma", "tamanho", "perfil", "perfis", "destino", "headset", "quest_ip", "janela", "versao", "numeros")})
             self.salva()
             self.reabre()
 
@@ -810,7 +841,7 @@ class Janela(QMainWindow):
         log = mocap.DADOS / "mocap.log"
         fim = log.read_text("utf-8", errors="replace")[-6000:] if log.exists() else ""
         QApplication.clipboard().setText(sem_nome("\n".join([
-            f"VBT-Motion {mocap.VERSAO}, {platform.platform()}, Python {platform.python_version()}", json.dumps({k: len(v) if k in ("sensores", "pai", "quest_ip") else v for k, v in self.cfg.items() if k != "janela"}, ensure_ascii=False),
+            f"VBT-Motion {mocap.VERSAO}, {platform.platform()}, Python {platform.python_version()}", json.dumps({k: len(v) if k in ("sensores", "pai", "quest_ip", "giros", "espelhos", "numeros") else [mocap.nome_da(c) for c in v] if k == "cameras" else v for k, v in self.cfg.items() if k != "janela"}, ensure_ascii=False),
             json.dumps(self.instal, ensure_ascii=False), f"Estado: {self._sit}", *(self.sessao.tempos() if isinstance(self.sessao, mocap.Motor) else ()), f"Erro: {getattr(self.sessao, 'erro', None) or self.erro_reg or 'nenhum'}", f"Controles: {getattr(getattr(self.sessao, 'entrada', None), 'erro', None) or 'ok'}", fim])))
         self.avisa(T("Relatório copiado"), T("Cole com Ctrl+V."))
 
@@ -851,6 +882,9 @@ class Janela(QMainWindow):
             if self.proxima:
                 cria, self.proxima = self.proxima, None
                 self.troca(cria)
+        if self.resposta:
+            x, self.resposta = self.resposta, None
+            self._respondeu(*x)
         s = self.sessao
         if s is None:
             sit = ("erro", T("Não abriu"), mocap.explica(self.erro_reg)) if self.erro_reg else ("espera", T("Abrindo"), T("Preparando a câmera."))
@@ -955,11 +989,12 @@ class Janela(QMainWindow):
             h, w = a["img"].shape[:2]
             b = QToolButton()
             do_celular = str(a["id"]).startswith("celular/")
-            b.setText((T("Celular") + ": " if do_celular else "") + (T("Imagem escura, acenda uma luz") if a["escura"] else f"{w} x {h}, {a['fps']:.0f} fps"))
+            nome = mocap.nome_da(a["id"])
+            b.setText((nome if len(nome) < 31 else nome[:29] + "…") + "\n" + (T("Imagem escura, acenda uma luz") if a["escura"] else f"{w} x {h}, {a['fps']:.0f} fps"))
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             b.setCheckable(True)
             self._icone(b, a)
-            b.setAccessibleName(T("Câmera {i}", i=a["id"]))
+            b.setAccessibleName(nome)
             b.de, b.id, b.achada = s, a["id"], a
             b.toggled.connect(lambda sim, i=a["id"]: self._marca(i, sim))
             self.grade.addWidget(b, len(self.minis) // 3, len(self.minis) % 3)
@@ -1205,8 +1240,19 @@ def main():
     sys.excepthook = pegou
     threading.excepthook = lambda a: pegou(a.exc_type, a.exc_value, a.exc_traceback)
     mocap.acorda_windows()
+    if mocap.WINDOWS:
+        import ctypes
+        ctypes.windll.kernel32.CreateMutexW(None, False, "VBT-Motion")  # some quando o programa acaba de verdade: é o que o instalador espera
     j = Janela()
     j.show()
+    limpa()
+    antes, j.cfg["versao"] = j.cfg["versao"], mocap.VERSAO
+    if antes != mocap.VERSAO:
+        j.salva()
+    if antes not in ("", mocap.VERSAO):
+        j.avisa(T("Atualizado para a {v}", v=mocap.VERSAO), T("Suas câmeras, calibração e configurações continuam como estavam."))
+    if j.cfg["avisa_versao"]:
+        j.novidade()
     codigo = app.exec()
     if j.de_novo:
         trava.close()

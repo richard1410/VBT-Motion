@@ -4,6 +4,12 @@ import sys
 import traceback
 from pathlib import Path
 
+if getattr(sys, "frozen", False) and sys.platform == "linux":  # as bibliotecas daqui são só deste programa: o navegador e o apt usam as do sistema
+    velho = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    os.environ.pop("LD_LIBRARY_PATH", None)
+    if velho:
+        os.environ["LD_LIBRARY_PATH"] = velho
+
 if "--painel-vr" in sys.argv:
     import painel_vr
     painel_vr.main()

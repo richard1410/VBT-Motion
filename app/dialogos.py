@@ -1,17 +1,19 @@
 """Telas de Dispositivos, Gestos, Virar e andar, Acessibilidade e o começo da calibração com duas câmeras."""
 import re
 import threading
+import webbrowser
 from pathlib import Path
 
 import cv2
 import numpy as np
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QDialog, QGridLayout, QHBoxLayout, QFileDialog, QFrame, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QVBoxLayout,
+from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QDialog, QGridLayout, QHBoxLayout, QFileDialog, QFrame, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QVBoxLayout,
                                QWidget)
 
 import mocap
 import rede
+from atualiza import Atualizacao
 from cena import CorpoSensores, Exemplo, SalaCameras, SalaVirar
 from conforto import ANDAR, VIRAR
 from entrada import INTERRUPTORES
@@ -218,6 +220,86 @@ def desenha_qr(txt, lado):
 
 
 CAMINHOS = dict(rede="Mesma rede", internet="Pela internet", cabo="Cabo USB")
+
+
+class Atualizar(Tela):
+    """A versão nova: a pessoa decide, e daí em diante não precisa fazer mais nada."""
+
+    def __init__(self, dona):
+        nova = dona.nova
+        super().__init__(dona, T("Versão {v}", v=nova["versao"]))
+        self.nova, self.obra = nova, None
+        self.v.addWidget(rotulo(T("A versão {v} saiu", v=nova["versao"]), 20, peso=QFont.Bold))
+        self.diz = rotulo(px=15)
+        self.v.addWidget(self.diz)
+        self.barra = QProgressBar(maximum=1000, textVisible=False)
+        self.barra.setFixedHeight(8)
+        self.barra.setAccessibleName(T("Baixando"))
+        guarda = self.barra.sizePolicy()
+        guarda.setRetainSizeWhenHidden(True)
+        self.barra.setSizePolicy(guarda)
+        self.barra.hide()
+        self.v.addWidget(self.barra)
+        self.v.addStretch()
+        self.b_vai = botao(T("Atualizar agora") if nova["url"] else T("Abrir a página"), self._vai if nova["url"] else self._pagina, "principal")
+        self.b_fecha = botao(T("Depois"), self.close)
+        if nova["url"]:
+            self.pe.addWidget(botao(T("Ver o que mudou"), self._pagina))
+        self.pe.addStretch()
+        self.pe.addWidget(self.b_fecha)
+        self.pe.addWidget(self.b_vai)
+        self.resize(500, 230)
+        self.passo = QTimer(self, interval=150)
+        self.passo.timeout.connect(self.atualiza)
+        self.atualiza()
+
+    def _foca(self):
+        self.b_vai.setFocus()
+
+    def _pagina(self):
+        webbrowser.open(self.nova["pagina"])
+
+    def _vai(self):
+        self.dona._nao_perde()
+        self.obra = Atualizacao(self.nova)
+        self.passo.start()
+        self.atualiza()
+
+    def atualiza(self):
+        o = self.obra
+        fase = o.fase if o else ""
+        andando = fase in ("baixa", "instala", "pronto")
+        self.barra.setVisible(andando)
+        self.b_vai.setVisible(not andando)
+        self.b_fecha.setVisible(fase != "instala")
+        self.b_fecha.setText(T("Cancelar") if andando else T("Depois"))
+        if fase == "baixa":
+            self.barra.setValue(round(o.feito * 1000))
+            mb = self.nova["tamanho"] / 1e6
+            t = T("Baixando: {a:.0f} de {b:.0f} MB", a=o.feito * mb, b=mb)
+        elif andando:
+            self.barra.setMaximum(0)
+            t = T("Instalando. O programa fecha e abre de novo sozinho.") if mocap.WINDOWS else T("Instalando. O sistema pede a sua senha, e depois o programa abre de novo sozinho.")
+        elif fase == "erro":
+            t = o.erro
+        elif self.nova["url"]:
+            t = T("Você está na {v}. Câmeras, calibração e configurações continuam como estão.", v=mocap.VERSAO)
+        else:
+            t = T("Você está na {v}. Esta cópia roda pelo código: baixe o novo por cima e rode o instalar outra vez.", v=mocap.VERSAO)
+        if t != self.diz.text():
+            self.diz.setText(t)
+        if fase == "erro":
+            self.passo.stop()
+        elif fase == "pronto":
+            self.passo.stop()
+            self.dona.close() if mocap.WINDOWS else self.dona.reabre()  # no Windows quem abre de novo é o instalador
+
+    def closeEvent(self, e):
+        if self.obra and self.obra.fase == "instala":
+            return e.ignore()
+        if self.obra:
+            self.obra.viva = False
+        super().closeEvent(e)
 
 
 class LigarCelular(Tela):

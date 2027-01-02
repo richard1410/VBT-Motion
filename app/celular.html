@@ -63,6 +63,7 @@ body.filma main section{max-width:34rem;margin:0 auto}
     <button id="b_sensor" class="escolha"><img src="fig/sensor.webp" alt=""><b>Preso no corpo</b><span>Sensor de quadril, perna ou outra parte.</span></button>
     <button id="b_headset" class="escolha"><img src="fig/headset.webp" alt=""><b>Dentro do VR Box</b><span>Mostra o jogo e segue a sua cabeça.</span></button>
     <p id="sem_camera" hidden>Este navegador não manda vídeo. Atualize-o ou use o Chrome para usar a câmera.</p>
+    <p id="app_velho" hidden><span>Há uma versão nova deste aplicativo.</span><span> </span><a href="https://github.com/richard1410/VBT-Motion/releases/latest/download/VBT-Motion.apk">Baixar e instalar por cima</a></p>
     <p id="baixa" hidden><a href="https://github.com/richard1410/VBT-Motion/releases/latest/download/VBT-Motion.apk">Baixar o aplicativo para Android</a><span> </span><span>Filma em 60 fps e continua com a tela apagada.</span></p>
     <button id="i_voltar" hidden>Usar outro PC</button>
   </section>
@@ -103,6 +104,7 @@ body.filma main section{max-width:34rem;margin:0 auto}
 <script>
 "use strict";
 const APP = window.VBT, EM_CASA = location.protocol === "file:", LONGE = location.hostname.endsWith(".trycloudflare.com");  // VBT: a ponte do aplicativo Android; em casa: ainda sem PC
+const PC = "";  // a versão do programa do PC, que ele mesmo preenche
 const LINGUAS = {};  // o programa preenche com o que está em idiomas/
 const lingua = navigator.language.slice(0, 2);
 if (EM_CASA && APP) LINGUAS.en = JSON.parse(APP.textos()).celular;
@@ -245,6 +247,8 @@ $("b_sensor").onclick = () => entra("sensor");
 $("b_camera").onclick = () => entra("camera");
 $("b_camera").hidden = !APP && !(navigator.mediaDevices && window.VideoEncoder && $("video").requestVideoFrameCallback);
 $("sem_camera").hidden = !$("b_camera").hidden;
+const ordem = v => v.split(".").reduce((a, x) => a * 1000 + +x, 0);
+$("app_velho").hidden = !APP || !PC || ordem(APP.versao ? APP.versao() : "5.3") >= ordem(PC);
 $("baixa").hidden = !!APP || !/Android/.test(navigator.userAgent);
 $("i_voltar").hidden = !APP;
 $("i_voltar").onclick = () => APP.inicio("");

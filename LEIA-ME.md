@@ -56,6 +56,14 @@ Enquanto você joga, avisos curtos aparecem dentro do SteamVR quando importam, c
 
 Teclas: `C` calibra, `P` pausa, `R` recentra, `F11` tela cheia para ler de longe, `F1` controles.
 
+O programa lembra de tudo: a câmera, mesmo em outra porta USB, o jeito que você virou a imagem, a altura, a calibração e as configurações. Da próxima vez, é só abrir.
+
+## Atualizar
+
+Quando sai versão nova, aparece um botão no alto da janela. Clique nele e em *Atualizar agora*: ele baixa, instala e abre de novo, com tudo como você deixou. Nada é baixado sem você pedir. Para procurar na hora, ou desligar o aviso, use o menu *Ajuda*.
+
+A 5.3 e as anteriores não têm o botão: [baixe](https://github.com/richard1410/VBT-Motion/releases/latest) uma última vez e instale por cima. O aplicativo do Android avisa quando há um novo, e também se instala por cima. Se você roda pelo código, baixe o novo e rode o instalar outra vez.
+
 ## Celular como câmera
 
 O aplicativo para Android manda a câmera do celular para o PC, em até 1080p a 60 fps se o aparelho filmar assim, por Wi-Fi ou cabo. Não precisa de Iriun nem de outro programa, mas eles continuam funcionando.
@@ -284,6 +292,8 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 | Câmera lenta | Configurações, *Rastreamento, Leve* |
 | Você não quer a imagem clareada no escuro | *Configurações > Clarear quando faltar luz*, ou *Não clarear* na linha *Câmera* |
 | Aviso de luz forte atrás | Feche a cortina, ou fique com a janela na sua frente |
+| A atualização não instala | A tela diz por quê. Sempre dá para [baixar](https://github.com/richard1410/VBT-Motion/releases/latest) e instalar por cima, sem perder nada |
+| O avatar segue outra pessoa | Calibre de novo só com você na imagem, ou use uma roupa de cor bem diferente da dela |
 | Outro erro | *Ajuda, Copiar relatório de erro* |
 
 ## Limites
@@ -291,12 +301,12 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 - Uma câmera estima a profundidade. Para medir, use duas ou some sensores.
 - Dedos cobertos ou de lado para a câmera falham. Em parada brusca a mão pode passar um pouco do ponto.
 - De costas para a câmera a posição piora. Sensores ajudam.
-- Uma pessoa por vez na imagem.
+- Ele segue uma pessoa, pela roupa. Se alguém passar na sua frente, leva perto de um segundo para achar você de novo.
 - No Linux é preciso um headset para jogar.
 
 ## Privacidade
 
-A imagem da câmera é analisada no seu PC, não é gravada e não sai dele. A exceção é você escolher *Pela internet* ao ligar o celular: aí o vídeo vai do celular ao PC pelos servidores da Cloudflare, e para quando você volta para outro caminho ou fecha o programa. O programa não tem conta, anúncio nem estatística de uso. Pela rede de casa saem só movimento e ângulos, para o aparelho que você escolheu, e a imagem do jogo, para o celular que abriu o seu QR. O código do QR muda a cada vez que o programa abre.
+A imagem da câmera é analisada no seu PC, não é gravada e não sai dele. A exceção é você escolher *Pela internet* ao ligar o celular: aí o vídeo vai do celular ao PC pelos servidores da Cloudflare, e para quando você volta para outro caminho ou fecha o programa. Ao abrir, o programa pergunta ao GitHub qual é a versão mais nova. Não manda nada sobre você, e dá para desligar no menu *Ajuda*. Não há conta, anúncio nem estatística de uso. Pela rede de casa saem só movimento e ângulos, para o aparelho que você escolheu, e a imagem do jogo, para o celular que abriu o seu QR. O código do QR muda a cada vez que o programa abre.
 
 Quer entender ou ajudar? Leia [como ajudar](docs/CONTRIBUINDO.md). Créditos em [docs/AVISOS.md](docs/AVISOS.md).
 

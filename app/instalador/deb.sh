@@ -1,5 +1,5 @@
 #!/bin/sh
-# Monta o pacote .deb a partir de dist/VBT-Motion, que o PyInstaller fez. Uso: sh app/instalador/deb.sh 5.3
+# Monta o pacote .deb a partir de dist/VBT-Motion, que o PyInstaller fez. Uso: sh app/instalador/deb.sh 5.4
 set -e
 RAIZ=$(mktemp -d)
 mkdir -p "$RAIZ/DEBIAN" "$RAIZ/opt" "$RAIZ/usr/bin" "$RAIZ/usr/share/applications" "$RAIZ/usr/share/icons/hicolor/256x256/apps" "$RAIZ/usr/share/doc/vbt-motion" saida

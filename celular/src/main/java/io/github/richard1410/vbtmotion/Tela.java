@@ -393,6 +393,14 @@ public class Tela extends Activity implements TextureView.SurfaceTextureListener
             return "{}";
         }
 
+        @JavascriptInterface public String versao() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (PackageManager.NameNotFoundException e) {
+                return "0";
+            }
+        }
+
         @JavascriptInterface public String id() { return dados.getString("id", ""); }
         @JavascriptInterface public String par() { return dados.getString("par", ""); }
         @JavascriptInterface public void guarda(String par) { dados.edit().putString("par", par).apply(); }
