@@ -1,5 +1,6 @@
 """Motor do mocap: câmeras, detecção, calibração e verificação da instalação. A janela fica em janela.py."""
 import copy
+import hashlib
 import ipaddress
 import json
 import os
@@ -8,6 +9,7 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.request
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -23,6 +25,7 @@ from conforto import ANDAR, VIRAR, Conforto
 from entrada import INTERRUPTORES
 from gestos import ACOES, NOMES, NUMERO, Acoes
 from idioma import AQUI, DADOS, IDIOMAS, T, dec, escolhe
+from rede import baixa
 from rosto import Rosto
 from sensores import PARTES, Sensores, nome_custom
 
@@ -208,6 +211,34 @@ def baixado(o_que):
         return arq if arq.exists() else None
     except (ImportError, OSError):
         return None
+
+
+VMT = ("https://github.com/gpsnmeajp/VirtualMotionTracker/releases/download/v0.15/VirtualMotionTrackerSetup_0.15.exe",
+       "3ea40d664c86ce9da45b9b855c98361efbdb30e327a44ebea18439b3dca09d13")  # os mesmos do instalador
+PASTA_VMT = Path(r"C:\vmt_driver\vmt")  # fixa no instalador dele
+
+
+def instala_vmt(pasta=DADOS):
+    """Baixa, confere, instala e liga o VMT ao SteamVR, sem passar pelo VMT Manager. Vale quando o SteamVR abrir de novo."""
+    caminhos = le_vrpath()
+    if not caminhos.get("runtime"):
+        raise RuntimeError("SteamVR nunca abriu")
+    if not (PASTA_VMT / "driver.vrdrivermanifest").exists():
+        arq = baixado("site_vmt")
+        if not arq or hashlib.sha256(arq.read_bytes()).hexdigest() != VMT[1]:
+            arq = Path(pasta) / "VMT-Setup.exe"
+            baixa(urllib.request.urlopen, VMT[0], arq, VMT[1], lambda x: None, lambda: True)
+        subprocess.run([str(arq), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], check=True, timeout=180)
+    if not any(Path(str(x)) == PASTA_VMT for x in caminhos.get("external_drivers") or []):
+        subprocess.run([str(Path(caminhos["runtime"][0]) / "bin/win64/vrpathreg.exe"), "adddriver", str(PASTA_VMT)], check=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def le_vrpath():
+    """Onde o SteamVR está e que add-ons ele carrega, ou {}."""
+    try:
+        return json.loads((Path(os.environ["LOCALAPPDATA"]) / "openvr/openvrpaths.vrpath").read_text("utf-8-sig"))
+    except (OSError, ValueError, KeyError):
+        return {}
 
 
 def config_vrto3d():
@@ -1606,10 +1637,7 @@ def verifica(cfg=PADRAO):
     else:
         fora = [k for k, x in vrto3d_certo(cfg).items() if v.get(k, x if k in ("hmd_x", "hmd_y", "hmd_yaw", "pitch_enable", "yaw_enable") else None) != x]
         r["cabeca"] = (not fora, T("VRto3D pronto") if not fora else T("VRto3D com ajustes errados"), "conserta_vrto3d" if fora else None)
-    try:
-        drv = json.loads((Path(os.environ["LOCALAPPDATA"]) / "openvr/openvrpaths.vrpath").read_text("utf-8-sig")).get("external_drivers") or []
-    except (OSError, ValueError, KeyError):
-        drv = []
+    drv = le_vrpath().get("external_drivers") or []
     try:
         sv = json.loads((steam / "config/steamvr.vrsettings").read_text("utf-8-sig"))
     except (OSError, ValueError):
@@ -1619,7 +1647,7 @@ def verifica(cfg=PADRAO):
         r["cabeca"] = desligado
     vmt = [Path(str(x)) for x in drv if "vmt" in str(x).lower()]
     if not vmt:
-        r["maos"] = (False, T("Instale o VMT pelo VMT Manager"), "site_vmt")
+        r["maos"] = (False, T("Falta o VMT"), "site_vmt")
     elif not any((x / "driver.vrdrivermanifest").exists() for x in vmt):
         r["maos"] = (False, T("A pasta do VMT sumiu. Instale de novo"), "site_vmt")
     elif parado(sv, "vmt"):

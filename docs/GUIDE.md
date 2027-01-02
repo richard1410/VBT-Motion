@@ -30,8 +30,8 @@ A flat picture doesn't contain distance. With **one camera**, the app estimates 
 2. Tell it how you want to play. It offers to download the other programs you need, all of them free:
    - **SteamVR**, through Steam. If you play on a **standalone Quest**, or don't play at all, you don't need any of these.
    - **[VRto3D](https://github.com/oneup03/VRto3D/releases)**, which stands in for the headset. Only if you don't have one.
-   - **[VMT](https://github.com/gpsnmeajp/VirtualMotionTracker/releases)**, which creates the hands and trackers. After installing it, open VMT Manager, click *Install*, restart SteamVR, allow it through the firewall and **close VMT Manager**.
-3. Open SteamVR once and close it.
+   - **[VMT](https://github.com/gpsnmeajp/VirtualMotionTracker/releases)**, which creates the hands and trackers.
+3. Open SteamVR once and close it. If VMT is still missing, click *Install VMT* in the window. You never need to open VMT Manager.
 
 Skipped one? That's fine. The list on the right side of the app shows what's missing and has a button to install it.
 
@@ -78,7 +78,7 @@ The Android app sends your phone's camera to the PC in up to 1080p at 60 fps, if
 |---|---|
 | **Same network** | The usual one. The PC can be on a cable and the phone on Wi-Fi, as long as it's the same router |
 | **Over the internet** | When your network blocks the connection, or the phone is on mobile data. It works like a video call: more delay, about 1 GB per hour, and the picture goes through Cloudflare's servers. The first time, the app downloads `cloudflared`. No account needed |
-| **USB cable** | The fastest, and the phone charges. Install adb (`winget install Google.PlatformTools` on Windows, `sudo apt install adb` on Linux) and turn on USB debugging on the phone |
+| **USB cable** | The fastest, and the phone charges. Plug in the cable and turn on *USB tethering* in the phone settings. No adb and no developer mode. Keep Wi-Fi on in the phone: without it, the PC may use your mobile data |
 
 The QR code also opens in the phone's browser, with nothing to install. Nobody has tested that on an iPhone yet: if it doesn't work, use a webcam app such as Iriun or Camo.
 
@@ -129,7 +129,7 @@ The phone shows the game and follows your head. The webcam sees where you are. *
 4. Choose **Inside a VR Box**, adjust the size and distance until the two pictures become one, and enter the game.
 5. Touch the screen with two fingers to recenter.
 
-**A cable is faster** (Android): install adb with `winget install Google.PlatformTools`, turn on USB debugging on the phone and use *Cameras > Connect your phone > USB cable*.
+**A cable is faster:** turn on *USB tethering* on the phone and use *Cameras > Connect your phone > USB cable*.
 
 **Joystick:** pair it over Bluetooth with the phone, not the PC. Put it in game mode, usually by holding `@` and `B` while turning it on. On the page, *Set up the joystick* asks for each action and you press whichever button you want.
 
@@ -201,9 +201,22 @@ An **Xbox controller** is the easiest way. Turn it on and play, and the gestures
 | Right thumbstick (turn) | Right stick | Arrows, Q and E, or drag with the middle button |
 | Trigger | RT (LT for the left hand) | Left button (F for the left hand) |
 | Grip | RB (LB for the left hand) | Right button (G for the left hand) |
-| B button | B (Y for the left hand) | R |
+| B button | B (Y or Menu for the left hand) | R |
 | A button | A (X for the left hand) | Space (V for the left hand) |
-| Press the thumbstick | Press the stick | T |
+| Press the thumbstick | Press the stick (or View for the left hand) | T |
+
+**VRChat's radial menu (Action Menu) with the Xbox controller:**
+
+| Button | What it does |
+|---|---|
+| View | Opens and closes the menu |
+| D-pad or left stick | Points |
+| A | Picks |
+| B | Goes back |
+
+While the menu is open, A doesn't jump and B doesn't open the quick menu. They go back to normal when you close it, turn, or leave it alone for 8 seconds. VRChat already picks an option when you push the stick all the way, or press the D-pad. If you'd rather point first and pick with A, turn off *Options > Action Menu > Flick Select* in the radial menu. To use the right hand's menu, press the right stick.
+
+The controller vibrates when the game makes your hands vibrate.
 
 A PlayStation controller needs DS4Windows open.
 

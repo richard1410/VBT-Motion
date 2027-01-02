@@ -30,8 +30,8 @@ Uma imagem plana não contém distância. Com **uma câmera** ela é estimada e 
 2. Diga como quer jogar. Ele oferece baixar os outros programas de que você precisa, todos grátis:
    - **SteamVR**, pela Steam. O **Quest sozinho** e quem não vai jogar não precisam de nenhum destes.
    - **[VRto3D](https://github.com/oneup03/VRto3D/releases)**, que faz o papel do headset. Só para quem não tem headset.
-   - **[VMT](https://github.com/gpsnmeajp/VirtualMotionTracker/releases)**, que cria as mãos e os trackers. Depois de instalar, abra o VMT Manager, clique em *Install*, reinicie o SteamVR, libere no firewall e **feche o VMT Manager**.
-3. Abra e feche o SteamVR uma vez.
+   - **[VMT](https://github.com/gpsnmeajp/VirtualMotionTracker/releases)**, que cria as mãos e os trackers.
+3. Abra e feche o SteamVR uma vez. Se o VMT ainda faltar, clique em *Instalar VMT* na janela. Não precisa abrir o VMT Manager.
 
 Se pulou algum, tudo bem: a lista à direita da janela mostra o que falta e tem um botão para instalar.
 
@@ -78,7 +78,7 @@ A tela *Ligar o celular* tem três caminhos:
 |---|---|
 | **Mesma rede** | O comum. O PC pode estar no cabo e o celular no Wi-Fi, desde que seja o mesmo roteador |
 | **Pela internet** | Quando a rede barra a ligação, ou o celular está no 4G. Funciona como uma chamada de vídeo: mais atraso, perto de 1 GB por hora, e a imagem passa pelos servidores da Cloudflare. Na primeira vez o programa baixa o `cloudflared`. Não pede conta |
-| **Cabo USB** | O mais rápido, e o celular carrega. Instale o adb (`winget install Google.PlatformTools` no Windows, `sudo apt install adb` no Linux) e ligue a depuração USB no celular |
+| **Cabo USB** | O mais rápido, e o celular carrega. Ligue o cabo e, nas configurações do celular, o *Tethering USB* (em alguns, *Ancoragem USB*). Não precisa de adb nem do modo desenvolvedor. Deixe o Wi-Fi do celular ligado: sem ele, o PC pode usar os seus dados móveis |
 
 Sem instalar nada, o QR também abre no navegador do celular. No iPhone isso ainda não foi testado: se não der, use um aplicativo de webcam, como o Iriun ou o Camo.
 
@@ -129,7 +129,7 @@ O celular mostra o jogo e acompanha a sua cabeça. A webcam vê onde você está
 4. Escolha **Dentro do VR Box**, ajuste o tamanho e a distância até as duas imagens virarem uma, e entre no jogo.
 5. Dois dedos na tela recentram.
 
-**Pelo cabo é mais rápido** (Android): instale o adb com `winget install Google.PlatformTools`, ligue a depuração USB no celular e use *Câmeras, Ligar o celular, Cabo USB*.
+**Pelo cabo é mais rápido:** ligue o *Tethering USB* no celular e use *Câmeras, Ligar o celular, Cabo USB*.
 
 **Joystick:** pareie por Bluetooth com o celular, não com o PC. Coloque no modo jogo, em geral segurando `@` e `B` ao ligar. Na página, *Configurar o joystick* pergunta cada ação e você aperta o botão que quiser.
 
@@ -201,9 +201,22 @@ Um **controle de Xbox** é o jeito mais fácil: ligue e jogue, os gestos param s
 | Virar | Analógico direito | Setas, Q e E, ou arrastar com o botão do meio |
 | Gatilho | RT (LT na esquerda) | Botão esquerdo (F na esquerda) |
 | Grip | RB (LB na esquerda) | Botão direito (G na esquerda) |
-| Botão B | B (Y na esquerda) | R |
+| Botão B | B (Y ou Menu na esquerda) | R |
 | Botão A | A (X na esquerda) | Espaço (V na esquerda) |
-| Apertar o analógico | Apertar o analógico | T |
+| Apertar o analógico | Apertar o analógico (ou View na esquerda) | T |
+
+**Menu redondo do VRChat (Action Menu) no controle de Xbox:**
+
+| Botão | O que faz |
+|---|---|
+| View | Abre e fecha o menu |
+| Direcional ou analógico esquerdo | Aponta |
+| A | Escolhe |
+| B | Volta |
+
+Com o menu aberto, A não pula e B não abre o menu rápido. Eles voltam ao normal quando você fecha o menu, vira ou passa 8 segundos sem usar. O VRChat já escolhe quando o analógico vai até o fim, ou quando você aperta o direcional. Se preferir apontar primeiro e escolher com A, desligue *Options, Action Menu, Flick Select* no menu redondo. Para usar o menu da mão direita, aperte o analógico direito.
+
+O controle vibra quando o jogo faz as suas mãos vibrarem.
 
 Controle de PlayStation precisa do DS4Windows aberto.
 

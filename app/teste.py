@@ -763,6 +763,104 @@ def t_controles():
     assert g(pin, np.zeros(5), modo="desligados") == n.NADA
 
 
+def t_menu_redondo():
+    """No Xbox, View abre o menu do VRChat, o direcional aponta, A escolhe e B volta. Se o jogo fechar o menu sozinho, ninguém fica preso."""
+    import entrada as e
+    t = [0.]
+
+    def aperta(menu, b, lx=0, rx=0, ly=0, dt=.05, redondo=True):
+        t[0] += dt
+        return menu(e.do_controle(b, 0, 0, lx, ly, rx, 0), b, t[0], redondo)
+    m = e.Menu()
+    a, d = aperta(m, e.A)
+    assert d["pulo"] and not a["gatilho"]  # fora do menu, A pula
+    assert aperta(m, e.CIMA)[0]["eixo"] == (0., 1.)
+    assert aperta(m, e.VIEW)[0]["aperta"] == 1
+    a, d = aperta(m, e.DIREITA | e.A)
+    assert a["eixo"] == (1., 0.) and a["gatilho"] == 1 and not d["pulo"] and not a["aperta"]
+    a, d = aperta(m, e.B, lx=32767)
+    assert a["gatilho"] == 1 and a["eixo"] == (0., 0.) and not d["menu"]
+    assert aperta(m, 0, lx=-9000)[0]["eixo"] == (0., 0.) and aperta(m, 0, lx=31000)[0]["eixo"][0] == 1  # o repique do analógico solto não escolhe; perto do fim já é o fim
+    aperta(m, e.VIEW)
+    assert aperta(m, e.A)[1]["pulo"]  # fechou: A volta a pular
+    aperta(m, e.VIEW)
+    aperta(m, 0)
+    aperta(m, e.VIEW)
+    assert aperta(m, e.A)[0]["gatilho"]  # apertou de novo sem usar: o jogo tinha fechado, e agora abriu
+    aperta(m, 0, rx=32767)
+    assert aperta(m, e.A)[1]["pulo"]  # virou: voltou ao jogo
+    aperta(m, 0)
+    aperta(m, e.VIEW)
+    for _ in range(200):
+        aperta(m, 0, ly=32767)
+    assert aperta(m, e.A)[1]["pulo"]  # andando há 10 s: também
+    aperta(m, e.RS)
+    a, d = aperta(m, e.ESQUERDA | e.A)
+    assert d["eixo"] == (-1., 0.) and d["gatilho"] == 1 and not a["gatilho"] and not d["pulo"]  # o menu da direita, pelo analógico direito
+    assert aperta(m, e.START)[0]["menu"] == 1 and aperta(m, e.B)[1]["menu"] == 1
+    aperta(m, e.VIEW, redondo=False)
+    assert aperta(m, e.A, redondo=False)[1]["pulo"]  # jogo sem esse menu
+
+
+def t_instala_vmt():
+    """Um clique instala o VMT: confere a soma, instala e liga ao SteamVR. É o mesmo arquivo que o instalador traz."""
+    iss = (mocap.AQUI / "instalador/VBT-Motion.iss").read_text("utf-8-sig")
+    assert all(x in iss for x in mocap.VMT)
+    base, feito, guarda = Path(tempfile.mkdtemp()), [], (mocap.le_vrpath, mocap.PASTA_VMT, mocap.baixa, mocap.subprocess)
+    try:
+        mocap.PASTA_VMT, mocap.baixa = base / "vmt", lambda abre, url, arq, *_: feito.append(url)
+        mocap.subprocess = SimpleNamespace(run=lambda cmd, **_: feito.append(cmd[1:]))
+        mocap.le_vrpath = lambda: {}
+        try:
+            mocap.instala_vmt(base)
+            raise AssertionError("instalou sem o SteamVR")
+        except RuntimeError:
+            assert not feito
+        mocap.le_vrpath = lambda: dict(runtime=[str(base)], external_drivers=["outro"])
+        mocap.instala_vmt(base)
+        assert feito[0] == mocap.VMT[0] and "/VERYSILENT" in feito[1] and feito[2] == ["adddriver", str(base / "vmt")]
+        (base / "vmt").mkdir()
+        (base / "vmt/driver.vrdrivermanifest").write_text("{}")
+        mocap.le_vrpath = lambda: dict(runtime=[str(base)], external_drivers=[str(base / "vmt")])
+        feito.clear()
+        mocap.instala_vmt(base)
+        assert not feito  # já estava tudo no lugar
+    finally:
+        mocap.le_vrpath, mocap.PASTA_VMT, mocap.baixa, mocap.subprocess = guarda
+
+
+def t_vibra():
+    """O jogo pede para a mão vibrar, e o controle vibra do lado certo, pelo tempo pedido, e para quando o programa fecha."""
+    import ctypes
+    import entrada
+    fez, x = [], entrada.Entrada(dict(CFG))
+    x.c, x.controle, x.x = ctypes, True, SimpleNamespace(XInputSetState=lambda i, v: fez.append(tuple(v._obj)))
+    chega = iter([saida.osc("/VMT/Out/Haptic", 2, 0., .5, .05), saida.osc("/VMT/Out/Haptic", 4, 0., 1., 9.)])
+    s = saida.Saida(1.)
+    de_verdade, s.treme = s.r, x.treme
+    try:
+        def recv(*_):
+            for b in chega:
+                return b
+            raise BlockingIOError
+        s.r = SimpleNamespace(recv=recv)
+        s.vmt()
+        x.motores()
+        x.motores()
+        assert fez == [(0, 32767)], fez
+        time.sleep(.08)
+        x.motores()
+        assert fez[1:] == [(0, 0)], fez
+        x.treme(0, 1., 9.)
+        x.motores()
+        x.motores(para=True)
+        assert fez[2:] == [(65535, 0), (0, 0)], fez
+    finally:
+        s.s.close()
+        if de_verdade:
+            de_verdade.close()
+
+
 def t_entrada_windows():
     """O caminho do Windows com DLLs de mentira: controle, teclado só com o jogo na frente e falha que não derruba nada."""
     import ctypes
@@ -1416,10 +1514,6 @@ def t_celular():
         assert c.cabo(r) == "" and feito[0][1] == "reverse" and any(c.chave in x for x in feito[1]) and feito[1][-1] == celular.APP and len(feito) == 2
         assert c.cabo(r) == "" and len(feito) == 5 and celular.APP not in feito[4]  # sem o aplicativo, abre no navegador
         assert "depuração USB" in c.cabo(r)
-
-        def sem_adb(*a, **k):
-            raise FileNotFoundError
-        assert "adb" in c.cabo(sem_adb)
     finally:
         c.fecha()
         s.fecha()
@@ -1433,6 +1527,20 @@ def t_rede():
     assert rede.separa([docker, vpn, casa], "10.2.0.2") == (["192.168.0.10"], True)
     assert rede.separa([sem_ip, casa, wifi], "192.168.0.11") == (["192.168.0.11", "192.168.0.10", "169.254.3.4"], False)
     assert rede.separa([("Ethernet 3 vEthernet (WSL)", False, True, ["172.20.0.1"]), ("tun0", False, False, ["10.8.0.2"]), ("lo", False, False, ["127.0.0.1"])], "") == ([], True)
+    net = Path(tempfile.mkdtemp())
+    for nome, driver in (("usb0", "rndis_host"), ("enp3s0", "r8169")):  # o celular no cabo, e a placa do PC
+        (net / nome / "device").mkdir(parents=True)
+        (net / "drivers" / driver).mkdir(parents=True)
+        if os.name != "nt":
+            (net / nome / "device/driver").symlink_to(net / "drivers" / driver)
+    if os.name != "nt":
+        assert rede.no_cabo(("usb0", "usb0"), pasta=net) and not rede.no_cabo(("enp3s0", "enp3s0"), pasta=net) and not rede.no_cabo(("lo", "lo"), pasta=net)
+    else:  # os nomes do Windows e os do Qt são os mesmos
+        from PySide6.QtNetwork import QNetworkInterface
+        desc = rede._descricoes()
+        assert any(desc.get(p.humanReadableName()) for p in QNetworkInterface.allInterfaces()), desc
+    win = {"Ethernet": "Realtek PCIe GbE Family Controller", "Ethernet 3": "Remote NDIS based Internet Sharing Device", "Ethernet 4": "UsbNcm Host Device"}
+    assert [rede.no_cabo(("", k), win) for k in (*win, "outra")] == [False, True, True, False]
     conf = Path(tempfile.mkdtemp()) / "ufw.conf"
     assert rede.muro(8766, conf) == ""
     conf.write_text("# ufw\nENABLED=yes\n", "utf8")
@@ -1922,6 +2030,16 @@ def t_janela_cuida():
         j.abre(dialogos.LigarCelular)
         tela = j.findChild(dialogos.LigarCelular)
         assert j.cfg["celular"]
+        # no cabo, primeiro o passo do tethering; quando a rede dele aparece, o QR com esse endereço
+        antes = celular.cabos, rede.cabos
+        try:
+            for ips in ([], ["192.168.42.7"]):
+                celular.cabos = rede.cabos = lambda: ips
+                tela.por.botoes["cabo"].click()
+                tela.atualiza()
+                assert tela.qr.isHidden() == (not ips) and ("192.168.42.7" in (tela.url or "")) == bool(ips) and ("Tethering" in tela.como.text()) == (not ips)
+        finally:
+            celular.cabos, rede.cabos = antes
         tela.close()
         assert not j.cfg["celular"]
         for q in (dialogos.Gestos, dialogos.Acessibilidade, dialogos.Controles, dialogos.Virar):  # notebook de 1366 com a letra maior: 910 pontos de largura, e nada rola para o lado

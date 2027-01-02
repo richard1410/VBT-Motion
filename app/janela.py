@@ -493,13 +493,14 @@ class Configuracoes(QDialog):
 LINKS = dict(site_vrto3d="https://github.com/oneup03/VRto3D/releases", site_vmt="https://github.com/gpsnmeajp/VirtualMotionTracker/releases")
 
 PASSOS = dict(site_vrto3d=("Instalar o VRto3D", "1. Na página que abriu, baixe o VRto3D-Installer.exe.\n2. Rode o instalador.\n3. Abra o SteamVR uma vez e volte aqui."),
-              site_vmt=("Instalar o VMT", "1. Na página que abriu, baixe o VirtualMotionTrackerSetup, em Assets, e rode.\n2. Abra o VMT Manager, libere no firewall e clique em Install.\n3. Reinicie o SteamVR e feche o VMT Manager."))
+              site_vmt=("Não deu para instalar sozinho", "1. Na página que abriu, baixe o VirtualMotionTrackerSetup, em Assets, e rode.\n2. Abra o VMT Manager, libere no firewall e clique em Install.\n3. Reinicie o SteamVR e feche o VMT Manager."))
 
 
 class Janela(QMainWindow):
     def __init__(self):
         super().__init__()
         self.cfg, aviso = mocap.carrega_cfg()
+        self.obra_vmt = None
         self.sessao, self.trocando, self.proxima, self.instal, self.fechando, self.erro_reg, self._sit = None, None, None, {}, False, "", None
         self.quer_ver, self.volta, self.de_novo = threading.Event(), 0, False
         self.nova, self.resposta = None, None  # a versão nova, se houver; e o que o GitHub acabou de responder
@@ -854,12 +855,35 @@ class Janela(QMainWindow):
         elif o_que == "liga_drivers":
             mocap.liga_drivers(self.cfg)
             self.avisa(T("Ligado de novo"), T("Abra o SteamVR. Se ele desligar outra vez, foi porque travou ao abrir."))
+        elif o_que == "site_vmt":
+            if not self.obra_vmt:
+                self.obra_vmt = [None, None]  # [thread, erro]
+                self.obra_vmt[0] = threading.Thread(target=self._vmt, daemon=True)
+                self.obra_vmt[0].start()
         elif arq := mocap.baixado(o_que):  # o instalador do VBT-Motion já trouxe
             os.startfile(arq)
         else:
             webbrowser.open(LINKS[o_que])
             self.avisa(*(T(x) for x in PASSOS[o_que]))
         self.quer_ver.set()
+
+    def _vmt(self):
+        try:
+            mocap.instala_vmt()
+        except Exception as e:
+            registra(traceback.format_exc())
+            self.obra_vmt[1] = e
+
+    def _vmt_pronto(self):
+        erro, self.obra_vmt = self.obra_vmt[1], None
+        self.quer_ver.set()
+        if not erro:
+            self.avisa(T("VMT instalado"), T("Se o SteamVR estiver aberto, feche e abra de novo para ele aparecer."))
+        elif not mocap.le_vrpath().get("runtime"):
+            self.avisa(T("Falta abrir o SteamVR"), T("Abra o SteamVR uma vez, feche e clique de novo em Instalar VMT."))
+        else:
+            webbrowser.open(LINKS["site_vmt"])
+            self.avisa(*(T(x) for x in PASSOS["site_vmt"]))
 
     def tenta(self, faz):
         try:
@@ -879,6 +903,8 @@ class Janela(QMainWindow):
 
     # --- tela
     def atualiza(self):
+        if self.obra_vmt and self.obra_vmt[0] and not self.obra_vmt[0].is_alive():
+            self._vmt_pronto()
         if self.trocando and not self.trocando[0].is_alive():
             res, self.trocando = self.trocando[1], None
             self.sessao, self.erro_reg = res.get("nova"), res.get("erro", "")
@@ -1112,6 +1138,8 @@ class Janela(QMainWindow):
                     txt = T("O SteamVR recebeu as mãos")
             elif k == "maos" and ok and self.instal["steamvr"][0] and m and mocap.relogio() - m.nasceu > 8:
                 ok, txt = False, T("VMT sem resposta. Reinicie o SteamVR e veja o firewall")
+            if k == "maos" and self.obra_vmt:
+                ok, txt, acao = None, T("Instalando o VMT. Leva menos de um minuto"), None
             if k == "maos" and ok and self.cfg["destino"] == "headset_pc":
                 txt = T("Só o corpo. As mãos vêm dos controles do headset")
             if k == "cabeca" and self.cfg["destino"] == "headset_pc":  # a visão é a do headset de verdade

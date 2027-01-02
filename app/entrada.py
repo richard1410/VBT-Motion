@@ -16,10 +16,10 @@ INTERRUPTORES = dict(espaco=("Espaço", 0x20), enter=("Enter", 0x0D), **{f"f{i}"
 STEAMVR = {"vrserver.exe", "vrcompositor.exe", "vrmonitor.exe"}  # a janela do VRto3D é do SteamVR
 
 
-def eixo(x, y, morta=.2):
-    """Zona morta radial, sem tranco ao sair dela."""
+def eixo(x, y, morta=.2, cheio=1.):
+    """Zona morta radial, sem tranco ao sair dela. `cheio`: daí para fora já é o máximo."""
     r = np.hypot(x, y)
-    k = 0. if r < morta else (min(r, 1.) - morta) / (1 - morta) / r
+    k = 0. if r < morta else (min(r, cheio) - morta) / (cheio - morta) / r
     return float(x * k), float(y * k)
 
 
@@ -55,9 +55,57 @@ def do_controle(b, lt, rt, lx, ly, rx, ry):
             dict(gatilho=g(rt), punho=float(f(0x200)), menu=f(0x2000), pulo=f(0x1000), aperta=f(0x80), eixo=eixo(rx / 32767, ry / 32767))]  # RT RB B A, apertar o analógico
 
 
+CIMA, BAIXO, ESQUERDA, DIREITA, START, VIEW, LS, RS, A, B = 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80, 0x1000, 0x2000
+
+
+class Menu:
+    """O menu redondo do VRChat no controle de Xbox: View abre, o direcional ou o analógico aponta, A escolhe e B volta.
+    O jogo abre com o analógico apertado e escolhe no gatilho da mesma mão, o que num controle comum dá nó nos dedos.
+    Ele também não conta se o menu está aberto: por isso o analógico nunca fica preso aqui, e o modo acaba sozinho."""
+    DURA = 8.
+
+    def __init__(self):
+        self.lado, self.ate, self.antes, self.usou, self.fora = None, -9., 0, False, False
+
+    def __call__(self, m, b, t, redondo=True):
+        """m: [mão esquerda, mão direita] de do_controle, mudadas aqui. redondo: o jogo tem esse menu."""
+        novo, self.antes = b & ~self.antes, b
+        if b & VIEW:
+            m[0]["aperta"] = 1
+        if b & START:
+            m[0]["menu"] = 1
+        if t > self.ate or novo & START or not redondo:
+            self.lado = None
+        for l, abre in enumerate((VIEW | LS, RS)):
+            if novo & abre and redondo:
+                fechou = self.lado == l and self.usou  # apertar de novo sem ter usado é de quem viu o menu fechar e quer abrir
+                self.lado, self.ate, self.usou = None if fechou else l, t + self.DURA, False
+        x, y = bool(b & DIREITA) - bool(b & ESQUERDA), bool(b & CIMA) - bool(b & BAIXO)
+        l = self.lado or 0
+        if x or y:
+            m[l]["eixo"] = eixo(x, y)  # fora do menu, o direcional anda
+        if self.lado is None:
+            return m
+        if any(m[1 - l]["eixo"]):  # virou ou andou com o outro analógico: voltou ao jogo
+            self.lado = None
+            return m
+        if not (x or y):
+            m[l]["eixo"] = eixo(*m[l]["eixo"], .2, .9)  # o analógico solto passa do centro e voltava a escolher do outro lado
+        fora, antes = any(m[l]["eixo"]), self.fora
+        self.fora = fora
+        if b & A:
+            m[1]["pulo"], m[l]["gatilho"] = 0, 1.
+        if b & B:
+            m[1]["menu"], m[l]["gatilho"], m[l]["eixo"] = 0, 1., (0., 0.)  # o gatilho com o analógico no centro volta
+        if novo & (A | B | CIMA | BAIXO | ESQUERDA | DIREITA) or fora and not antes:
+            self.ate, self.usou = t + self.DURA, True
+        return m
+
+
 class Entrada:
     def __init__(self, cfg, pede=lambda x: None):
-        self.pede, self.presas = pede, set()
+        self.pede, self.presas, self.menu = pede, set(), Menu()
+        self.motor, self.tremendo = [(0., -9.), (0., -9.)], (0, 0)  # por mão: força e até quando
         self.cfg, self.controle, self.no_jogo = cfg, False, False
         self.x = self.u = self.k = None
         self.ponteiro, self.t_ent, self.t_tecla, self.t_esq = None, None, -9., -9.
@@ -86,9 +134,19 @@ class Entrada:
         for i in ([self.pad] if self.controle else range(4)):
             if self.x.XInputGetState(i, self.c.byref(e)) == 0:
                 self.pad, self.controle = i, True
-                return do_controle(e.b, e.lt, e.rt, e.lx, e.ly, e.rx, e.ry)
+                return self.menu(do_controle(e.b, e.lt, e.rt, e.lx, e.ly, e.rx, e.ry), e.b, t, "vrchat.exe" in perfil(self.cfg)["exe"])
         self.controle = False
         return None
+
+    def treme(self, l, forca, dura):
+        """O jogo pediu para a mão vibrar. Pulso curto demais o motor nem sente."""
+        self.motor[l] = forca and min(max(forca, .25), 1.), time.perf_counter() + min(max(dura, .06), 2.)
+
+    def motores(self, para=False):
+        v = tuple(int(65535 * f) if not para and time.perf_counter() < ate else 0 for f, ate in self.motor)
+        if v != self.tremendo and self.x and self.controle:
+            self.x.XInputSetState(self.pad, self.c.byref((self.c.c_uint16 * 2)(*v)))
+        self.tremendo = v
 
     def _janela(self):
         """Só ouve o teclado com o jogo na frente: digitar no Discord não pode mover o avatar."""

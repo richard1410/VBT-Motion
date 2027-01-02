@@ -4,6 +4,9 @@
 - **Lembra a sua câmera pelo nome,** mesmo em outra porta USB ou com uma câmera virtual instalada depois. Antes ela era só um número, e o número muda.
 - **As configurações têm cópia boa.** Se o arquivo estragar, como numa queda de energia, ela volta.
 - **As mãos agora se mexem com o VMT recém-instalado.** Ele ignora qualquer posição até alguém definir a *Room Matrix* no VMT Manager, e isso não estava escrito em lugar nenhum. O programa cuida disso sozinho.
+- **VMT em um clique.** O botão *Instalar VMT* baixa, instala e liga ao SteamVR, sem abrir o VMT Manager.
+- **Menu redondo do VRChat no controle de Xbox:** View abre, o direcional aponta, A escolhe e B volta. Antes era preciso apertar e empurrar o mesmo analógico. O controle também vibra quando o jogo pede.
+- **Celular pelo cabo sem adb.** Basta ligar o *Tethering USB* nas configurações do celular. O modo desenvolvedor não é mais preciso.
 - **Mão bem mais firme.** Quando a câmera perdia os dedos por um instante, a mão do avatar pulava para a frente e para trás. Em vídeos de gente dançando no escuro, os saltos de distância caíram pela metade.
 - **A mão não gira mais sozinha.** De um quadro para o outro, a câmera às vezes confundia a palma com as costas da mão, e ela dava meia-volta no jogo. Agora o programa percebe o engano e segue o antebraço até ver direito. Em quatro vídeos de gente se mexendo, os giros bruscos caíram de 277 para 13.
 - **Mão no escuro e em movimento.** O programa clareia só o pedaço da imagem onde está a mão e, se perde os dedos, procura de novo no mesmo quadro. Ela aparece mais, mas mão borrada pelo movimento ainda se perde: luz na sua frente é o que mais ajuda.
@@ -15,7 +18,7 @@
 - **Lente do celular:** o aplicativo diz a abertura dela, e a distância fica certa também na grande-angular.
 - O aplicativo do Android avisa quando há um novo.
 
-Os nomes das webcams e a abertura da lente ainda não foram testados em aparelhos de verdade.
+Os nomes das webcams, a abertura da lente, o celular pelo cabo e o controle de Xbox ainda não foram testados em aparelhos de verdade.
 
 # Versão 5.3
 

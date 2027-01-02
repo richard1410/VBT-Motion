@@ -23,8 +23,10 @@ class Acha {
     /** O primeiro que atender entre os endereços conhecidos e o que responder ao chamado na rede, ou null. */
     static String pc(String[] hosts, int porta, String digital) {
         BlockingQueue<String> achou = new LinkedBlockingQueue<>();
+        chama(porta, digital, achou, true, 900);  // com os dois ligados, o cabo ganha do Wi-Fi
+        if (!achou.isEmpty()) return achou.poll();
         for (String h : hosts) if (!h.isEmpty()) new Thread(() -> bate(h, porta, achou)).start();
-        new Thread(() -> chama(porta, digital, achou)).start();
+        new Thread(() -> chama(porta, digital, achou, false, ESPERA)).start();
         try {
             return achou.poll(ESPERA + 500, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
@@ -39,16 +41,18 @@ class Acha {
         } catch (IOException | IllegalArgumentException ignored) { }
     }
 
-    private static void chama(int porta, String digital, BlockingQueue<String> achou) {
+    private static void chama(int porta, String digital, BlockingQueue<String> achou, boolean soCabo, int espera) {
         try (DatagramSocket s = new DatagramSocket()) {
             s.setBroadcast(true);
-            s.setSoTimeout(700);
+            s.setSoTimeout(Math.min(700, espera / 3));
             byte[] m = ("VBT " + digital).getBytes(StandardCharsets.US_ASCII);
             List<InetAddress> todos = new ArrayList<>();
-            todos.add(InetAddress.getByName("255.255.255.255"));
+            if (!soCabo) todos.add(InetAddress.getByName("255.255.255.255"));
             for (NetworkInterface i : Collections.list(NetworkInterface.getNetworkInterfaces()))
-                for (InterfaceAddress a : i.getInterfaceAddresses()) if (a.getBroadcast() != null) todos.add(a.getBroadcast());
-            for (long fim = System.currentTimeMillis() + ESPERA; System.currentTimeMillis() < fim; ) {
+                if (!soCabo || i.getName().matches("(rndis|usb|ncm).*"))
+                    for (InterfaceAddress a : i.getInterfaceAddresses()) if (a.getBroadcast() != null) todos.add(a.getBroadcast());
+            if (todos.isEmpty()) return;
+            for (long fim = System.currentTimeMillis() + espera; System.currentTimeMillis() < fim; ) {
                 for (InetAddress a : todos)
                     try {
                         s.send(new DatagramPacket(m, m.length, a, porta));

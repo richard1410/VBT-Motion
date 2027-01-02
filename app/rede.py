@@ -19,7 +19,9 @@ from idioma import DADOS, T
 
 VPN = re.compile(r"^(tun|tap|utun|wg|ppp|ipv6leak)|proton|nord|mullvad|wireguard|openvpn|expressvpn|surfshark|windscribe|warp|vpn", re.I)
 DE_MENTIRA = re.compile(r"^(docker|veth|virbr|br-|vmnet|vboxnet|lxc|podman)|virtualbox|vmware|vethernet|hyper-v|wsl|loopback|bluetooth|tailscale|zerotier|^zt|hamachi|radmin", re.I)
-_visto = [0., ([], False)]
+CABO = {"rndis_host", "cdc_ncm", "cdc_ether", "cdc_eem", "ipheth"}  # Linux: quem cuida da rede que o celular abre pelo cabo
+CABO_WINDOWS = re.compile(r"remote ndis|usb ?ncm|apple mobile device ethernet", re.I)
+_visto = [0., ([], False), []]
 
 
 def _rota():
@@ -48,6 +50,42 @@ def separa(placas, rota):
     return [x[-1] for x in sorted(bons)][:4], vpn
 
 
+def _descricoes():
+    """Windows: {nome da rede: que aparelho é}. O nome é só "Ethernet 3"; quem diz que é um celular no cabo é a descrição."""
+    import ctypes as c
+
+    class Adaptador(c.Structure):
+        pass
+    Adaptador._fields_ = [("tam", c.c_uint64), ("prox", c.POINTER(Adaptador)), ("id", c.c_char_p), *((k, c.c_void_p) for k in "abcd"), ("sufixo", c.c_wchar_p), ("descricao", c.c_wchar_p), ("nome", c.c_wchar_p)]
+    tam, r = c.c_ulong(1 << 15), {}
+    for _ in range(3):
+        b = c.create_string_buffer(tam.value)
+        e = c.windll.iphlpapi.GetAdaptersAddresses(2, 0, None, b, c.byref(tam))  # 2 = IPv4
+        if e != 111:  # cresceu entre uma pergunta e outra
+            break
+    p = None if e else c.cast(b, c.POINTER(Adaptador))
+    while p:
+        r[p.contents.nome] = p.contents.descricao or ""
+        p = p.contents.prox
+    return r
+
+
+def no_cabo(placa, windows=None, pasta=Path("/sys/class/net")):
+    """Esta rede é a de um celular ligado por USB? placa: (nome no sistema, nome que a pessoa vê)"""
+    if windows is not None:
+        return bool(CABO_WINDOWS.search(windows.get(placa[1], "")))
+    try:
+        return os.path.basename(os.readlink(pasta / placa[0] / "device/driver")) in CABO
+    except OSError:
+        return False
+
+
+def cabos():
+    """Endereços deste PC na rede que o celular abre pelo cabo (ancoragem USB)."""
+    redes()
+    return _visto[2]
+
+
 def redes():
     """(endereços deste PC na rede de casa, há VPN ligada?), lido de novo a cada 2 s."""
     if time.monotonic() - _visto[0] > 2 or not _visto[0]:
@@ -55,7 +93,14 @@ def redes():
         ps = [(f"{p.name()} {p.humanReadableName()}", bool(p.flags() & sim.IsPointToPoint), p.type() in (Placa.InterfaceType.Ethernet, Placa.InterfaceType.Wifi),
                [e.ip().toString() for e in p.addressEntries() if e.ip().protocol() == QAbstractSocket.NetworkLayerProtocol.IPv4Protocol])
               for p in Placa.allInterfaces() if p.flags() & sim.IsUp and not p.flags() & sim.IsLoopBack]
-        _visto[:] = time.monotonic(), separa(ps, _rota())
+        try:
+            win = _descricoes() if os.name == "nt" else None
+        except (OSError, AttributeError):
+            win = {}
+        fio = [e.ip().toString() for p in Placa.allInterfaces() if p.flags() & sim.IsUp and no_cabo((p.name(), p.humanReadableName()), win)
+               for e in p.addressEntries() if e.ip().protocol() == QAbstractSocket.NetworkLayerProtocol.IPv4Protocol and not e.ip().isLinkLocal()]
+        ips, vpn = separa(ps, _rota())
+        _visto[:] = time.monotonic(), (sorted(ips, key=lambda x: x in fio), vpn), fio  # o do cabo só serve a um celular: fica por último
     return _visto[1]
 
 

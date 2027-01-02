@@ -3,7 +3,7 @@ name: SteamVR
 on:
   push:
     branches: [main]
-    paths: ["app/saida.py", ".github/steamvr.py", ".github/workflows/steamvr.yml"]
+    paths: ["app/saida.py", "app/mocap.py", "app/entrada.py", ".github/steamvr.py", ".github/workflows/steamvr.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,15 +33,6 @@ jobs:
             if (Test-Path C:\SteamVR\bin\win64\vrserver.exe) { break }
           }
           Get-Item C:\SteamVR\bin\win64\vrserver.exe
-      - name: Instala o VMT, o mesmo que o instalador traz
-        run: |
-          $iss = Get-Content app/instalador/VBT-Motion.iss -Raw
-          $url = [regex]::Match($iss, "URL_VMT = '(.+?)'").Groups[1].Value
-          $sha = [regex]::Match($iss, "SHA_VMT = '(.+?)'").Groups[1].Value
-          Invoke-WebRequest $url -OutFile vmt.exe
-          if ((Get-FileHash vmt.exe).Hash -ne $sha) { throw "o VMT baixado não é o esperado" }
-          Start-Process ./vmt.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
-          Get-ChildItem C:\vmt_driver -Recurse -Filter driver.vrdrivermanifest | Select-Object FullName
       - name: As mãos chegam ao jogo
         timeout-minutes: 8
-        run: python .github/steamvr.py C:\SteamVR C:\vmt_driver\vmt
+        run: python .github/steamvr.py C:\SteamVR

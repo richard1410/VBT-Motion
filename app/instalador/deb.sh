@@ -28,7 +28,6 @@ Section: video
 Priority: optional
 Installed-Size: $(du -sk "$RAIZ/opt" | cut -f1)
 Depends: libc6 (>= 2.35), libegl1, libgl1, libgles2, libdbus-1-3, libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xinerama0, libxcb-xkb1
-Recommends: adb
 Description: Body tracking with a webcam or phone
  For VRChat and other SteamVR games, VSeeFace, Warudo and Blender.
 FIM

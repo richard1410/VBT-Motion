@@ -1,5 +1,5 @@
 """Prova com o SteamVR e o VMT de verdade, sem headset: as mãos que o programa manda aparecem para um jogo?
-Uso (Windows): python steamvr.py <pasta do SteamVR> <pasta do driver VMT>"""
+Uso (Windows): python steamvr.py <pasta do SteamVR>"""
 import json
 import os
 import re
@@ -15,14 +15,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "app"))
 import mocap
 import saida
 
-runtime, vmt, base = Path(sys.argv[1]), Path(sys.argv[2]), Path(tempfile.mkdtemp())
+runtime, base = Path(sys.argv[1]), Path(tempfile.mkdtemp())
 steam = base / "steam"
 ajustes, logs = steam / "config/steamvr.vrsettings", base / "logs"
 ajustes.parent.mkdir(parents=True)
 logs.mkdir()
 caminhos = Path(os.environ["LOCALAPPDATA"]) / "openvr/openvrpaths.vrpath"
 caminhos.parent.mkdir(exist_ok=True)
-caminhos.write_text(json.dumps(dict(version=1, jsonid="vrpathreg", runtime=[str(runtime)], config=[str(ajustes.parent)], log=[str(logs)], external_drivers=[str(vmt)])))
+caminhos.write_text(json.dumps(dict(version=1, jsonid="vrpathreg", runtime=[str(runtime)], config=[str(ajustes.parent)], log=[str(logs)], external_drivers=[])))
 ajustes.write_text(json.dumps(dict(steamvr=dict(forcedDriver="null", activateMultipleDrivers=True, requireHmd=False, enableHomeApp=False), driver_null=dict(enable=True))))
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
     winreg.SetValueEx(k, "SteamPath", 0, winreg.REG_SZ, str(steam))
@@ -110,6 +110,12 @@ def maos(vr):
     return r
 
 
+conta("instalar o VMT pelo botão")
+print("antes:", mocap.verifica(CFG)["maos"])
+mocap.instala_vmt(base)
+exige(any(Path(x) == mocap.PASTA_VMT for x in mocap.le_vrpath()["external_drivers"]), f"o SteamVR não conhece o VMT: {mocap.le_vrpath()}")
+exige(mocap.verifica(CFG)["maos"][0], f"a tela ainda reclama: {mocap.verifica(CFG)['maos']}")
+
 conta("VMT ligado")
 servidor, vr = abre()
 motor = mocap.Motor(CFG, boneco=True)
@@ -122,6 +128,9 @@ for lado, serial in (("esquerda", "VMT_1"), ("direita", "VMT_2")):
     print(f"mão {lado}: {serial}, andou {100 * anda:.0f} cm em 3 s")
     exige(anda > .03, f"a mão {lado} está parada")
 print("instalação:", mocap.verifica(CFG)["maos"])
+entrada = motor.entrada
+vr.triggerHapticPulse(vr.getTrackedDeviceIndexForControllerRole(openvr.TrackedControllerRole_RightHand), 0, 3000)
+print("vibração do jogo chegou:", bool(espera(lambda: entrada.motor[1][0], 3)), entrada.motor, voltou.get("/VMT/Out/Haptic"))
 motor.fecha()
 fecha(servidor)
 

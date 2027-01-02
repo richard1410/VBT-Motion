@@ -1,5 +1,6 @@
 """Telas de Dispositivos, Gestos, Virar e andar, Acessibilidade e o começo da calibração com duas câmeras."""
 import re
+import shutil
 import threading
 import webbrowser
 from pathlib import Path
@@ -310,7 +311,7 @@ class LigarCelular(Tela):
         self.era, self.cfg["celular"], self.copiou = self.cfg["celular"], True, -9.
         self.dona.salva()
         self.cel, self.url, self.desde = mocap.servidor_celular(self.cfg), None, mocap.relogio()
-        self.por = Opcoes(T("Por onde o celular vem"), {k: T(t) for k, t in CAMINHOS.items()}, "internet" if self.cel.tunel else "rede", self._por)
+        self.por = Opcoes(T("Por onde o celular vem"), {k: T(t) for k, t in CAMINHOS.items()}, "internet" if self.cel.tunel else "cabo" if rede.cabos() else "rede", self._por)
         self.v.addWidget(self.por)
         meio, lado, self.qr, self.como, self.estado = QHBoxLayout(), QVBoxLayout(), QLabel(alignment=Qt.AlignCenter), rotulo(px=15), rotulo(px=15, peso=QFont.DemiBold)
         self.qr.setFixedSize(264, 264)
@@ -321,7 +322,7 @@ class LigarCelular(Tela):
         meio.addWidget(self.qr, 0, Qt.AlignTop)
         lado.setSpacing(14)
         lado.addWidget(self.como)
-        self.b_cabo = botao(T("Procurar o celular no cabo"), self._cabo)
+        self.b_cabo, self.adb = botao(T("Ligar pelo adb"), self._cabo), bool(shutil.which("adb"))  # só para quem já tem
         self.b_copia = botao(T("Copiar o endereço"), self._copia)
         self.b_usa = botao(T("Escolher esta câmera"), lambda: (self.dona.procurar(), self.close()), "principal")
         for b in (self.b_cabo, self.b_copia, self.b_usa):
@@ -343,18 +344,28 @@ class LigarCelular(Tela):
     def _por(self, v):
         self.cel.internet(v == "internet")
         self.desde = mocap.relogio()
-        self.b_cabo.setVisible(v == "cabo")
-        self.como.setText(dict(
+        self.atualiza()
+
+    def _como(self, por):
+        """O que fazer agora. No cabo, primeiro o celular precisa abrir a rede dele."""
+        if por == "cabo" and not rede.cabos():
+            return T("1. Ligue o celular ao PC pelo cabo.\n2. Nas configurações do celular, procure por tethering e ligue o Tethering USB (em alguns, Ancoragem USB).\n3. O QR aparece aqui.\n\n"
+                     "É o caminho com menos atraso, e não precisa do modo desenvolvedor. Deixe o Wi-Fi do celular ligado, para o PC não gastar os seus dados móveis.")
+        return dict(
+            cabo=T("1. Aponte a câmera do celular para o QR e abra o endereço.\n2. O navegador avisa que a conexão não é particular: o endereço é deste PC, não de um site. Toque em Avançado e em Continuar.\n3. Escolha Câmera.\n\n"
+                   "Deixe o cabo ligado e o Wi-Fi do celular também, para o PC não gastar os seus dados móveis."),
             rede=T("1. Aponte a câmera do celular para o QR e abra o endereço.\n2. O navegador avisa que a conexão não é particular: o endereço é deste PC, não de um site. Toque em Avançado e em Continuar.\n3. Escolha Câmera.\n\n"
                    "O PC pode estar no cabo e o celular no Wi-Fi, desde que seja o mesmo roteador."),
             internet=T("1. Aponte a câmera do celular para o QR e abra o endereço.\n2. Escolha Câmera.\n\nServe de qualquer rede, até do 4G. A imagem passa pelos servidores da Cloudflare, chega com mais atraso e gasta perto de 1 GB por hora."),
-            cabo=T("1. No Android, ligue a depuração USB nas opções do desenvolvedor.\n2. Ligue o cabo e aceite o aviso na tela do celular.\n3. Clique no botão abaixo.\n\nÉ o caminho com menos atraso."))[v])
-        self.atualiza()
+)[por]
 
     def atualiza(self):
         self.cel = mocap.CEL or self.cel
         por, c = self.por.valor(), self.cel
-        url = dict(rede=c.url() if rede.redes()[0] else "", internet=c.url_internet(), cabo="")[por]
+        url = dict(rede=c.url() if rede.redes()[0] else "", internet=c.url_internet(), cabo=c.url(cabo=True) if rede.cabos() else "")[por]
+        if (como := self._como(por)) != self.como.text():
+            self.como.setText(como)
+        self.b_cabo.setVisible(por == "cabo" and self.adb and not url)
         espera = por == "internet" and not url and c.tunel
         if espera:
             self.qr.setText(c.tunel.estado())
@@ -365,7 +376,7 @@ class LigarCelular(Tela):
         self.como.setVisible(por != "rede" or bool(url))
         self.qr.setVisible(bool(url or espera))  # sem endereço não há QR: o motivo está escrito embaixo
         x = next(iter(c.cameras()), None) or next((x for x in list(c.ligacoes) if x.viva), None)
-        self.muro = rede.muro(c.servidores[-1].server_address[1]) if por == "rede" and c.servidores and not x else ""
+        self.muro = rede.muro(c.servidores[-1].server_address[1]) if por != "internet" and url and c.servidores and not x else ""
         self.b_copia.setVisible(bool(url or self.muro))
         self.b_copia.setText(T("Copiado") if mocap.relogio() - self.copiou < 2 else T("Copiar o comando") if self.muro else T("Copiar o endereço"))
         camera = x and x.papel == "camera" and x.quadro is not None
@@ -390,7 +401,7 @@ class LigarCelular(Tela):
                 return
             passo.stop()
             self.b_cabo.setEnabled(True)
-            self.b_cabo.setText(T("Procurar o celular no cabo"))
+            self.b_cabo.setText(T("Ligar pelo adb"))
             if res and res[0]:
                 self.dona.avisa(T("Nada no cabo"), res[0])
         passo = QTimer(self, interval=100)
@@ -413,10 +424,14 @@ class LigarCelular(Tela):
             return T("Há uma VPN ligada neste PC, e ela costuma barrar o celular. Desligue a VPN ou use Pela internet.")
         if por == "rede" and not rede.redes()[0]:
             return T("Este PC está sem rede. Ligue o Wi-Fi ou o cabo de rede, ou use Cabo USB.")
+        if por == "cabo" and not rede.cabos():
+            return T("Esperando o Tethering USB")
         if muro:
             return T("O firewall deste PC está ligado. Para o celular entrar, rode no terminal:  {comando}", comando=muro)
         if por == "rede" and mocap.relogio() - self.desde > 20:
             return T("Ainda nada. Se a página não abre no celular, a rede ou o firewall está barrando: use Pela internet.")
+        if por == "cabo" and mocap.WINDOWS and mocap.relogio() - self.desde > 20:
+            return T("Ainda nada. O Windows trata essa rede como pública e barra o celular: em Configurações, Rede e Internet, Ethernet, escolha Rede privada.")
         return T("Esperando o celular")
 
 
@@ -722,8 +737,8 @@ class Gestos(Tela):
 
 
 # botão -> como apertar em qualquer jogo: controle de Xbox, teclado e mouse. Entre colchetes vai uma tecla ou botão, desenhado como tal
-LINHAS = dict(gatilho=("[RT] [LT]", "Clique esquerdo"), grip=("[RB] [LB]", "Clique direito"), a_d=("[A]", ""), a_e=("[X]", ""), b_d=("[B]", ""), b_e=("[Y]", ""),
-              aperta_d=("[RS]", ""), aperta_e=("[LS]", ""), eixo_d=("Analógico", "[←] [→] [Q] [E]"), eixo_e=("Analógico", "[W] [A] [S] [D]"))
+LINHAS = dict(gatilho=("[RT] [LT]", "Clique esquerdo"), grip=("[RB] [LB]", "Clique direito"), a_d=("[A]", ""), a_e=("[X]", ""), b_d=("[B]", ""), b_e=("[Y] [Menu]", ""),
+              aperta_d=("[RS]", ""), aperta_e=("[View] [LS]", ""), eixo_d=("Analógico", "[←] [→] [Q] [E]"), eixo_e=("Analógico", "[W] [A] [S] [D]"))
 EIXOS = dict(eixo_d="Analógico direito", eixo_e="Analógico esquerdo")
 PINCAS = dict(simples=dict(gatilho=("pinca", "usar"), grip=("punho",)),
               completos=dict(gatilho=("pinca", "usar"), grip=("punho",), a_d=("pinca_minimo",), b_d=("pinca_anelar",), b_e=("pinca_anelar",), eixo_d=("pinca_medio",), eixo_e=("pinca_medio",)), desligados={})
@@ -830,6 +845,8 @@ class Controles(Tela):
                            T("Escolha o programa do jogo. Até lá, o teclado só vale com o SteamVR na frente."), 13, "apagado"), 1)
         h.addWidget(botao(T("Escolher o programa do jogo"), self.programa))
         v.addLayout(h)
+        if "vrchat.exe" in p["exe"]:
+            v.addWidget(Teclas(T("Menu redondo no Xbox: [View] abre, o direcional ou o analógico aponta, [A] escolhe, [B] volta.")))
         v.addWidget(rotulo(T("Controle de Xbox ligado desliga os gestos. Para o de PlayStation, abra antes o DS4Windows."), 13, "apagado"))
         v.addStretch()
         self.v.addWidget(self.quadro)

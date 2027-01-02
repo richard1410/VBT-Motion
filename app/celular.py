@@ -23,7 +23,7 @@ import numpy as np
 
 from idioma import LINGUAS, T
 from nucleo import NADA, euler, rot
-from rede import Tunel, redes, responde
+from rede import Tunel, cabos, redes, responde
 from sensores import EIXOS, matriz
 
 AQUI = Path(__file__).parent
@@ -211,9 +211,11 @@ class Celular:
             return u.close()
         threading.Thread(target=responde, args=(self.digital, porta, lambda: self.viva, u), daemon=True).start()
 
-    def url(self):
+    def url(self, cabo=False):
         """Depois do ponto vai a digital do certificado: com ela o aplicativo sabe que fala com este PC, sem aviso nem pergunta. Em "o", os outros endereços do PC, para ele tentar."""
         ips = redes()[0] or ["127.0.0.1"]
+        if cabo:
+            ips = cabos() + [x for x in ips if x not in cabos()]
         outros = "?o=" + ",".join(ips[1:]) if ips[1:] else ""
         return f"https://{ips[0]}:{self.servidores[-1].server_address[1]}/{outros}#{self.chave}.{self.digital}" if len(self.servidores) == 2 else ""
 
@@ -238,7 +240,7 @@ class Celular:
         self.arq.unlink(missing_ok=True)
 
     def cabo(self, roda=subprocess.run):
-        """Abre o aplicativo, ou a página, no Android ligado por USB. Sem Wi-Fi. -> "" ou o que a pessoa precisa fazer."""
+        """Para quem já tem o adb: abre o aplicativo, ou a página, no Android ligado por USB, sem ancoragem. -> "" ou o que a pessoa precisa fazer."""
         porta = self.servidores[0].server_address[1]
 
         def adb(*x):
@@ -248,8 +250,6 @@ class Celular:
         try:
             if not adb("reverse", f"tcp:{porta}", f"tcp:{porta}") or not (adb(*abre, "-p", APP) or adb(*abre)):
                 return T("O celular não apareceu. Ligue a depuração USB nas opções do desenvolvedor, aceite o aviso na tela dele e tente de novo.")
-        except FileNotFoundError:
-            return T("Falta o adb, do Google. No terminal, rode:  {comando}\nDepois reabra o VBT-Motion.", comando="winget install Google.PlatformTools" if os.name == "nt" else "sudo apt install adb")
         except (OSError, subprocess.SubprocessError):
             return T("O celular não respondeu. Tire e ponha o cabo.")
         return ""

@@ -14,6 +14,14 @@ if "--painel-vr" in sys.argv:
     import painel_vr
     painel_vr.main()
 
+if "--instala-vmt" in sys.argv:  # o instalador chama; se não der, a janela tem um botão que diz o motivo
+    try:
+        import mocap
+        mocap.instala_vmt()
+    except Exception:
+        sys.exit(1)
+    sys.exit(0)
+
 try:
     import janela
     codigo = janela.confere() if "--confere" in sys.argv else janela.main()

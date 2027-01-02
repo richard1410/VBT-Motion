@@ -168,7 +168,7 @@ Name: "{autodesktop}\VBT-Motion"; Filename: "{app}\VBT-Motion.exe"; Check: QuerA
 Filename: "https://store.steampowered.com/about/"; Description: "{cm:AbreSteam}"; Flags: postinstall shellexec nowait skipifsilent; Check: Quer(0) and not TemSteam
 Filename: "steam://install/250820"; Description: "{cm:AbreSteamVR}"; Flags: postinstall shellexec nowait skipifsilent; Check: Quer(0) and TemSteam
 Filename: "{code:PastaBaixados}\VRto3D-Installer.exe"; Description: "{cm:AbreVRto3D}"; Flags: postinstall shellexec waituntilterminated skipifsilent; Check: Baixado('VRto3D-Installer.exe') and TemSteamVR
-Filename: "{code:PastaBaixados}\VMT-Setup.exe"; Description: "{cm:AbreVMT}"; Flags: postinstall shellexec waituntilterminated skipifsilent; Check: Baixado('VMT-Setup.exe') and TemSteamVR
+Filename: "{app}\VBT-Motion.exe"; Parameters: "--instala-vmt"; Description: "{cm:AbreVMT}"; Flags: postinstall waituntilterminated skipifsilent; Check: Baixado('VMT-Setup.exe') and TemSteamVR
 Filename: "{app}\VBT-Motion.exe"; Description: "{cm:LaunchProgram,VBT-Motion}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\VBT-Motion.exe"; Flags: nowait; Check: Atualizando
 

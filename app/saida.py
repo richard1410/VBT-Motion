@@ -178,6 +178,7 @@ class Saida:
         except OSError:
             self.r = None
         self.eco, self.pediu, self.desde = [-9., -9.], -9., None  # quando o SteamVR devolveu cada mão; último pedido; desde quando espera
+        self.treme = lambda l, forca, dura: None
 
     def envia_cabeca(self, p, R):
         self.s.sendto(pacote_cabeca(p, R, self.altura_hmd), ("127.0.0.1", self.porta))
@@ -211,6 +212,10 @@ class Saida:
                 b = self.r.recv(8192)
                 if b.startswith(b"/VMT/Out/Alive"):
                     self.vivo = time.perf_counter()
+                elif b.startswith(b"/VMT/Out/Haptic\0"):
+                    i, _, forca, dura = le_osc(b)[0][1]
+                    if i in MAOS:
+                        self.treme(MAOS.index(i), forca, dura)
                 elif b.startswith(b"/VMT/Out/Unavailable\0") and le_osc(b)[0][1][0] == 1:  # recém-instalado, ele recusa toda posição até ter uma Room Matrix; /Raw não a usa, então serve a neutra, sem gravar
                     self.s.sendto(osc("/VMT/Set/RoomMatrix/Temporary", 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.), ("127.0.0.1", VMT))
                 elif b.startswith(b"/VMT/Out/SubscribedDevice\0"):
@@ -322,6 +327,7 @@ class Transmissor:
     def __init__(self, saida, cfg, pede=lambda x: None):
         self.saida, self.cfg, self.suave, self.trava, self.erro = saida, cfg, Suavizador(), threading.Lock(), None
         self.vmt, self.ativo, self.pausado, self.entrada = saida.vmt, True, False, Entrada(cfg, pede)
+        saida.treme = self.entrada.treme
         self.cabeca = self.mandos = lambda: None  # o celular, quando há um: rotação da cabeça e joystick
         self.recentra = saida.recentra if hasattr(saida, "recentra") else lambda yaw: None
         self.th = threading.Thread(target=self._loop, daemon=True)
@@ -353,6 +359,7 @@ class Transmissor:
                     self.saida.envia(d)
                 elif R is not None:  # ainda sem câmera: já dá para olhar em volta
                     self.saida.envia_cabeca(np.array([0, .93 * self.cfg["altura"], 0]), R)
+                self.entrada.motores()
                 prox = max(prox + 1 / 90, time.perf_counter() - .05)
                 time.sleep(max(prox - time.perf_counter(), 0))
         except Exception as e:
@@ -361,6 +368,7 @@ class Transmissor:
     def para(self):
         self.ativo = False
         self.th.join(1)
+        self.entrada.motores(para=True)
         with self.trava:
             self.suave.solta()
             d = self.suave(time.perf_counter(), self.cfg["suavizacao_ms"] / 1000)
