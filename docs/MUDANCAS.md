@@ -18,7 +18,7 @@
 - **Lente do celular:** o aplicativo diz a abertura dela, e a distância fica certa também na grande-angular.
 - O aplicativo do Android avisa quando há um novo.
 
-Os nomes das webcams, a abertura da lente, o celular pelo cabo e o controle de Xbox ainda não foram testados em aparelhos de verdade.
+Os nomes das webcams, a abertura da lente, o celular pelo cabo e o menu redondo no controle de Xbox ainda não foram testados em aparelhos de verdade.
 
 # Versão 5.3
 

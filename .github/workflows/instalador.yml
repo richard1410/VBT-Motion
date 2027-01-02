@@ -63,6 +63,13 @@ jobs:
           Stop-Process $p
           Start-Sleep 1
           Get-Content "$env:LOCALAPPDATA\VBT-Motion\mocap.log"
+          # o instalador chama isto no fim; aqui o SteamVR é de mentira, e um .exe do Windows que sempre dá certo faz as vezes do registro dele
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\openvr", C:\svr\bin\win64 | Out-Null
+          Copy-Item C:\Windows\System32\rundll32.exe C:\svr\bin\win64\vrpathreg.exe
+          '{"runtime": ["C:\\svr"], "external_drivers": []}' | Set-Content "$env:LOCALAPPDATA\openvr\openvrpaths.vrpath"
+          roda "$dir\VBT-Motion.exe" '--instala-vmt' 120
+          Get-Item C:\vmt_driver\vmt\driver.vrdrivermanifest | Select-Object FullName
+          Remove-Item "$env:LOCALAPPDATA\openvr", C:\svr -Recurse
           roda "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' 60
           Start-Sleep 3
           if (Test-Path "$dir\VBT-Motion.exe") { throw "a desinstalação deixou o programa" }

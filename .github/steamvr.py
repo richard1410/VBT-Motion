@@ -130,7 +130,8 @@ for lado, serial in (("esquerda", "VMT_1"), ("direita", "VMT_2")):
 print("instalação:", mocap.verifica(CFG)["maos"])
 entrada = motor.entrada
 vr.triggerHapticPulse(vr.getTrackedDeviceIndexForControllerRole(openvr.TrackedControllerRole_RightHand), 0, 3000)
-print("vibração do jogo chegou:", bool(espera(lambda: entrada.motor[1][0], 3)), entrada.motor, voltou.get("/VMT/Out/Haptic"))
+exige(espera(lambda: entrada.motor[1][0], 3), f"a vibração do jogo não chegou ao controle: {voltou.get('/VMT/Out/Haptic')}")
+print("vibração do jogo chegou:", entrada.motor[1])
 motor.fecha()
 fecha(servidor)
 
