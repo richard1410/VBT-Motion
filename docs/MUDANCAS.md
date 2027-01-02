@@ -3,6 +3,10 @@
 - **Avisa quando sai versão nova e atualiza por um botão.** Baixa, instala e abre de novo, no Windows e no Linux. Câmeras, calibração e configurações continuam como estavam. Nada é baixado sem você pedir, e dá para desligar o aviso em *Ajuda*. Quem está na 5.3 baixa esta uma última vez.
 - **Lembra a sua câmera pelo nome,** mesmo em outra porta USB ou com uma câmera virtual instalada depois. Antes ela era só um número, e o número muda.
 - **As configurações têm cópia boa.** Se o arquivo estragar, como numa queda de energia, ela volta.
+- **Mão bem mais firme.** Quando a câmera perdia os dedos por um instante, a mão do avatar pulava para a frente e para trás. Com os dedos sumindo em um de cada dez quadros, o tremor medido caiu de 22 para 2 mm.
+- **Mão no escuro e em movimento.** O programa clareia só o pedaço da imagem onde está a mão e, se perde os dedos, procura de novo no mesmo quadro. Com pouca luz, a mão passou a ser vista o tempo todo, com metade do erro.
+- **Suavização até 400 ms,** para quem prefere o movimento bem liso. Antes ia até 150.
+- **Mãos paradas no jogo:** o SteamVR desliga o VMT sozinho depois de travar. Agora o programa percebe, diz isso e tem um botão para ligar de novo.
 - **Segue só você.** Se alguém passar na frente, ele volta para você em cerca de um segundo. Se você sair, ele não segue quem ficou.
 - **Lente do celular:** o aplicativo diz a abertura dela, e a distância fica certa também na grande-angular.
 - O aplicativo do Android avisa quando há um novo.

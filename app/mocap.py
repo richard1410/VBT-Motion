@@ -106,7 +106,7 @@ def problemas(c):
     """{chave: o que está errado} da configuração."""
     num = lambda k, a, b: isinstance(c[k], (int, float)) and not isinstance(c[k], bool) and a <= c[k] <= b
     faixas = dict(largura=(160, 7680), altura_img=(120, 4320), fps=(1, 240), altura=(.8, 2.5), quadrado_mm=(5, 300), giro_cabeca=(0, 2), virar_de=(10, 60), virar_vel=(20, 240), andar_cm=(5, 30),
-                  inclinacao_mao=(-180, 180), suavizacao_ms=(0, 200), contagem_s=(1, 60), segurar_s=(.1, 5), clique_parado_s=(0, 10), alcance=(.5, 4), tremor=(0, 100), brusco=(0, 10), descanso_min=(0, 240))
+                  inclinacao_mao=(-180, 180), suavizacao_ms=(0, 400), contagem_s=(1, 60), segurar_s=(.1, 5), clique_parado_s=(0, 10), alcance=(.5, 4), tremor=(0, 100), brusco=(0, 10), descanso_min=(0, 240))
     erros = {k: f"precisa ser um número entre {a} e {b}" for k, (a, b) in faixas.items() if not num(k, a, b)}
     if not (isinstance(c["cameras"], list) and len(c["cameras"]) <= 2 and all(isinstance(x, (int, str)) for x in c["cameras"])
             and len(set(map(str, c["cameras"]))) == len(c["cameras"])):
@@ -424,7 +424,7 @@ class Detector:
         self.face = rosto and v.FaceLandmarker.create_from_options(v.FaceLandmarkerOptions(
             base_options=op("face_landmarker.task"), output_face_blendshapes=True, num_faces=1, running_mode=v.RunningMode.VIDEO))
         self.vez, self.custo = False, 0.
-        self.pool, self.ms, self.ant, self.formas, self.falhou = ThreadPoolExecutor(3), -1, None, None, [0, 0]
+        self.pool, self.ms, self.ant, self.formas, self.falhou, self.pego = ThreadPoolExecutor(3), -1, None, None, [0, 0], [-9., -9.]
         self.todos = lambda: v.PoseLandmarker.create_from_options(v.PoseLandmarkerOptions(base_options=op(f"pose_landmarker_{modelo}.task"), num_poses=4))
         self.gente, self.solto, self.roupa, self.porte, self.olhou, self.outro, self.onde, self.saiu = None, True, None, 0., relogio(), 0., None, False
 
@@ -520,6 +520,9 @@ class Detector:
         rec = self._recorte(q, x, y, lado)
         if rec is None:
             return None
+        alto = np.percentile(rec[::8, ::8], 97)
+        if alto < 200:  # mão na sombra: clareia só o recorte, a imagem inteira já passou pela Luz
+            rec = cv2.convertScaleAbs(rec, alpha=min(220 / max(alto, 1), 4))
         r = self.maos[l].detect_for_video(self._img(rec), self.ms)
         if not r.hand_landmarks:
             self.falhou[l] += 1
@@ -554,11 +557,18 @@ class Detector:
         fora = (px[:33] < 0).any(1) | (px[:33] > (w, h)).any(1)
         c[:33][fora] *= .3
         self.ant = (self.ant and self.ant[1], px[:33].copy())
+        serve = lambda l, x: x and c[n.PULSO[l]] > .1 and np.linalg.norm(x[0][0] - px[n.PULSO[l]]) < x[2]  # senão pegou a outra mão
+        agora = relogio()
+        de_novo = [l for l in (0, 1) if not serve(l, maos[l]) and c[n.PULSO[l]] > .1 and agora - self.pego[l] < .5]  # perdeu agora: olha outra vez, onde o pulso está neste quadro
+        if de_novo:
+            self.ms += 1
+            for l, x in zip(de_novo, self.pool.map(lambda l: self._mao(l, q, px[:33]), de_novo)):
+                maos[l] = x
         for l, res in enumerate(maos):
             f = slice(n.MAO[l], n.MAO[l] + 21)
             px[f], W[f] = px[n.PULSO[l]], W[n.PULSO[l]]
-            if res and c[n.PULSO[l]] > .1 and np.linalg.norm(res[0][0] - px[n.PULSO[l]]) < res[2]:  # senão pegou a outra mão
-                px[f], c[f] = res[0], .9
+            if serve(l, res):
+                px[f], c[f], self.pego[l] = res[0], .9, agora
                 if (res[0] < 2).any() or (res[0] > np.array(q.shape[1::-1]) - 2).any():
                     c[f] = .6  # cortada na borda: dedos valem, tamanho não
                 if c[n.PULSO[l]] < .5:  # a mão foi vista: o pulso está ali, mesmo que a pose duvide
@@ -737,6 +747,7 @@ class Leitor:
         self.zfiltro = n.OneEuro(.5, .4)
         self.elos = None  # comprimento dos ossos da pessoa, depois de calibrar
         self.k_mao, self.zmao, self.razao = [1., 1.], [n.OneEuro(1., .8), n.OneEuro(1., .8)], [None, None]
+        self.puxa = {}  # (câmera, mão): a última correção e quando foi
 
     def _maos(self, i, r, m):
         """Corrige a distância das mãos: a pose sozinha encolhe o braço apontado para a câmera."""
@@ -744,7 +755,11 @@ class Leitor:
         for l, k in enumerate(n.MAO):
             p, f = n.PULSO[l], slice(k, k + 21)
             self.razao[l] = None
-            if c[k] < .7:
+            if c[k] < .7:  # os dedos sumiram: a correção sai aos poucos, senão a mão vai e volta a cada quadro borrado
+                d, quando = self.puxa.get((i, l), (0., -9.))
+                d = d * np.clip(1.5 - (self.t - quando), 0, 1)
+                m[f] += d
+                m[p] = m[p] + d
                 continue
             zp, zm, zo = m[p, 2], n.z_mao(uv[f], m[f]), m[n.OMBRO[l], 2]
             if not .15 < zm < 12:
@@ -761,6 +776,7 @@ class Leitor:
             z = zo + self.zmao[l](np.array([[(pm * zm + pp * zp) / (pm + pp) - zo, 0, 0]]), self.t)[0, 0]
             novo = np.array([*uv[k] * z, z])  # sobre o raio da câmera: na imagem a mão continua onde foi vista
             m[f] += novo - m[k]
+            self.puxa[i, l] = novo - m[p], self.t
             m[p] = novo
         return m
 
@@ -1530,6 +1546,28 @@ def conserta_vrto3d(cfg=PADRAO):
     grava(p, {**v, **vrto3d_certo(cfg)})
 
 
+def drivers_de(cfg):
+    """Os add-ons do SteamVR sem os quais este modo não anda. Com headset de verdade o VRto3D tem de ficar desligado."""
+    return ("vmt", "vrto3d") if cfg["destino"] == "steamvr" else ("vmt",)
+
+
+def parado(sv, nome):
+    """O SteamVR desligou este add-on? Ele faz isso sozinho depois de travar (modo seguro)."""
+    d = sv.get("driver_" + nome) or {}
+    return bool(d.get("blocked_by_safe_mode")) or d.get("enable") is False
+
+
+def liga_drivers(cfg=PADRAO):
+    """Liga de novo os add-ons, guardando a configuração anterior em .bak. Só com o SteamVR fechado: aberto, ele grava por cima."""
+    p = pasta_steam() / "config/steamvr.vrsettings"
+    sv = json.loads(p.read_text("utf-8-sig"))
+    grava(p.with_suffix(".bak"), sv)
+    for nome in drivers_de(cfg):
+        if parado(sv, nome):
+            sv["driver_" + nome] |= dict(enable=True, blocked_by_safe_mode=False)
+    grava(p, sv)
+
+
 def verifica(cfg=PADRAO):
     """{linha: (ok, texto, ação)} da instalação. ok None = não dá para saber aqui."""
     if os.name != "nt":
@@ -1558,10 +1596,16 @@ def verifica(cfg=PADRAO):
         sv = json.loads((steam / "config/steamvr.vrsettings").read_text("utf-8-sig"))
     except (OSError, ValueError):
         sv = {}
-    if not any("vmt" in str(x).lower() for x in drv):
+    desligado = (False, T("Desligado no SteamVR. Feche o SteamVR para ligar"), None) if aberto else (False, T("Desligado no SteamVR"), "liga_drivers")
+    if v and parado(sv, "vrto3d"):
+        r["cabeca"] = desligado
+    vmt = [Path(str(x)) for x in drv if "vmt" in str(x).lower()]
+    if not vmt:
         r["maos"] = (False, T("Instale o VMT pelo VMT Manager"), "site_vmt")
-    elif sv.get("driver_vmt", {}).get("blocked_by_safe_mode"):
-        r["maos"] = (False, T("Bloqueado: ligue o VMT em SteamVR, Manage Add-Ons"), None)
+    elif not any((x / "driver.vrdrivermanifest").exists() for x in vmt):
+        r["maos"] = (False, T("A pasta do VMT sumiu. Instale de novo"), "site_vmt")
+    elif parado(sv, "vmt"):
+        r["maos"] = desligado
     elif "vmt_manager.exe" in procs:
         r["maos"] = (False, T("Feche o VMT Manager"), None)
     elif sv.get("TrackingOverrides"):

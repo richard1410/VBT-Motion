@@ -278,6 +278,7 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 | What you see | What to do |
 |---|---|
 | Hands move, but the view is stuck | Click *Fix* on the View line and restart SteamVR |
+| Hands don't move at all in the game | Look at the *Hands, body* line. If it says *Turned off in SteamVR*, close SteamVR, click *Turn on* and open it again: SteamVR turns VMT off by itself after a crash. If VMT isn't answering, restart SteamVR and allow `vrserver.exe` through the firewall |
 | Hands have no buttons in VRChat | *Controller Binding > VRChat*: use the "Index Controller" default |
 | A tracker has the wrong type, or you changed the extra trackers | Restart SteamVR |
 | *Find* doesn't find the Quest | Is OSC on? Same Wi-Fi? Some routers keep devices apart, so type the address |
@@ -288,7 +289,7 @@ In *Help > Open the settings, sounds and languages folder*, create a folder call
 | VRChat doesn't open with VRto3D | Known alternative: Driver4VR's virtual headset (paid) |
 | Your stretched hand doesn't reach forward | Calibrate again with both hands visible and relaxed, because that's when your hand size is measured |
 | Your face doesn't move | Is OSC on? Did you change avatars afterwards? The *Face* line says what the avatar accepts |
-| Movement shakes or lags | *Settings > Smoothing*: higher is smoother and slower |
+| Movement shakes or lags | More light in front of you helps the most, then coming closer to the camera. After that, *Settings > Smoothing*: higher is smoother and slower |
 | The camera is slow | *Settings > Tracking > Light, for slower PCs* |
 | You don't want the picture brightened in the dark | *Settings > Brighten when it's dark*, or *Don't brighten* in the *Camera* line |
 | A warning about strong light behind you | Close the curtain, or face the window |

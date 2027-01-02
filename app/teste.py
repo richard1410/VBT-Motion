@@ -2181,6 +2181,112 @@ def t_proximo_passo():
     assert p.situacao()[0] == "camera" and "webcam" in p.situacao()[2]
 
 
+def t_dedos_somem_por_um_instante():
+    """A câmera perde os dedos em um quadro borrado: a mão fica onde estava, em vez de pular para a distância que a pose chuta."""
+    P = n.boneco(parado=True)
+    for k, p in zip(n.MAO, n.PULSO):  # braços à frente, que é onde a pose mais erra
+        P[k:k + 21] += P[n.OMBRO[k > n.MAO[0]]] + [0, -.1, -.45] - P[p]
+        P[p] = P[k]
+    uv, W, c = ve(P, camera(0))
+    W[list(n.PULSO), 2] += .15  # a pose encolhe o braço apontado para a câmera
+    sem = uv.copy(), W.copy(), c.copy()
+    for k, p in zip(n.MAO, n.PULSO):
+        sem[0][k:k + 21], sem[1][k:k + 21], sem[2][k:k + 21] = uv[p], W[p], 0
+    agora, relogio, h = [0.], mocap.relogio, []
+    mocap.relogio = lambda: agora[0]
+    try:
+        L, z = mocap.Leitor([SimpleNamespace(historico=lambda k: h[-k:])], None, 0.), []
+        for i in range(150):
+            agora[0] += 1 / 30
+            h.append((agora[0], sem if i % 5 == 4 or i > 90 else (uv, W, c)))
+            z.append(L()[1][list(n.PULSO), 2])
+    finally:
+        mocap.relogio = relogio
+    z = np.array(z)
+    pulo = np.abs(np.diff(z[30:90], axis=0)).max()
+    some = np.abs(np.diff(z[90:], axis=0)).max()
+    assert np.abs(z[149] - z[89]).min() > .03  # sumiu de vez: volta para a pose, sem degrau
+    assert pulo < .004 and some < .02, (pulo, some)
+    return f"pulo de {1000 * pulo:.1f} mm; sem segurar, {1000 * np.abs(z[149] - z[89]).max():.0f} mm"
+
+
+def t_mao_dificil():
+    """Mão na sombra: clareia só o recorte dela. Mão perdida: olha outra vez no mesmo quadro, e só enquanto acabou de sumir."""
+    d, viu, relogio, agora = object.__new__(mocap.Detector), [], mocap.relogio, [20.]
+    ponto = lambda x, y, z=0.: SimpleNamespace(x=x, y=y, z=z, visibility=.9)
+    nada = SimpleNamespace(hand_landmarks=[])
+    acha = [True]
+
+    class Mao:
+        def __init__(self, x):  # onde o pulso cai no recorte, que é puxado para o lado dos dedos
+            self.achou = SimpleNamespace(hand_landmarks=[[ponto(x, .5)] * 21], hand_world_landmarks=[[ponto(0, 0)] * 21])
+
+        def detect_for_video(self, im, ms):
+            viu.append((float(im.mean()), ms))
+            return self.achou if acha[0] else nada
+    corpo = [ponto(.5, .5)] * 33
+    for i, x, y in ((n.OMBRO[0], .55, .3), (n.OMBRO[1], .45, .3), (n.QUADRIL[0], .53, .6), (n.QUADRIL[1], .47, .6), (n.COTOVELO[0], .6, .45), (n.COTOVELO[1], .4, .45), (n.PULSO[0], .68, .45), (n.PULSO[1], .32, .45)):
+        corpo[i] = ponto(x, y)
+    d.pose = SimpleNamespace(detect_for_video=lambda im, ms: SimpleNamespace(pose_landmarks=[corpo], pose_world_landmarks=[corpo]))
+    d._img, d._quem, d.maos, d.face = lambda q: q, lambda q, r: r, [Mao(.35), Mao(.65)], None
+    d.pool, d.ms, d.ant, d.formas, d.falhou, d.pego, d.vez, d.custo = mocap.ThreadPoolExecutor(3), -1, None, None, [0, 0], [-9., -9.], False, 0.
+    mocap.relogio = lambda: agora[0]
+
+    def passa(q, dt=1 / 30):
+        agora[0] += dt
+        viu.clear()
+        return d(q, np.eye(3), np.zeros(5))
+    try:
+        claro, escuro = (np.full((720, 1280, 3), v, np.uint8) for v in (210, 50))
+        passa(claro)
+        assert not viu  # primeiro quadro: ainda não sabe onde está o pulso
+        r = passa(claro)
+        assert len(viu) == 2 and (r[0][2][list(n.MAO)] > .5).all(), (len(viu), r[0][2][list(n.MAO)])
+        antes = viu[0][0]
+        passa(escuro)
+        assert antes > 190 and viu[0][0] > 150, (antes, viu[0][0])
+        acha[0] = False
+        r = passa(claro)
+        assert len(viu) == 4 and len({ms for _, ms in viu}) == 2 and not (r[0][2][list(n.MAO)] > .5).any()  # o MediaPipe recusa tempo repetido
+        passa(claro, 1.)
+        assert len(viu) == 2  # sumiu faz tempo: não gasta em dobro
+    finally:
+        mocap.relogio = relogio
+        d.pool.shutdown()
+
+
+def t_driver_desligado():
+    """O SteamVR desliga o VMT sozinho depois de travar: o programa reconhece e liga de novo, sem mexer no resto."""
+    steam, guarda = Path(tempfile.mkdtemp()), (mocap.pasta_steam, os.environ.get("LOCALAPPDATA"))
+    arq, vmt = steam / "config/steamvr.vrsettings", steam / "vmt_driver/vmt"
+    (steam / "openvr").mkdir()
+    arq.parent.mkdir()
+    (steam / "openvr/openvrpaths.vrpath").write_text(json.dumps(dict(external_drivers=[str(vmt)])), "utf8")
+    sv = dict(driver_vmt=dict(blocked_by_safe_mode=True, x=1), driver_vrto3d=dict(enable=False), driver_outro=dict(enable=False), steamvr=dict(y=2))
+    try:
+        mocap.pasta_steam, os.environ["LOCALAPPDATA"] = lambda: steam, str(steam)
+        arq.write_text(json.dumps(sv), "utf8")
+        maos = lambda: mocap.verifica(mocap.PADRAO)["maos"]
+        if mocap.WINDOWS:
+            assert "sumiu" in maos()[1]
+            vmt.mkdir(parents=True)
+            (vmt / "driver.vrdrivermanifest").write_text("{}")
+            assert maos()[2] == "liga_drivers"
+        assert mocap.parado(sv, "vmt") and mocap.parado(sv, "vrto3d") and not mocap.parado({}, "vmt") and not mocap.parado(dict(driver_vmt=dict(enable=True)), "vmt")
+        mocap.liga_drivers({**mocap.PADRAO, "destino": "headset_pc"})
+        d = json.loads(arq.read_text("utf8"))
+        assert not mocap.parado(d, "vmt") and mocap.parado(d, "vrto3d")  # com headset de verdade, o virtual atrapalha
+        mocap.liga_drivers(mocap.PADRAO)
+        d = json.loads(arq.read_text("utf8"))
+        assert not mocap.parado(d, "vrto3d") and d["driver_outro"] == dict(enable=False) and d["steamvr"] == dict(y=2) and d["driver_vmt"]["x"] == 1
+        assert not mocap.WINDOWS or maos()[0]
+    finally:
+        mocap.pasta_steam = guarda[0]
+        os.environ.pop("LOCALAPPDATA")
+        if guarda[1] is not None:
+            os.environ["LOCALAPPDATA"] = guarda[1]
+
+
 def t_camera_pelo_nome():
     """A webcam é lembrada por quem ela é: trocar de porta ou instalar uma câmera virtual não abre outra, nem perde giro, espelho e calibração."""
     a, b, falsa = "usb/C920|porta 1", "usb/Lifecam|porta 2", "usb/OBS Virtual Camera|"

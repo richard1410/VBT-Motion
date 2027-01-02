@@ -278,6 +278,7 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 | Sintoma | O que fazer |
 |---|---|
 | Mãos mexem, visão parada | Botão *Corrigir* em Visão e reinicie o SteamVR |
+| Mãos paradas no jogo | Veja a linha *Mãos e corpo*. Se disser *Desligado no SteamVR*, feche o SteamVR, clique em *Ligar* e abra de novo: ele desliga o VMT sozinho depois de travar. Se o VMT não responde, reinicie o SteamVR e libere o `vrserver.exe` no firewall |
 | Mãos sem botão no VRChat | *Controller Binding, VRChat*: padrão "Index Controller" |
 | Tracker com tipo errado, ou mudou os trackers extras | Reinicie o SteamVR |
 | O Quest não aparece em *Procurar* | OSC ligado? Mesmo Wi-Fi? Alguns roteadores isolam aparelhos: digite o endereço |
@@ -288,7 +289,7 @@ Em *Ajuda, Abrir a pasta de configurações*, crie uma pasta `sons` e ponha nela
 | VRChat não abre com o VRto3D | Alternativa conhecida: headset virtual do Driver4VR (pago) |
 | Mão esticada não chega na frente | Calibre de novo com as duas mãos visíveis e relaxadas: é ali que o tamanho da sua mão é medido |
 | Rosto não mexe | OSC ligado? Trocou de avatar depois? A linha *Rosto* diz o que o avatar aceita |
-| Movimento treme ou atrasa | Configurações, *Suavização*: mais alto é mais liso e mais lento |
+| Movimento treme ou atrasa | Mais luz na sua frente é o que mais ajuda; depois, chegar mais perto da câmera. Se ainda tremer: Configurações, *Suavização*: mais alto é mais liso e mais lento |
 | Câmera lenta | Configurações, *Rastreamento, Leve* |
 | Você não quer a imagem clareada no escuro | *Configurações > Clarear quando faltar luz*, ou *Não clarear* na linha *Câmera* |
 | Aviso de luz forte atrás | Feche a cortina, ou fique com a janela na sua frente |

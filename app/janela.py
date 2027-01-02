@@ -390,7 +390,7 @@ class Configuracoes(QDialog):
             extras.addWidget(x)
         extras.addStretch()
         self.antes, vivo = {k: c[k] for k in ("suavizacao_ms", "inclinacao_mao")}, lambda k: lambda x: self.dona.cfg.__setitem__(k, x)
-        lisa = Barra(T("Suavização"), (0, 150), round(c["suavizacao_ms"]), lambda x: f"{x} ms", vivo("suavizacao_ms"))
+        lisa = Barra(T("Suavização"), (0, 400), round(c["suavizacao_ms"]), lambda x: f"{x} ms", vivo("suavizacao_ms"))
         lisa.setToolTip(T("Mais alto: movimento liso, resposta mais lenta."))
         mao = Barra(T("Inclinação da mão"), (-90, 90), round(c["inclinacao_mao"]), lambda x: f"{x}°", vivo("inclinacao_mao"))
         mao.setToolTip(T("Para quando o laser do jogo aponta torto."))
@@ -851,6 +851,9 @@ class Janela(QMainWindow):
         elif o_que == "conserta_vrto3d":
             mocap.conserta_vrto3d(self.cfg)
             self.avisa(T("VRto3D ajustado"), T("Reabra o SteamVR. A configuração anterior está em default_config.bak."))
+        elif o_que == "liga_drivers":
+            mocap.liga_drivers(self.cfg)
+            self.avisa(T("Ligado de novo"), T("Abra o SteamVR. Se ele desligar outra vez, foi porque travou ao abrir."))
         elif arq := mocap.baixado(o_que):  # o instalador do VBT-Motion já trouxe
             os.startfile(arq)
         else:
@@ -1098,7 +1101,7 @@ class Janela(QMainWindow):
     def _lista(self, m):
         self._extras(m)
         self._destino(m)
-        rot = dict(abrir_steamvr=T("Abrir SteamVR"), conserta_vrto3d=T("Corrigir"), site_vrto3d=T("Instalar VRto3D"), site_vmt=T("Instalar VMT"))
+        rot = dict(abrir_steamvr=T("Abrir SteamVR"), conserta_vrto3d=T("Corrigir"), site_vrto3d=T("Instalar VRto3D"), site_vmt=T("Instalar VMT"), liga_drivers=T("Ligar"))
         for k in ("steamvr", "cabeca", "maos"):
             ok, txt, acao = self.instal.get(k, (None, T("Verificando"), None))
             if m and m.vmt == "OK" and k in ("steamvr", "maos"):  # o driver respondeu: vale mais que qualquer arquivo

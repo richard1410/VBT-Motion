@@ -327,7 +327,6 @@
   "VRto3D pronto": "VRto3D ready",
   "VRto3D com ajustes errados": "VRto3D has wrong settings",
   "Instale o VMT pelo VMT Manager": "Install VMT with VMT Manager",
-  "Bloqueado: ligue o VMT em SteamVR, Manage Add-Ons": "Blocked: turn on VMT in SteamVR, Manage Add-Ons",
   "Feche o VMT Manager": "Close VMT Manager",
   "Remova TrackingOverrides do steamvr.vrsettings": "Remove TrackingOverrides from steamvr.vrsettings",
   "VMT instalado": "VMT installed",
@@ -608,7 +607,13 @@
   "Tudo em dia": "Up to date",
   "A {v} é a versão mais nova.": "{v} is the latest version.",
   "Atualizado para a {v}": "Updated to {v}",
-  "Suas câmeras, calibração e configurações continuam como estavam.": "Your cameras, calibration and settings are as you left them."
+  "Suas câmeras, calibração e configurações continuam como estavam.": "Your cameras, calibration and settings are as you left them.",
+  "Desligado no SteamVR. Feche o SteamVR para ligar": "Turned off in SteamVR. Close SteamVR to turn it on",
+  "Desligado no SteamVR": "Turned off in SteamVR",
+  "A pasta do VMT sumiu. Instale de novo": "The VMT folder is gone. Install it again",
+  "Ligado de novo": "Turned back on",
+  "Abra o SteamVR. Se ele desligar outra vez, foi porque travou ao abrir.": "Open SteamVR. If it gets turned off again, SteamVR crashed while starting.",
+  "Ligar": "Turn on"
  },
  "celular": {
   "Como você vai usar este celular?": "How will you use this phone?",
