@@ -747,7 +747,7 @@ class Leitor:
         self.zfiltro = n.OneEuro(.5, .4)
         self.elos = None  # comprimento dos ossos da pessoa, depois de calibrar
         self.k_mao, self.zmao, self.razao = [1., 1.], [n.OneEuro(1., .8), n.OneEuro(1., .8)], [None, None]
-        self.puxa = {}  # (câmera, mão): a última correção e quando foi
+        self.puxa, self.longe = {}, {}  # (câmera, mão): a última correção, a última distância até o ombro, e quando foi
 
     def _maos(self, i, r, m):
         """Corrige a distância das mãos: a pose sozinha encolhe o braço apontado para a câmera."""
@@ -778,6 +778,17 @@ class Leitor:
             m[f] += novo - m[k]
             self.puxa[i, l] = novo - m[p], self.t
             m[p] = novo
+        for l, k in enumerate(n.MAO):  # a distância é o que a câmera menos vê: salto que braço nenhum dá é erro de leitura
+            p, zo, vista = n.PULSO[l], m[n.OMBRO[l], 2], c[k] >= .7
+            z = m[p, 2] - zo
+            if (i, l) in self.longe:
+                u, quando = self.longe[i, l]
+                dt = self.t - quando
+                z = u + np.clip((z - u) * (1 if vista else 1 - np.exp(-9.4 * dt)), *np.array([-1, 1]) * (3. if vista else 2.) * dt)
+            self.longe[i, l] = z, self.t
+            d = m[p] * ((zo + z) / m[p, 2] - 1)
+            m[k:k + 21] += d
+            m[p] = m[p] + d
         return m
 
     def _so_uma(self, i, r):

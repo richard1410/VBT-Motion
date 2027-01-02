@@ -136,7 +136,6 @@
   "Só gestos da mão": "Hand gestures only",
   "Nenhum ligado": "None on",
   "este PC": "this PC",
-  "Enviando para {onde}. No jogo, ligue o OSC e calibre o corpo": "Sending to {onde}. In the game, turn on OSC and calibrate your body",
   "Calibre a pose para começar a enviar": "Calibrate your pose to start sending",
   "Na cabeça": "On your head",
   ", resposta em {ms:.0f} ms": ", {ms:.0f} ms response",
@@ -613,7 +612,9 @@
   "A pasta do VMT sumiu. Instale de novo": "The VMT folder is gone. Install it again",
   "Ligado de novo": "Turned back on",
   "Abra o SteamVR. Se ele desligar outra vez, foi porque travou ao abrir.": "Open SteamVR. If it gets turned off again, SteamVR crashed while starting.",
-  "Ligar": "Turn on"
+  "Ligar": "Turn on",
+  "Corpo indo para {onde}. No jogo, ligue o OSC e calibre. As mãos vêm dos controles do headset": "Sending your body to {onde}. In the game, turn on OSC and calibrate. Hands come from your headset's controllers",
+  "Só o corpo. As mãos vêm dos controles do headset": "Body only. Hands come from your headset's controllers"
  },
  "celular": {
   "Como você vai usar este celular?": "How will you use this phone?",

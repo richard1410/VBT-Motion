@@ -346,3 +346,5 @@ class Transmissor:
             d = self.suave(time.perf_counter(), self.cfg["suavizacao_ms"] / 1000)
         if d:
             self.saida.envia(d)
+        for x in filter(None, (getattr(self.saida, k, None) for k in "sr")):  # presa aqui, a porta do VMT falta à próxima sessão
+            x.close()

@@ -72,6 +72,7 @@ papel = lambda p: next((x for x in c.ligacoes if x.papel == p), None)
 # o navegador antigo deste emulador (Chromium 113) prende o Play Services, e o Android fecha o aplicativo quando ele se atualiza; no 120 já está consertado
 adb("shell", "pm", "disable-user", "--user", "0", "com.google.android.gms", certo=False)
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")  # o aviso de tela cheia que o Android mostra uma vez só
+adb("shell", "settings", "put", "global", "heads_up_notifications_enabled", "0")
 adb("install", "-r", "-g", sys.argv[1])
 adb("logcat", "-G", "16M", certo=False)
 atexit.register(lambda: (FOTOS / "sistema.txt").write_bytes(adb("logcat", "-b", "main,system,events,crash,kernel", "-d", certo=False)))
@@ -81,7 +82,8 @@ adb("shell", "wm", "density", "420")
 # pelo cabo: o PC abre o aplicativo, a pessoa toca e vira câmera
 assert c.cabo() == ""
 toca("cabo", "cable")
-espera(lambda: acha("VR Box"), nome="a página do PC não abriu pelo cabo")
+# com o emulador engasgado o toque se perde: se o botão continua lá, toca de novo
+espera(lambda: acha("VR Box") or ((acha("cabo") or acha("cable")) and toca("cabo", "cable")), nome="a página do PC não abriu pelo cabo")
 espera(lambda: acha("versão nova") or acha("new version"), nome="o aplicativo velho não avisou que há um novo")
 foto("escolha")
 toca("Câmera", "Camera")

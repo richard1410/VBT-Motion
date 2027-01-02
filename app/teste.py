@@ -2210,6 +2210,55 @@ def t_dedos_somem_por_um_instante():
     return f"pulo de {1000 * pulo:.1f} mm; sem segurar, {1000 * np.abs(z[149] - z[89]).max():.0f} mm"
 
 
+def t_porta_do_vmt():
+    """Trocar de sessão solta a porta do VMT: sem isso a tela mandava fechar um VMT Manager que nem estava aberto."""
+    guarda, livre = saida.VMT_RETORNO, socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    livre.bind(("127.0.0.1", 0))
+    saida.VMT_RETORNO = livre.getsockname()[1]
+    livre.close()
+    try:
+        velha = saida.Transmissor(saida.Saida(1.), dict(CFG))
+        assert velha.saida.r
+        velha.para()
+        nova = saida.Transmissor(saida.Saida(1.), dict(CFG))
+        assert nova.vmt() == "SEM RESPOSTA", nova.vmt()
+        nova.para()
+    finally:
+        saida.VMT_RETORNO = guarda
+
+
+def t_distancia_sem_salto():
+    """Sem ver os dedos, a pose chuta a distância da mão e erra 20 cm de um quadro para o outro: a mão não vai junto, mas segue quem estica o braço."""
+    P, dt = n.boneco(parado=True), 1 / 30
+    p, k = n.PULSO[0], n.MAO[0]
+    agora, relogio, h = [0.], mocap.relogio, []
+    mocap.relogio = lambda: agora[0]
+
+    def roda(avanco, erro):
+        """Distância do pulso até o ombro em cada quadro."""
+        L, z = mocap.Leitor([SimpleNamespace(historico=lambda k: h[-k:])], None, 0.), []
+        h.clear()
+        for i in range(90):
+            agora[0] += dt
+            uv, W, c = ve(P, camera(0))
+            W[p, 2] += avanco(i * dt) + erro(i)
+            for l, m in enumerate(n.MAO):
+                uv[m:m + 21], W[m:m + 21], c[m:m + 21] = uv[n.PULSO[l]], W[n.PULSO[l]], 0
+            h.append((agora[0], (uv, W, c)))
+            m = L()[1]
+            z.append(m[p, 2] - m[n.OMBRO[0], 2])
+        return np.array(z)
+    try:
+        cru = .2
+        salto = np.abs(np.diff(roda(lambda t: 0., lambda i: cru * (i % 7 == 0))[10:])).max()
+        braco = roda(lambda t: -.4 * np.clip((t - 1) / .5, 0, 1), lambda i: 0.)  # estica 40 cm em meio segundo
+    finally:
+        mocap.relogio = relogio
+    assert salto < .07, salto
+    assert braco[25] - braco[52] > .8 * (braco[25] - braco[-1]) > .2, (braco[25], braco[52], braco[-1])
+    return f"erro de {100 * cru:.0f} cm vira {100 * salto:.1f} cm por quadro"
+
+
 def t_mao_dificil():
     """Mão na sombra: clareia só o recorte dela. Mão perdida: olha outra vez no mesmo quadro, e só enquanto acabou de sumir."""
     d, viu, relogio, agora = object.__new__(mocap.Detector), [], mocap.relogio, [20.]

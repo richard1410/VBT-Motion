@@ -1081,7 +1081,7 @@ class Janela(QMainWindow):
         if quest:
             ok = bool(m and m.d and m.vmt == "OK")
             onde = c["quest_ip"] if c["destino"] == "quest" else T("este PC")
-            self.linhas["quest"].poe(ok or None, T("Enviando para {onde}. No jogo, ligue o OSC e calibre o corpo", onde=onde) if ok else T("Calibre a pose para começar a enviar"), None)
+            self.linhas["quest"].poe(ok or None, T("Corpo indo para {onde}. No jogo, ligue o OSC e calibre. As mãos vêm dos controles do headset", onde=onde) if ok else T("Calibre a pose para começar a enviar"), None)
         if ve["celular"]:
             x = m.cel.headset() if c["headset"] else None
             if x:
@@ -1108,6 +1108,8 @@ class Janela(QMainWindow):
                 ok, txt, acao = True, T("Conectado"), None
             elif k == "maos" and ok and self.instal["steamvr"][0] and m and mocap.relogio() - m.nasceu > 8:
                 ok, txt = False, T("VMT sem resposta. Reinicie o SteamVR e veja o firewall")
+            if k == "maos" and ok and self.cfg["destino"] == "headset_pc":
+                txt = T("Só o corpo. As mãos vêm dos controles do headset")
             if k == "cabeca" and self.cfg["destino"] == "headset_pc":  # a visão é a do headset de verdade
                 vendo = bool(m and m.t_hmd() < 2)
                 ok, txt, acao = vendo or None, T("Usando o seu headset") if vendo else T("Ligue o headset ao PC e abra o SteamVR"), None
